@@ -30,7 +30,7 @@ import {
   History,
 } from 'lucide-react';
 import { KITE_CHAINS } from '../../types/kite.js';
-import { ReceiptAnomalyAuditor } from '../../lib/receipt-auditor.js';
+import { ReceiptAnomalyAuditor, summarizeAnomalies } from '../../lib/receipt-auditor.js';
 
 interface ProofLogDrawerProps {
   isOpen: boolean;
@@ -121,6 +121,10 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
   const auditor = React.useMemo(() => new ReceiptAnomalyAuditor(), []);
   const auditReport = React.useMemo(() => auditor.auditBatch(proofs), [proofs, auditor]);
+  const anomalyById = React.useMemo(
+    () => new Map(auditReport.anomalies.map((a) => [a.proofId, a.result])),
+    [auditReport],
+  );
 
   if (!isOpen) return null;
 
@@ -358,9 +362,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                   }}
                 >
                   Receipt Auditor:{' '}
-                  {auditReport.anomalies.length > 0
-                    ? `${auditReport.anomalies.length} anomaly detected (Replay/Invariant breach)`
-                    : 'No anomalies detected in stored receipts'}
+                  {summarizeAnomalies(auditReport.anomalies)}
                 </span>
               </div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
@@ -465,13 +467,16 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               {filteredProofs.map((proof) => {
                 const isExpanded = expandedId === proof.id;
                 const chainConfig = KITE_CHAINS[proof.network] || KITE_CHAINS['eip155:2368'];
+                const anomaly = anomalyById.get(proof.id);
 
                 return (
                   <div
                     key={proof.id}
                     style={{
                       background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-glass)',
+                      border: anomaly
+                        ? `1px solid ${anomaly.severity === 'CRITICAL' ? 'rgba(244, 63, 94, 0.5)' : 'rgba(245, 158, 11, 0.5)'}`
+                        : '1px solid var(--border-glass)',
                       borderRadius: 'var(--radius-md)',
                       padding: '1rem',
                       transition: 'border-color 0.2s',
@@ -500,6 +505,24 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                           </span>
                           <span style={{ color: 'var(--text-code)' }}>{proof.endpointPath}</span>
                         </div>
+                        {anomaly && (
+                          <div
+                            role="note"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: '0.35rem',
+                              marginTop: '0.4rem',
+                              fontSize: '0.72rem',
+                              color: anomaly.severity === 'CRITICAL' ? 'var(--accent-rose)' : 'var(--accent-amber)',
+                            }}
+                          >
+                            <ShieldAlert size={12} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                            <span>
+                              {anomaly.severity === 'CRITICAL' ? 'Critical' : 'Warning'}: {anomaly.description}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       <div style={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>

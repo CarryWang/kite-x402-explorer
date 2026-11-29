@@ -7,6 +7,7 @@ export interface AuditAnomalyResult {
     | 'ABNORMAL_FREQUENCY'
     | 'EXCESSIVE_FAIL_RATIO'
     | 'TIMESTAMP_OUT_OF_BOUNDS'
+    | 'STATUS_INVARIANT_VIOLATION'
     | 'NONE';
   severity: 'CRITICAL' | 'WARNING' | 'INFO';
   description: string;
@@ -46,7 +47,18 @@ export class ReceiptAnomalyAuditor {
       this.seenNonces.set(nonceScope, proof.id);
     }
 
-    // 2. Timestamp sanity check (cannot be > 5 minutes in future)
+    // 2. Status invariant checks. Checked before the timestamp warning so a
+    // critical breach is never hidden behind it.
+    if (proof.status === 'aborted_502' && proof.txHash) {
+      return {
+        hasAnomaly: true,
+        code: 'STATUS_INVARIANT_VIOLATION',
+        severity: 'CRITICAL',
+        description: `Protocol violation: 502 aborted request contains an on-chain transaction hash: ${proof.txHash}. Zero-deduction invariant violated.`,
+      };
+    }
+
+    // 3. Timestamp sanity check (cannot be > 5 minutes in future)
     const proofTime = new Date(proof.timestamp).getTime();
     const now = Date.now();
     if (proofTime - now > 5 * 60 * 1000) {
@@ -55,16 +67,6 @@ export class ReceiptAnomalyAuditor {
         code: 'TIMESTAMP_OUT_OF_BOUNDS',
         severity: 'WARNING',
         description: `Proof record has a future timestamp (${proof.timestamp}) differing significantly from local clock.`,
-      };
-    }
-
-    // 3. Status invariant checks
-    if (proof.status === 'aborted_502' && proof.txHash) {
-      return {
-        hasAnomaly: true,
-        code: 'REPLAYED_NONCE',
-        severity: 'CRITICAL',
-        description: `Protocol violation: 502 aborted request contains an on-chain transaction hash: ${proof.txHash}. Zero-deduction invariant violated.`,
       };
     }
 
@@ -102,12 +104,26 @@ export class ReceiptAnomalyAuditor {
       } else {
         failed++;
       }
-
-      const res = this.auditSingle(p);
-      if (res.hasAnomaly) {
-        anomalies.push({ proofId: p.id, result: res });
-      }
     }
+
+    // Audit oldest first, so a reused nonce is reported on the later record and
+    // points back to the one that used it first. The proof log is stored newest
+    // first, which used to flag the original record as the replay instead.
+    const time = (p: PaymentProofRecord) => {
+      const t = Date.parse(p.timestamp);
+      return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY;
+    };
+    const chronological = proofs.map((p, index) => ({ p, index })).sort((a, b) => time(a.p) - time(b.p) || b.index - a.index); // ties: later in a newest-first list is older
+    const results = new Map<number, AuditAnomalyResult>();
+    for (const { p, index } of chronological) {
+      const res = this.auditSingle(p);
+      if (res.hasAnomaly) results.set(index, res);
+    }
+    // Reported in the caller's order, so they line up with the list on screen.
+    proofs.forEach((p, index) => {
+      const result = results.get(index);
+      if (result) anomalies.push({ proofId: p.id, result });
+    });
 
     return {
       stats: {
@@ -122,4 +138,17 @@ export class ReceiptAnomalyAuditor {
       anomalies,
     };
   }
+}
+
+/** One line for the auditor banner: how many records were flagged and how badly. */
+export function summarizeAnomalies(anomalies: ReadonlyArray<{ result: AuditAnomalyResult }>): string {
+  if (anomalies.length === 0) return 'No anomalies detected in stored receipts';
+  const critical = anomalies.filter((a) => a.result.severity === 'CRITICAL').length;
+  const warning = anomalies.length - critical;
+  const parts = [
+    critical ? `${critical} critical` : '',
+    warning ? `${warning} warning${warning === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
+  const records = `${anomalies.length} record${anomalies.length === 1 ? '' : 's'} flagged`;
+  return `${records} (${parts.join(', ')}). Each flagged record is marked below.`;
 }
