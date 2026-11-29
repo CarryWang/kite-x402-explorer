@@ -76,6 +76,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 12 | `fix: bound concurrent health probes` | 301/301 passed. Production smoke and probe saturation checks passed. | passed | Limits browser requests to four per page and server probes to four per process. Cancels superseded batches and verifies that upstream failures release slots only after both requests settle. |
 | 14 | `test: verify directory and probe integration` | 303/303 passed. Demo production smoke passed. | passed | Covers official snapshot recovery, mismatched probe evidence during refresh, and cache protection when switching from demo to official. The integration tests stub upstream responses. |
 | 16 | `test: cover authorization failure cases` | 307/307 passed. Demo production smoke passed for the weekly candidate. | passed | Verifies serialized authorizations offline on both Kite domains using ephemeral keys. Covers nonce uniqueness, the signed deadline, and rejection of changes to chain, contract, nonce, validity window, payee, and amount. |
+| 17 | `feat: add instrumented seller fixture` | 310/310 passed. Demo production smoke passed. | passed | The in-process seller issues an unfunded challenge, records authorization and upstream outcomes, and calls the local settlement hook only for the success control. Fixture responses carry test-only evidence. |
 
 Append one row before each later day's single commit.
 
