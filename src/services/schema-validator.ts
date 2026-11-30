@@ -217,12 +217,40 @@ export interface ValidationResult {
 }
 
 /**
- * Validates any JSON / object against the official Kite service.schema.json
+ * Rules the registry CI (kite-x402-services scripts/validate.mjs) checks after
+ * the schema passes, because JSON Schema cannot express them. Without these a
+ * manifest could look valid here and still fail the registry PR.
+ * (Its other rules, name == directory and a README.md next to the manifest,
+ * are about the PR's files, not the manifest.)
+ */
+function registryRuleErrors(manifest: ServiceManifest): ValidationResult['errors'] {
+  const errors: ValidationResult['errors'] = [];
+  const seen = new Set<string>();
+  manifest.endpoints.forEach((endpoint, index) => {
+    const key = `${endpoint.method} ${endpoint.path}`;
+    if (seen.has(key)) {
+      errors.push({ path: `/endpoints/${index}`, message: `duplicate endpoint ${key}; each method and path may appear once` });
+    }
+    seen.add(key);
+    if (manifest.status !== 'draft' && !endpoint.example_request) {
+      errors.push({
+        path: `/endpoints/${index}/example_request`,
+        message: `${key} needs example_request once the service is ${manifest.status} (only draft services may omit it)`,
+      });
+    }
+  });
+  return errors;
+}
+
+/**
+ * Validates any JSON / object against the official Kite service.schema.json,
+ * then against the registry CI's cross-field rules.
  */
 export function validateServiceManifest(manifest: unknown): ValidationResult {
   const isValid = validateFn(manifest);
   if (isValid) {
-    return { valid: true, errors: [] };
+    const errors = registryRuleErrors(manifest as ServiceManifest);
+    return { valid: errors.length === 0, errors };
   }
 
   const errors = (validateFn.errors as ErrorObject[] || []).map((err) => ({
@@ -237,5 +265,5 @@ export function validateServiceManifest(manifest: unknown): ValidationResult {
  * Helper to check whether an object is a strictly valid ServiceManifest
  */
 export function isServiceManifest(manifest: unknown): manifest is ServiceManifest {
-  return validateFn(manifest);
+  return validateServiceManifest(manifest).valid;
 }
