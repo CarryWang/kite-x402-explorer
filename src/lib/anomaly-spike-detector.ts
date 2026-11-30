@@ -24,6 +24,10 @@ export class AnomalySpikeDetector {
   private readonly zScoreThreshold: number;
 
   constructor(windowSize: number = 20, zScoreThreshold: number = 2.5) {
+    // 保留有限历史及合法阈值，否则历史上限和异常判定会静默失效。
+    if (!Number.isSafeInteger(windowSize) || windowSize <= 0 || !Number.isFinite(zScoreThreshold) || zScoreThreshold < 0) {
+      throw new RangeError('History capacity must be a positive safe integer and threshold nonnegative finite');
+    }
     this.windowSize = windowSize;
     this.zScoreThreshold = zScoreThreshold;
   }
@@ -78,7 +82,8 @@ export class AnomalySpikeDetector {
       }
     }
 
-    this.history.push(obs);
+    // 调用方后续修改采样对象不能重写历史基线。
+    this.history.push({ ...obs });
     if (this.history.length > this.windowSize) {
       this.history.shift();
     }
