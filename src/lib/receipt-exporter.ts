@@ -7,7 +7,11 @@ import { proofRecordErrors } from './proof-schema.js';
  * Builds a standardized, verifiable JSON receipt for an x402 payment proof record.
  */
 export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePaymentReceipt {
-  const chainConfig = KITE_CHAINS[proof.network] || KITE_CHAINS['eip155:2368'];
+  // 未知网络不能借用 Kite 测试网名称、浏览器或 facilitator 生成误导性回执。
+  if (!Object.prototype.hasOwnProperty.call(KITE_CHAINS, proof.network)) {
+    throw new Error('Unsupported receipt network');
+  }
+  const chainConfig = KITE_CHAINS[proof.network];
   const isSettled = proof.status === 'settled' && Boolean(proof.txHash);
 
   return {
