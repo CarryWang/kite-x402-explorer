@@ -55,6 +55,8 @@ export function createEscrowContract(params: {
   timeoutSeconds?: number;
   timestamp?: number;
 }, verifyFunding?: (params: { buyer: `0x${string}`; escrowAmountWei: bigint; taskSpecHash: `0x${string}` }) => boolean): EscrowContract {
+  // 安装条款与验证输入分别持有副本，外部数组不能改写已入金仲裁规则。
+  params = { ...params, arbiters: [...params.arbiters] };
   if (!isAddress(params.buyer)) {
     throw new Error(`Invalid buyer address: ${params.buyer}`);
   }
@@ -75,12 +77,13 @@ export function createEscrowContract(params: {
   if (params.escrowAmountWei <= 0n) {
     throw new Error('Escrow amount must be positive');
   }
-  if (!verifyFunding?.(params)) {
+  const fundingInput = { ...params, arbiters: [...params.arbiters] };
+  if (!verifyFunding?.(fundingInput)) {
     throw new Error('Verified escrow funding required');
   }
 
   const threshold = params.thresholdVotes ?? Math.floor(params.arbiters.length / 2) + 1;
-  if (threshold < 1 || threshold > params.arbiters.length) {
+  if (!Number.isInteger(threshold) || threshold < 1 || threshold > params.arbiters.length) {
     throw new Error(`Invalid threshold votes: ${threshold} for ${params.arbiters.length} arbiters`);
   }
 
