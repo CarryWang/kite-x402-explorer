@@ -100,6 +100,8 @@ export function createInsurancePolicy(params: {
   purchaseNonce?: bigint;
   timestamp?: number;
 }, verifyPremiumPayment?: (params: { buyerAgent: `0x${string}`; insuredAmountWei: bigint }, premiumWei: bigint) => boolean): InsurancePolicy {
+  // 保费确认绑定本次安装的承保条款，回调不能改写保额或付款方。
+  params = { ...params };
   if (!isAddress(params.buyerAgent)) {
     throw new Error(`Invalid buyer agent address: ${params.buyerAgent}`);
   }
@@ -128,7 +130,7 @@ export function createInsurancePolicy(params: {
     insuredAmountWei: params.insuredAmountWei,
     providerReputationScore: params.providerReputationScore,
   });
-  if (!verifyPremiumPayment?.(params, premiumPaidWei)) {
+  if (!verifyPremiumPayment?.({ ...params }, premiumPaidWei)) {
     throw new Error('Verified premium payment required');
   }
 
@@ -170,13 +172,16 @@ export function submitInsuranceClaim(
   },
   verifyClaimant?: (policy: InsurancePolicy, claimant: `0x${string}`) => boolean,
 ): { policy: InsurancePolicy; claim: InsuranceClaim } {
+  // 身份验证和理赔记录均使用调用开始时的保单及证据。
+  policy = { ...policy };
+  params = { ...params };
   if (policy.status !== 'active') {
     throw new Error(`Cannot submit claim on policy in status: ${policy.status}`);
   }
   if (policy.buyerAgent.toLowerCase() !== params.claimant.toLowerCase()) {
     throw new Error('Only the policyholder buyer can submit a claim');
   }
-  if (!verifyClaimant?.(policy, params.claimant)) {
+  if (!verifyClaimant?.({ ...policy }, params.claimant)) {
     throw new Error('Verified claimant identity required');
   }
 
@@ -214,13 +219,16 @@ export function disburseInsuranceClaim(
   timestamp: number = Date.now(),
   verifyDisbursement?: (claim: InsuranceClaim, policy: InsurancePolicy) => boolean,
 ): InsuranceClaim {
+  // 审批回调只接收副本，实际赔付不能被扩展成另一张保单或保额。
+  claim = { ...claim };
+  policy = { ...policy };
   if (claim.status !== 'pending') {
     throw new Error(`Cannot disburse claim in status: ${claim.status}`);
   }
   if (claim.policyId !== policy.policyId || claim.claimant.toLowerCase() !== policy.buyerAgent.toLowerCase() || policy.status !== 'claimed') {
     throw new Error('Claim policy mismatch or policy not claimed');
   }
-  if (!verifyDisbursement?.(claim, policy)) {
+  if (!verifyDisbursement?.({ ...claim }, { ...policy })) {
     throw new Error('Verified adjudication and payout required before disbursement');
   }
 
