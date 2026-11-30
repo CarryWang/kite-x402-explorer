@@ -53,6 +53,9 @@ export interface CreateInvoiceParams {
 
 export class AgentInvoiceGenerator {
   private invoices: Map<string, MicroInvoice> = new Map();
+  // 验证回调可能重入：临时预留发票和链内交易标识，失败时释放。
+  private settlingInvoices = new Set<string>();
+  private verifyingTxHashes = new Set<string>();
   private settledTxHashes: Set<string> = new Set();
 
   /**
@@ -128,6 +131,9 @@ export class AgentInvoiceGenerator {
       throw new Error(`Invoice ${invoiceId} not found`);
     }
 
+    if (this.settlingInvoices.has(invoiceId)) {
+      throw new Error('Invoice settlement verification already in progress');
+    }
     if (invoice.status !== 'ISSUED') {
       throw new Error(`Cannot settle an invoice with status ${invoice.status}`);
     }
@@ -143,15 +149,24 @@ export class AgentInvoiceGenerator {
     if (!txHash || this.settledTxHashes.has(txKey)) {
       throw new Error('Settlement transaction already used or missing');
     }
-    if (!verifyPayment || !verifyPayment(this.copyInvoice(invoice), txHash)) {
-      throw new Error('Settlement payment verification failed');
+    if (this.verifyingTxHashes.has(txKey)) {
+      throw new Error('Settlement transaction verification already in progress');
     }
-
-    invoice.status = 'SETTLED';
-    invoice.settledAt = Date.now();
-    invoice.settlementTxHash = txHash;
-    this.settledTxHashes.add(txKey);
-    return this.copyInvoice(invoice);
+    this.settlingInvoices.add(invoiceId);
+    this.verifyingTxHashes.add(txKey);
+    try {
+      if (!verifyPayment || !verifyPayment(this.copyInvoice(invoice), txHash)) {
+        throw new Error('Settlement payment verification failed');
+      }
+      invoice.status = 'SETTLED';
+      invoice.settledAt = Date.now();
+      invoice.settlementTxHash = txHash;
+      this.settledTxHashes.add(txKey);
+      return this.copyInvoice(invoice);
+    } finally {
+      this.settlingInvoices.delete(invoiceId);
+      this.verifyingTxHashes.delete(txKey);
+    }
   }
 
   /**
