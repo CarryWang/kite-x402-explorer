@@ -29,9 +29,13 @@ export class ReceiptAnomalyAuditor {
    * Audits an individual proof record for transaction anomalies, nonces reuse, and expiration.
    */
   public auditSingle(proof: PaymentProofRecord): AuditAnomalyResult {
+    // 非法或未来记录不占用 nonce，避免污染之后的正常审计；保持既有诊断优先级。
+    const proofTime = new Date(proof.timestamp).getTime();
+    const now = Date.now();
+    const validTime = Number.isFinite(proofTime) && proofTime - now <= 5 * 60 * 1000;
     // 1. Check Replay Attack / Nonce Duplication
     const nonce = proof.eip3009Details?.nonce;
-    if (nonce && nonce !== '0x0') {
+    if (validTime && nonce && nonce !== '0x0') {
       const nonceScope = [proof.network, proof.tokenAddress, proof.eip3009Details?.from || proof.payerAddress, nonce]
         .map((part) => part.toLowerCase()).join(':');
       const existingProofId = this.seenNonces.get(nonceScope);
@@ -47,14 +51,12 @@ export class ReceiptAnomalyAuditor {
     }
 
     // 2. Timestamp sanity check (cannot be > 5 minutes in future)
-    const proofTime = new Date(proof.timestamp).getTime();
-    const now = Date.now();
-    if (proofTime - now > 5 * 60 * 1000) {
+    if (!validTime) {
       return {
         hasAnomaly: true,
         code: 'TIMESTAMP_OUT_OF_BOUNDS',
         severity: 'WARNING',
-        description: `Proof record has a future timestamp (${proof.timestamp}) differing significantly from local clock.`,
+        description: 'Proof record timestamp is invalid or too far ahead of the local clock.',
       };
     }
 
