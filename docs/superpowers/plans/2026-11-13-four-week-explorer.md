@@ -77,6 +77,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 14 | `test: verify directory and probe integration` | 303/303 passed. Demo production smoke passed. | passed | Covers official snapshot recovery, mismatched probe evidence during refresh, and cache protection when switching from demo to official. The integration tests stub upstream responses. |
 | 16 | `test: cover authorization failure cases` | 307/307 passed. Demo production smoke passed for the weekly candidate. | passed | Verifies serialized authorizations offline on both Kite domains using ephemeral keys. Covers nonce uniqueness, the signed deadline, and rejection of changes to chain, contract, nonce, validity window, payee, and amount. |
 | 17 | `feat: add instrumented seller fixture` | 310/310 passed. Demo production smoke passed. | passed | The in-process seller issues an unfunded challenge, records authorization and upstream outcomes, and calls the local settlement hook only for the success control. Fixture responses carry test-only evidence. |
+| 18 | `test: verify zero deduction on failure` | 311/311 passed | passed | An upstream 502 leaves both test balances and the transfer log unchanged. The success control updates the same ledger. The README documents the `test-fixture` scope and `settlementVerified: false`. |
 
 Append one row before each later day's single commit.
 

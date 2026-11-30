@@ -86,7 +86,9 @@ The components introduced in PRs #44–55 and #57–63 are reusable source modul
 
 ### Diagnostic evidence
 
-The testnet suite performs read-only RPC and facilitator capability checks, compares DOMAIN_SEPARATOR on chain, and separately signs/recovers an ephemeral authorization offline. RPC/CORS failures never generate block heights or successful checks. Reports include the evidence scope and `settlementVerified:false`; the zero-deduction check is blocked until an instrumented seller and balance evidence are available. No payment is submitted by this suite.
+The testnet suite performs read-only RPC and facilitator capability checks, compares DOMAIN_SEPARATOR on chain, and separately signs/recovers an ephemeral authorization offline. RPC/CORS failures never generate block heights or successful checks. Reports include the evidence scope and `settlementVerified: false`. Live zero-deduction verification requires observations from the seller and facilitator and on-chain balance evidence. No payment is submitted by this suite.
+
+The in-process seller test compares buyer and seller balances and the transfer log before and after a simulated upstream HTTP 502. A successful control uses the same settlement hook and updates the local ledger. The fixture labels its evidence `scope: "test-fixture"` and `settlementVerified: false`.
 
 ### Prerequisites
 - Node.js >= 20
