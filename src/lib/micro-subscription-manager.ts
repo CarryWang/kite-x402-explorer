@@ -80,6 +80,14 @@ export function isValidAddress(address: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(address) && !/^0x0{40}$/i.test(address);
 }
 
+// 账期统一采用精确毫秒，边界为 [start, end)，到期后不能同时消费和续费。
+function billingTime(value: number = Date.now()): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError('Billing timestamp must be a nonnegative safe integer');
+  }
+  return value;
+}
+
 /**
  * Computes standard duration in milliseconds for each cadence type.
  */
@@ -94,7 +102,7 @@ export function computePeriodDurationMs(cadence: SubscriptionCadence, customDura
     case 'monthly':
       return 30 * 86400 * 1000;
     case 'custom':
-      if (!customDurationMs || customDurationMs <= 0) {
+      if (!customDurationMs || !Number.isSafeInteger(customDurationMs) || customDurationMs <= 0) {
         throw new Error('Custom cadence requires a strictly positive customDurationMs');
       }
       return customDurationMs;
@@ -113,7 +121,7 @@ export function validateSubscriptionPlan(plan: SubscriptionPlan): void {
   if (!isValidAddress(plan.provider)) {
     throw new Error(`Invalid provider address: ${plan.provider}`);
   }
-  if (plan.periodDurationMs <= 0) {
+  if (!Number.isSafeInteger(plan.periodDurationMs) || plan.periodDurationMs <= 0) {
     throw new Error('Period duration must be strictly positive');
   }
   if (plan.baseCostWei < 0n) {
@@ -155,12 +163,11 @@ export function createSubscription(
   if (subscriber.toLowerCase() === plan.provider.toLowerCase()) {
     throw new Error('Subscriber cannot be identical to provider');
   }
+  const now = billingTime(options?.startTimestamp);
+  const periodEnd = billingTime(now + plan.periodDurationMs);
   if (plan.baseCostWei > 0n && !options?.verifyInitialPayment?.(plan, subscriber)) {
     throw new Error('Verified initial payment required before subscription activation');
   }
-
-  const now = options?.startTimestamp ?? Date.now();
-  const duration = plan.periodDurationMs;
 
   return {
     subscriptionId: `sub_${plan.planId}_${subscriber.slice(2, 10)}_${now}`,
@@ -169,7 +176,7 @@ export function createSubscription(
     provider: plan.provider,
     status: 'active',
     currentPeriodStart: now,
-    currentPeriodEnd: now + duration,
+    currentPeriodEnd: periodEnd,
     periodUnitsConsumed: 0,
     periodSpendWei: plan.baseCostWei,
     lifetimeSettledWei: 0n,
@@ -197,7 +204,7 @@ export function recordSubscriptionUsage(
   remainingSpendCapWei: bigint;
   rejectionReason?: string;
 } {
-  const now = currentTimestamp ?? Date.now();
+  const now = billingTime(currentTimestamp);
 
   if (subscription.status !== 'active') {
     return {
@@ -208,7 +215,7 @@ export function recordSubscriptionUsage(
     };
   }
 
-  if (now < subscription.currentPeriodStart || now > subscription.currentPeriodEnd) {
+  if (now < subscription.currentPeriodStart || now >= subscription.currentPeriodEnd) {
     return {
       approved: false,
       chargeWei: 0n,
@@ -283,8 +290,8 @@ export function resumeSubscription(
   if (subscription.status !== 'paused') {
     throw new Error(`Cannot resume subscription from '${subscription.status}' state`);
   }
-  const now = currentTimestamp ?? Date.now();
-  if (now > subscription.currentPeriodEnd) {
+  const now = billingTime(currentTimestamp);
+  if (now >= subscription.currentPeriodEnd) {
     return {
       ...subscription,
       status: 'expired',
@@ -320,7 +327,7 @@ export function calculateProratedRefund(
 ): bigint {
   if (plan.baseCostWei === 0n) return 0n;
 
-  const now = currentTimestamp ?? Date.now();
+  const now = billingTime(currentTimestamp);
   if (now <= subscription.currentPeriodStart) {
     return plan.baseCostWei;
   }
@@ -342,7 +349,7 @@ export function getSubscriptionSummary(
   plan: SubscriptionPlan,
   currentTimestamp?: number
 ): SubscriptionSummary {
-  const now = currentTimestamp ?? Date.now();
+  const now = billingTime(currentTimestamp);
   const remainingSpendCapWei = plan.maxSpendCapWei > subscription.periodSpendWei
     ? plan.maxSpendCapWei - subscription.periodSpendWei
     : 0n;
@@ -398,7 +405,7 @@ export function processSubscriptionRenewal(
   updatedSubscription: SubscriptionRecord;
   invoice: RenewalInvoice;
 } {
-  const now = options.currentTimestamp ?? Date.now();
+  const now = billingTime(options.currentTimestamp);
   if (subscription.status !== 'active' || !subscription.autoRenew) {
     throw new Error('Only active auto-renewing subscriptions can renew');
   }
@@ -407,6 +414,12 @@ export function processSubscriptionRenewal(
   }
   if (subscription.planId !== plan.planId || subscription.provider.toLowerCase() !== plan.provider.toLowerCase()) {
     throw new Error('Subscription plan mismatch');
+  }
+  const nextPeriodEnd = options.paymentSuccess
+    ? billingTime(subscription.currentPeriodEnd + billingTime(plan.periodDurationMs))
+    : subscription.currentPeriodEnd;
+  if (options.paymentSuccess && plan.periodDurationMs === 0) {
+    throw new RangeError('Billing period duration must be positive');
   }
   if (options.paymentSuccess && !options.verifyPayment?.(subscription, subscription.periodSpendWei)) {
     throw new Error('Payment verification required before renewal');
@@ -429,7 +442,7 @@ export function processSubscriptionRenewal(
       ...subscription,
       status: 'active',
       currentPeriodStart: subscription.currentPeriodEnd,
-      currentPeriodEnd: subscription.currentPeriodEnd + plan.periodDurationMs,
+      currentPeriodEnd: nextPeriodEnd,
       periodUnitsConsumed: 0,
       periodSpendWei: plan.baseCostWei,
       lifetimeSettledWei: subscription.lifetimeSettledWei + totalAmountWei,
