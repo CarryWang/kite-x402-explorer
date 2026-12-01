@@ -53,7 +53,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [simulatedSignature, setSimulatedSignature] = useState<string>('');
   const [responseStatus, setResponseStatus] = useState<number | null>(null);
   const [responseBody, setResponseBody] = useState<string>('');
-  const [txHash, setTxHash] = useState<string>('');
   const [errorMode, setErrorMode] = useState<'none' | 'upstream-502' | 'expired-sig'>('none');
   const [auditVerdict, setAuditVerdict] = useState<SecurityAuditVerdict | null>(null);
   const [challengeSource, setChallengeSource] = useState<'server' | 'fallback' | null>(null);
@@ -83,7 +82,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setSimulatedSignature('');
     setResponseStatus(null);
     setResponseBody('');
-    setTxHash('');
     setAuditVerdict(null);
     setChallengeSource(null);
   };
@@ -222,13 +220,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     if (errorMode === 'upstream-502') {
       setTimeout(() => {
         setResponseStatus(502);
-        setTxHash('');
         const errorDetail = {
           error: 'upstream_unreachable',
           status: 502,
-          detail: 'Upstream server returned HTTP 502. Facilitator settlement aborted.',
-          safety_guarantee:
-            'Kite x402 Protocol Rule: Settle only after upstream succeeds. Zero funds were deducted from buyer wallet.',
+          detail: 'Simulated upstream HTTP 502.',
+          source: 'simulation',
           settlement: {
             settled: false,
             reason: 'upstream_status_ge_400',
@@ -252,6 +248,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
           payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
           payToAddress: currentService.pay_to,
+          source: 'simulation',
           status: 'aborted_502',
           signedAuthorizationPayload: simulatedSignature,
           eip3009Details: auth,
@@ -268,11 +265,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     if (errorMode === 'expired-sig') {
       setTimeout(() => {
         setResponseStatus(400);
-        setTxHash('');
         const expiredDetail = {
           error: 'facilitator_rejected',
           status: 400,
           detail: 'Signature validBefore deadline has passed.',
+          source: 'simulation',
           settlement: {
             settled: false,
             reason: 'signature_expired',
@@ -296,6 +293,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
           payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
           payToAddress: currentService.pay_to,
+          source: 'simulation',
           status: 'expired_sig',
           signedAuthorizationPayload: simulatedSignature,
           eip3009Details: auth,
@@ -319,26 +317,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         },
       });
 
-      const respHeader = res.headers.get('payment-response') || res.headers.get('PAYMENT-RESPONSE');
-      let extractedTx = '';
-      if (respHeader) {
-        try {
-          const parsedResp = JSON.parse(atob(respHeader));
-          extractedTx = parsedResp.txHash;
-        } catch (e) {
-          console.warn('Failed to parse PAYMENT-RESPONSE header', e);
-        }
-      }
-
       const body = await res.json().catch(() => ({}));
       setResponseStatus(res.status);
       setResponseBody(JSON.stringify(body, null, 2));
-
-      const isSettledOnChain = body.settlement?.settledOnChain === true;
-      const settledTx = isSettledOnChain ? (extractedTx || body.settlement?.txHash || '') : '';
-      if (settledTx) {
-        setTxHash(settledTx);
-      }
 
       saveProof({
         serviceName: currentService.name,
@@ -356,8 +337,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
         payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
         payToAddress: currentService.pay_to,
-        status: isSettledOnChain && settledTx ? 'settled' : 'simulated',
-        txHash: settledTx || undefined,
+        source: 'simulation',
+        status: res.ok ? 'simulated' : 'failed',
         signedAuthorizationPayload: simulatedSignature,
         eip3009Details: auth,
         responseStatus: res.status,
@@ -365,7 +346,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       });
     } catch {
       // Fallback response simulation
-      setTxHash('');
       setResponseStatus(200);
       const fallbackData = {
         success: true,
@@ -395,6 +375,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
         payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
         payToAddress: currentService.pay_to,
+        source: 'simulation',
         status: 'simulated',
         signedAuthorizationPayload: simulatedSignature,
         eip3009Details: auth,
@@ -693,19 +674,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             )}
           </div>
 
-          {txHash && (
-            <div style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span>Settlement Tx:</span>
-              <a
-                href={`${currentService.network === 'eip155:2368' ? 'https://testnet.kitescan.ai' : 'https://kitescan.ai'}/tx/${txHash}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontFamily: 'var(--font-mono)' }}
-              >
-                {txHash.slice(0, 10)}...{txHash.slice(-8)} ↗
-              </a>
-            </div>
-          )}
         </div>
 
         {/* Breakdown of 402 Challenge if available */}
@@ -831,7 +799,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         challengePayload={challengePayload}
         rawSignaturePayload={simulatedSignature}
         responseStatus={responseStatus}
-        txHash={txHash}
+        txHash=""
         network={currentService.network}
         serviceName={currentService.name}
         serviceDisplayName={currentService.display_name}

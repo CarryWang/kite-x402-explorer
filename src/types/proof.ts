@@ -9,6 +9,8 @@ export type ProofStatus =
   | 'expired_sig'
   | 'failed';
 
+export type ProofSource = 'simulation' | 'reported';
+
 export interface EIP3009AuthDetails {
   from: string;
   to: string;
@@ -35,6 +37,7 @@ export interface PaymentProofRecord {
   amountRaw: string;
   payerAddress: string;
   payToAddress: string;
+  source?: ProofSource;
   status: ProofStatus;
   txHash?: string;
   rawChallengeHeader?: string;
@@ -58,6 +61,7 @@ export interface VerifiablePaymentReceipt {
     displayName: string;
     endpoint: string;
     method: string;
+    responseStatus: number;
   };
   payment: {
     network: string;
@@ -85,6 +89,7 @@ export interface VerifiablePaymentReceipt {
     };
   };
   verification: {
+    source: ProofSource;
     clientVerified: boolean;
     guaranteeNote: string;
     receiptDigest?: string;
