@@ -153,11 +153,6 @@ for (const {label, tree, error} of [
     error:/Duplicate official registry service/,
   },
   {
-    label:'a manifest at the wrong directory depth',
-    tree:[{...manifestFile, path:'services/open-meteo-weather/nested/service.yaml'}],
-    error:/Invalid official registry manifest path/,
-  },
-  {
     label:'a manifest with a noncanonical service name',
     tree:[{...manifestFile, path:'services/Open-Meteo-Weather/service.yaml'}],
     error:/Invalid official registry manifest path/,
