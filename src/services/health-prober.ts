@@ -83,15 +83,31 @@ export async function batchProbeServices(
   return healthMap;
 }
 
+function isCachedHealthStatus(name: string, value: unknown): value is ServiceHealthStatus {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const entry = value as Record<string, unknown>;
+  return entry.serviceName === name &&
+    (entry.status === 'healthy' || entry.status === 'degraded' ||
+      entry.status === 'down' || entry.status === 'unprobed') &&
+    typeof entry.latencyMs === 'number' && Number.isFinite(entry.latencyMs) && entry.latencyMs >= 0 &&
+    (entry.httpStatus === null || Number.isInteger(entry.httpStatus)) &&
+    typeof entry.networkMatched === 'boolean' && typeof entry.assetMatched === 'boolean' &&
+    typeof entry.facilitatorReachable === 'boolean' &&
+    typeof entry.lastCheckedAt === 'string' && Number.isFinite(Date.parse(entry.lastCheckedAt)) &&
+    typeof entry.endpointChecked === 'string' &&
+    (entry.details === undefined || typeof entry.details === 'string');
+}
+
 /**
- * Retrieves cached health probe results from sessionStorage.
+ * Retrieves valid cached health probe results from sessionStorage.
  */
 export function getCachedHealthMap(): Record<string, ServiceHealthStatus> {
   try {
     const raw = sessionStorage.getItem(HEALTH_CACHE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([name, value]) => isCachedHealthStatus(name, value)));
   } catch {
     // ignore
   }
