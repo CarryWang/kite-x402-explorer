@@ -10,6 +10,7 @@ export interface SecurityPolicyViolation {
     | 'UNSUPPORTED_NETWORK'
     | 'INVALID_ASSET_CONTRACT'
     | 'MALFORMED_RECIPIENT_ADDRESS'
+    | 'TOKEN_DOMAIN_MISMATCH'
     | 'SUSPICIOUS_HIGH_TIMEOUT';
   severity: 'CRITICAL' | 'HIGH' | 'WARNING';
   message: string;
@@ -134,6 +135,27 @@ export function auditX402ChallengeTarget(
     riskScore += 50;
   }
 
+  // EIP-712 domain: the signer takes the token's domain name and version from
+  // extra. If they differ from the token's own domain, the contract rejects
+  // every authorization signed for this challenge. Omitted fields fall back
+  // to the configured domain and are fine.
+  if (kiteConfig && accept.extra !== undefined) {
+    const expected = kiteConfig.eip712Domain;
+    const extra = (accept.extra ?? {}) as { name?: unknown; version?: unknown };
+    const mismatched = [
+      extra.name !== undefined && extra.name !== expected.name ? `name ${JSON.stringify(extra.name)} (expected ${JSON.stringify(expected.name)})` : null,
+      extra.version !== undefined && extra.version !== expected.version ? `version ${JSON.stringify(extra.version)} (expected ${JSON.stringify(expected.version)})` : null,
+    ].filter((item): item is string => item !== null);
+    if (typeof accept.extra !== 'object' || accept.extra === null || mismatched.length > 0) {
+      violations.push({
+        code: 'TOKEN_DOMAIN_MISMATCH',
+        severity: 'HIGH',
+        message: `EIP-712 domain in the challenge does not match ${kiteConfig.assetSymbol}: ${mismatched.join(', ') || 'extra must be an object'}. Signatures for it would be rejected by the token contract.`,
+      });
+      riskScore += 40;
+    }
+  }
+
   // 5. Timeout inspection
   if (accept.maxTimeoutSeconds && accept.maxTimeoutSeconds > policy.maxTimeoutSeconds) {
     violations.push({
@@ -152,7 +174,7 @@ export function auditX402ChallengeTarget(
     violations,
     riskScore: boundedRisk,
     summary: isSafe
-      ? `Audit Passed: Verified recipient and token contract on ${kiteConfig?.name || accept.network}`
+      ? `Audit Passed: Verified recipient, token contract and EIP-712 domain on ${kiteConfig?.name || accept.network}`
       : `Audit Failed: ${violations.length} safety violation(s) detected. Signer should abort.`,
   };
 }
