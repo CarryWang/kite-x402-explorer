@@ -154,7 +154,8 @@ export function submitAgentCommitment(
     throw new Error(`Agent ${commitment.agentAddress} has already committed to this proposal`);
   }
 
-  const updatedCommitments = [...proposal.commitments, commitment];
+  // 每次转换拥有自己的投票记录，旧快照或提交方后续修改不能重写已接收的票和权重。
+  const updatedCommitments = [...proposal.commitments, commitment].map((entry) => ({ ...entry }));
   const newStatus: ConsensusStatus =
     updatedCommitments.length >= proposal.minNodes ? 'evaluating' : 'open';
 
