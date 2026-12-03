@@ -10,6 +10,7 @@ import {
   FileText,
   ShieldCheck,
 } from 'lucide-react';
+import { buildServiceReadme } from '../../lib/registry-submission.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
@@ -32,6 +33,8 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
     manifest.name
   )}/service.yaml&value=${encodeURIComponent(yamlContent)}`;
+  // The registry CI rejects services/<name>/ without a README.md next to service.yaml.
+  const readmeContent = buildServiceReadme(manifest);
 
   const cliCommands = `# 1. Clone the official Kite x402 registry
 git clone https://github.com/gokite-ai/kite-x402-services.git
@@ -45,6 +48,10 @@ mkdir -p services/${manifest.name}
 cat << 'EOF' > services/${manifest.name}/service.yaml
 ${yamlContent}
 EOF
+# The registry CI also requires a README.md next to service.yaml
+cat << 'README_EOF' > services/${manifest.name}/README.md
+${readmeContent}README_EOF
+git add services/${manifest.name}/README.md
 
 # 4. Commit and push
 git add services/${manifest.name}/service.yaml
@@ -209,6 +216,9 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
               Click the button above. GitHub will automatically open a fork editor with the target filename{' '}
               <code>services/{manifest.name}/service.yaml</code> and your validated YAML pre-filled.
+              The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
+              cannot create in the same step: before opening the pull request, add it to the same branch with
+              GitHub's <em>Add file</em> button, using the README below.
             </p>
           </div>
 
@@ -252,6 +262,41 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               }}
             >
               {cliCommands}
+            </pre>
+          </div>
+
+          {/* README required by the registry CI */}
+          <div
+            style={{
+              background: 'rgba(0, 0, 0, 0.25)',
+              border: '1px solid var(--border-glass)',
+              borderRadius: 'var(--radius-md)',
+              padding: '1rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <FileText size={16} color="var(--accent-emerald)" />
+                <strong style={{ fontSize: '0.9rem' }}>services/{manifest.name}/README.md (required)</strong>
+              </div>
+              <button
+                className="btn btn-secondary"
+                onClick={() => void navigator.clipboard.writeText(readmeContent)}
+                style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+              >
+                Copy README
+              </button>
+            </div>
+            <pre
+              className="code-block"
+              style={{
+                fontSize: '0.75rem',
+                maxHeight: '120px',
+                overflowY: 'auto',
+                margin: 0,
+              }}
+            >
+              {readmeContent}
             </pre>
           </div>
 
