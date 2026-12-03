@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { PRSubmissionModal } from '../src/components/builder/PRSubmissionModal.js';
+import { buildServiceReadme } from '../src/lib/registry-submission.js';
+import { dumpManifestToYaml } from '../src/services/manifest-loader.js';
+import type { ServiceManifest } from '../src/types/service.js';
+
+const manifest: ServiceManifest = {
+  schema: 1, name: 'readme-check', display_name: 'README check', description: 'Fixture service.',
+  maintainer: { github: 'fixture', contact: 'fixture@example.com' },
+  status: 'testnet', base_url: 'https://example.com', network: 'eip155:2368',
+  pay_to: '0x1111111111111111111111111111111111111111',
+  upstream: { name: 'fixture', url: 'https://example.com' }, categories: ['other'],
+  endpoints: [{ method: 'GET', path: '/v1/search', summary: 'Search a | b', price_usd: '0.001',
+    example_request: { query: { q: 'kite' } } }],
+};
+
+const entities: Record<string, string> = {
+  '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'",
+};
+const decode = (html: string) => html.replace(/&(?:amp|lt|gt|quot|#x27);/g, (value) => entities[value]);
+
+function renderModal() {
+  const yamlContent = dumpManifestToYaml(manifest);
+  const html = renderToStaticMarkup(React.createElement(PRSubmissionModal, {
+    isOpen: true, onClose: () => {}, manifest, yamlContent,
+  }));
+  const blocks = [...html.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)].map((match) => decode(match[1]));
+  const cli = blocks.find((block) => block.includes('git clone'));
+  assert.ok(cli, 'the modal renders the command-line workflow');
+  return { html: decode(html), cli, yamlContent };
+}
+
+const configuredShell = process.env.POSIX_SHELL;
+const shell = configuredShell || (process.platform === 'win32' ? undefined : '/bin/sh');
+
+test('the command-line workflow creates the README.md that the registry CI requires', {
+  skip: !shell || !existsSync(shell) ? 'Set POSIX_SHELL to a POSIX shell on Windows' : false,
+}, () => {
+  const { cli, yamlContent } = renderModal();
+  const root = mkdtempSync(join(tmpdir(), 'registry-submission-'));
+  try {
+    // Stub git: clone makes an empty registry checkout, every call is logged.
+    const result = spawnSync(shell!, ['-c', [
+      'git() { printf "%s " "$@" >> "$GIT_LOG"; printf "\\n" >> "$GIT_LOG";',
+      '  if [ "$1" = clone ]; then mkdir -p kite-x402-services/services; fi; }',
+      cli,
+    ].join('\n')], { cwd: root, encoding: 'utf8', timeout: 5000, env: { ...process.env, GIT_LOG: 'git.log' } });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+
+    const dir = join(root, 'kite-x402-services', 'services', manifest.name);
+    assert.equal(readFileSync(join(dir, 'service.yaml'), 'utf8'), yamlContent + '\n');
+    // Same rule as scripts/validate.mjs in gokite-ai/kite-x402-services:
+    // `services/${dir}/README.md is required`.
+    assert.ok(existsSync(join(dir, 'README.md')), 'services/<name>/README.md exists');
+    assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), buildServiceReadme(manifest));
+
+    const add = readFileSync(join(root, 'kite-x402-services', 'git.log'), 'utf8')
+      .split('\n').find((line) => line.startsWith('add '));
+    assert.ok(add, 'the workflow stages its files');
+    assert.match(add, /services\/readme-check\/README\.md/);
+    assert.match(add, /services\/readme-check\/service\.yaml/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the web-editor method tells the author to add README.md before opening the PR', () => {
+  const { html } = renderModal();
+  assert.match(html, /registry CI also requires <code>services\/readme-check\/README\.md<\/code>/);
+  assert.ok(html.includes(buildServiceReadme(manifest)), 'the README to add is shown in full');
+});
+
+test('the starter README describes the manifest and keeps table cells intact', () => {
+  const readme = buildServiceReadme(manifest);
+  assert.match(readme, /^# README check\n\nFixture service\.\n/);
+  assert.match(readme, /\| Network \| Kite testnet \(`eip155:2368`\), paid in pieUSD \|/);
+  assert.match(readme, /\| GET \| `\/v1\/search` \| 0\.001 \| Search a \\\| b \|/);
+  assert.match(readme, /curl -i "https:\/\/example\.com\/v1\/search"/);
+  const mainnet = buildServiceReadme({ ...manifest, network: 'eip155:2366', base_url: undefined });
+  assert.match(mainnet, /Kite mainnet \(`eip155:2366`\), paid in USDC\.e/);
+  assert.doesNotMatch(mainnet, /## Try it/);
+});

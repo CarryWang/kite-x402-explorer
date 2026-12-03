@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { ServiceManifest } from '../../types/service.js';
+import { buildServiceReadme } from '../../lib/registry-submission.js';
 import {
   X,
   GitPullRequest,
@@ -26,12 +27,16 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
 }) => {
   const [copiedCli, setCopiedCli] = useState(false);
   const [copiedPrBody, setCopiedPrBody] = useState(false);
+  const [copiedReadme, setCopiedReadme] = useState(false);
 
   if (!isOpen) return null;
 
   const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
     manifest.name
   )}/service.yaml&value=${encodeURIComponent(yamlContent)}`;
+
+  // The registry CI rejects services/<name>/ without a README.md next to service.yaml.
+  const readmeContent = buildServiceReadme(manifest);
 
   const cliCommands = `# 1. Clone the official Kite x402 registry
 git clone https://github.com/gokite-ai/kite-x402-services.git
@@ -40,14 +45,16 @@ cd kite-x402-services
 # 2. Create feature branch
 git checkout -b add-service-${manifest.name}
 
-# 3. Create service directory and paste service.yaml
+# 3. Create the service directory with service.yaml and the README.md the registry CI requires
 mkdir -p services/${manifest.name}
 cat << 'EOF' > services/${manifest.name}/service.yaml
 ${yamlContent}
 EOF
+cat << 'README_EOF' > services/${manifest.name}/README.md
+${readmeContent}README_EOF
 
 # 4. Commit and push
-git add services/${manifest.name}/service.yaml
+git add services/${manifest.name}/service.yaml services/${manifest.name}/README.md
 git commit -m "feat(services): add ${manifest.name} manifest"
 git push origin add-service-${manifest.name}`;
 
@@ -74,6 +81,12 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
     await navigator.clipboard.writeText(cliCommands);
     setCopiedCli(true);
     setTimeout(() => setCopiedCli(false), 2000);
+  };
+
+  const handleCopyReadme = async () => {
+    await navigator.clipboard.writeText(readmeContent);
+    setCopiedReadme(true);
+    setTimeout(() => setCopiedReadme(false), 2000);
   };
 
   const handleCopyPrBody = async () => {
@@ -175,7 +188,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               REPOSITORY TARGET PATH
             </div>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.88rem', color: 'var(--accent-cyan)' }}>
-              services/{manifest.name}/service.yaml
+              services/{manifest.name}/service.yaml + README.md
             </div>
           </div>
 
@@ -209,6 +222,9 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
               Click the button above. GitHub will automatically open a fork editor with the target filename{' '}
               <code>services/{manifest.name}/service.yaml</code> and your validated YAML pre-filled.
+              The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
+              cannot create in the same step: before opening the pull request, add it to the same branch with
+              GitHub's <em>Add file</em> button, using the README below.
             </p>
           </div>
 
@@ -252,6 +268,49 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               }}
             >
               {cliCommands}
+            </pre>
+          </div>
+
+          {/* README required by the registry CI */}
+          <div
+            style={{
+              background: 'rgba(0, 0, 0, 0.25)',
+              border: '1px solid var(--border-glass)',
+              borderRadius: 'var(--radius-md)',
+              padding: '1rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <FileText size={16} color="var(--accent-emerald)" />
+                <strong style={{ fontSize: '0.9rem' }}>services/{manifest.name}/README.md (required)</strong>
+              </div>
+              <button
+                className="btn btn-secondary"
+                onClick={handleCopyReadme}
+                style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+              >
+                {copiedReadme ? (
+                  <>
+                    <Check size={12} color="var(--accent-emerald)" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy size={12} /> Copy README
+                  </>
+                )}
+              </button>
+            </div>
+            <pre
+              className="code-block"
+              style={{
+                fontSize: '0.75rem',
+                maxHeight: '120px',
+                overflowY: 'auto',
+                margin: 0,
+              }}
+            >
+              {readmeContent}
             </pre>
           </div>
 
