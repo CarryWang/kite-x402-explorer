@@ -12,7 +12,7 @@ import { dumpManifestToYaml } from '../src/services/manifest-loader.js';
 import type { ServiceManifest } from '../src/types/service.js';
 
 const manifest: ServiceManifest = {
-  schema: 1, name: 'readme-check', display_name: 'README check', description: 'Fixture service.',
+  schema: 1, name: 'readme-check', display_name: 'README check', description: 'Fixture service for README checks.',
   maintainer: { github: 'fixture', contact: 'fixture@example.com' },
   status: 'testnet', base_url: 'https://example.com', network: 'eip155:2368',
   pay_to: '0x1111111111111111111111111111111111111111',
@@ -32,7 +32,7 @@ function renderModal() {
     isOpen: true, onClose: () => {}, manifest, yamlContent,
   }));
   const blocks = [...html.matchAll(/<pre[^>]*>([\s\S]*?)<\/pre>/g)].map((match) => decode(match[1]));
-  const cli = blocks.find((block) => block.includes('git clone'));
+  const cli = blocks.find((block) => block.includes('cd kite-x402-services'));
   assert.ok(cli, 'the modal renders the command-line workflow');
   return { html: decode(html), cli, yamlContent };
 }
@@ -46,10 +46,12 @@ test('the command-line workflow creates the README.md that the registry CI requi
   const { cli, yamlContent } = renderModal();
   const root = mkdtempSync(join(tmpdir(), 'registry-submission-'));
   try {
-    // Stub git: clone makes an empty registry checkout, every call is logged.
+    // Stub git and gh: cloning (or forking with --clone) makes an empty registry
+    // checkout, and every git call is logged.
     const result = spawnSync(shell!, ['-c', [
       'git() { printf "%s " "$@" >> "$GIT_LOG"; printf "\\n" >> "$GIT_LOG";',
       '  if [ "$1" = clone ]; then mkdir -p kite-x402-services/services; fi; }',
+      'gh() { if [ "$1 $2" = "repo fork" ]; then mkdir -p kite-x402-services/services; fi; }',
       cli,
     ].join('\n')], { cwd: root, encoding: 'utf8', timeout: 5000, env: { ...process.env, GIT_LOG: 'git.log' } });
     assert.ifError(result.error);
@@ -62,11 +64,12 @@ test('the command-line workflow creates the README.md that the registry CI requi
     assert.ok(existsSync(join(dir, 'README.md')), 'services/<name>/README.md exists');
     assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), buildServiceReadme(manifest));
 
-    const add = readFileSync(join(root, 'kite-x402-services', 'git.log'), 'utf8')
-      .split('\n').find((line) => line.startsWith('add '));
-    assert.ok(add, 'the workflow stages its files');
-    assert.match(add, /services\/readme-check\/README\.md/);
-    assert.match(add, /services\/readme-check\/service\.yaml/);
+    const calls = readFileSync(join(root, 'kite-x402-services', 'git.log'), 'utf8').split('\n');
+    const commit = calls.findIndex((line) => line.startsWith('commit '));
+    const staged = calls.slice(0, commit).filter((line) => line.startsWith('add ')).join(' ');
+    assert.ok(commit > 0, 'the workflow commits');
+    assert.match(staged, /services\/readme-check\/README\.md/, 'README.md is staged before the commit');
+    assert.match(staged, /services\/readme-check\/service\.yaml/, 'service.yaml is staged before the commit');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -80,7 +83,7 @@ test('the web-editor method tells the author to add README.md before opening the
 
 test('the starter README describes the manifest and keeps table cells intact', () => {
   const readme = buildServiceReadme(manifest);
-  assert.match(readme, /^# README check\n\nFixture service\.\n/);
+  assert.match(readme, /^# README check\n\nFixture service for README checks\.\n/);
   assert.match(readme, /\| Network \| Kite testnet \(`eip155:2368`\), paid in pieUSD \|/);
   assert.match(readme, /\| GET \| `\/v1\/search` \| 0\.001 \| Search a \\\| b \|/);
   assert.match(readme, /curl -i "https:\/\/example\.com\/v1\/search"/);

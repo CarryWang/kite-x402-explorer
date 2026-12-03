@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import type { ServiceManifest } from '../../types/service.js';
-import { buildServiceReadme } from '../../lib/registry-submission.js';
 import {
   X,
   GitPullRequest,
@@ -11,6 +10,7 @@ import {
   FileText,
   ShieldCheck,
 } from 'lucide-react';
+import { buildServiceReadme } from '../../lib/registry-submission.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
@@ -27,14 +27,12 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
 }) => {
   const [copiedCli, setCopiedCli] = useState(false);
   const [copiedPrBody, setCopiedPrBody] = useState(false);
-  const [copiedReadme, setCopiedReadme] = useState(false);
 
   if (!isOpen) return null;
 
   const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
     manifest.name
   )}/service.yaml&value=${encodeURIComponent(yamlContent)}`;
-
   // The registry CI rejects services/<name>/ without a README.md next to service.yaml.
   const readmeContent = buildServiceReadme(manifest);
 
@@ -45,16 +43,18 @@ cd kite-x402-services
 # 2. Create feature branch
 git checkout -b add-service-${manifest.name}
 
-# 3. Create the service directory with service.yaml and the README.md the registry CI requires
+# 3. Create service directory and paste service.yaml
 mkdir -p services/${manifest.name}
 cat << 'EOF' > services/${manifest.name}/service.yaml
 ${yamlContent}
 EOF
+# The registry CI also requires a README.md next to service.yaml
 cat << 'README_EOF' > services/${manifest.name}/README.md
 ${readmeContent}README_EOF
+git add services/${manifest.name}/README.md
 
 # 4. Commit and push
-git add services/${manifest.name}/service.yaml services/${manifest.name}/README.md
+git add services/${manifest.name}/service.yaml
 git commit -m "feat(services): add ${manifest.name} manifest"
 git push origin add-service-${manifest.name}`;
 
@@ -81,12 +81,6 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
     await navigator.clipboard.writeText(cliCommands);
     setCopiedCli(true);
     setTimeout(() => setCopiedCli(false), 2000);
-  };
-
-  const handleCopyReadme = async () => {
-    await navigator.clipboard.writeText(readmeContent);
-    setCopiedReadme(true);
-    setTimeout(() => setCopiedReadme(false), 2000);
   };
 
   const handleCopyPrBody = async () => {
@@ -188,7 +182,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               REPOSITORY TARGET PATH
             </div>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.88rem', color: 'var(--accent-cyan)' }}>
-              services/{manifest.name}/service.yaml + README.md
+              services/{manifest.name}/service.yaml
             </div>
           </div>
 
@@ -287,18 +281,10 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               </div>
               <button
                 className="btn btn-secondary"
-                onClick={handleCopyReadme}
+                onClick={() => void navigator.clipboard.writeText(readmeContent)}
                 style={{ fontSize: '0.72rem', padding: '2px 8px' }}
               >
-                {copiedReadme ? (
-                  <>
-                    <Check size={12} color="var(--accent-emerald)" /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy size={12} /> Copy README
-                  </>
-                )}
+                Copy README
               </button>
             </div>
             <pre
