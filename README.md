@@ -78,6 +78,8 @@ probing. This list is separate from the general relay allowlist.
 
 Run `npm test` for payment safety regression tests and `npm run build` before deploying changes.
 
+Run `npx playwright install --only-shell chromium` once, then run `npm run test:e2e` after the production build to test the Demo and diagnostics in Chromium. The tests start the local Demo server and block external API requests.
+
 The current 28-day development schedule and daily completion record are in [the implementation plan](docs/superpowers/plans/2026-11-13-four-week-explorer.md).
 
 ### Standalone contributed components

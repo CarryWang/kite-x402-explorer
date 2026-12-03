@@ -21,6 +21,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Verify demo and diagnostics in Chromium
+        run: npm run test:e2e
       - name: Build production image
         run: docker build -t kite-explorer:test .
       - name: Start production image without external network access

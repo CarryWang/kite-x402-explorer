@@ -79,6 +79,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 17 | `feat: add instrumented seller fixture` | 310/310 passed. Demo production smoke passed. | passed | The in-process seller issues an unfunded challenge, records authorization and upstream outcomes, and calls the local settlement hook only for the success control. Fixture responses carry test-only evidence. |
 | 18 | `test: verify zero deduction on failure` | 311/311 passed | passed | An upstream 502 leaves both test balances and the transfer log unchanged. The success control updates the same ledger. The README documents the `test-fixture` scope and `settlementVerified: false`. |
 | 19 | `feat: validate receipt evidence` | 314/314 passed. Demo production smoke passed. | passed | Validates source, HTTP status, and transaction evidence for JSON and CSV exports. Valid legacy receipts remain importable. The demo records simulation provenance, and reported settlements require independent chain verification. |
+| 21 | `test: cover playground diagnostic flow` | 314/314 passed. Three Chromium tests and Demo production smoke passed locally. | passed | CI runs the Demo success and simulated 502 paths through proof export, plus diagnostic report export under blocked network access. |
 
 Append one row before each later day's single commit.
 
