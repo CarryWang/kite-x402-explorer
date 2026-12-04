@@ -54,6 +54,7 @@ entries, so deployments must not interpret catalog membership as readiness.
 4. **Local Proof Logs & Receipt Export**:
    - Local `localStorage` history of observed challenges and simulated authorization attempts.
    - `x402-receipt-v1.json` export marks local demonstrations as `simulated`; it is not proof of settlement.
+   - Deleting one receipt or clearing history updates subscribers only after browser storage accepts the change. If storage refuses the operation, existing records remain visible and can be retried; the existing console diagnostic is retained. This removes local history only, not exported copies or on-chain activity.
 
 5. **Manifest Visual Builder & Schema Linter**:
    - Form-based `service.yaml` generator with real-time Ajv validation against `service.schema.json`.

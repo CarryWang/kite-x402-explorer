@@ -94,6 +94,8 @@ export function deleteProof(id: string): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to remove payment proof from localStorage', err);
+    // 存储未提交时保留抽屉现有记录，不能通知组件删除已成功。
+    return;
   }
   notifyListeners(updated);
 }
@@ -106,6 +108,8 @@ export function clearAllProofs(): void {
     localStorage.removeItem(STORAGE_KEY);
   } catch (err) {
     console.error('Failed to clear payment proofs from localStorage', err);
+    // 清空被浏览器拒绝时，持久化回执仍存在，不发布虚假的空列表。
+    return;
   }
   notifyListeners([]);
 }
