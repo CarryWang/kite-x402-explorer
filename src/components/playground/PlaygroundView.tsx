@@ -5,6 +5,7 @@ import type { X402ChallengePayload } from '../../types/x402.js';
 import { WalletConnector, type WalletSigner } from './WalletConnector.js';
 import { ProtocolVisualizer } from './ProtocolVisualizer.js';
 import { createSignedEIP3009Payload } from '../../lib/eip3009.js';
+import { buildDemoChallenge } from '../../lib/demo-challenge.js';
 import { CheckCircle2, RefreshCw, AlertTriangle, ShieldCheck, History, ShieldAlert } from 'lucide-react';
 import { saveProof } from '../../services/proof-logger.js';
 import { auditX402ChallengeTarget, assertSafeSigningTarget, type SecurityAuditVerdict } from '../../lib/target-guard.js';
@@ -118,26 +119,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     } catch {
       // Offline fallback: generate conforming 402 challenge
       setChallengeSource('fallback');
-      const isTestnet = currentService.network === 'eip155:2368';
-      const fallbackChallenge: X402ChallengePayload = {
-        x402Version: 2,
-        accepts: [
-          {
-            scheme: 'exact',
-            network: currentService.network,
-            asset: isTestnet
-              ? '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A'
-              : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
-            amount: isTestnet ? '1000000000000000' : '1000',
-            payTo: currentService.pay_to,
-            maxTimeoutSeconds: 60,
-            extra: {
-              name: isTestnet ? 'pieUSD' : 'Bridged USDC (Kite AI)',
-              version: isTestnet ? '1' : '2',
-            },
-          },
-        ],
-      };
+      // Same endpoint-priced challenge the server simulator issues.
+      const fallbackChallenge: X402ChallengePayload = buildDemoChallenge(currentService, currentEndpoint);
       const base64Header = btoa(JSON.stringify(fallbackChallenge));
       setRaw402Header(base64Header);
       setChallengePayload(fallbackChallenge);

@@ -74,7 +74,7 @@ assert.equal(validationResponse.status, 200);
 const validation = await validationResponse.json();
 assert.equal(validation.success, true, JSON.stringify(validation));
 
-const challengeResponse = await request(`/api/mock-x402/${services[0].name}`);
+const challengeResponse = await request(`/api/mock-x402/${services[0].name}${services[0].endpoints[0].path}`);
 assert.equal(challengeResponse.status, 402);
 assert.ok(challengeResponse.headers.get('payment-required'));
 await challengeResponse.text();

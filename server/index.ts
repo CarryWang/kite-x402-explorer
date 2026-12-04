@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { INITIAL_SERVICES } from '../src/services/sample-services.js';
+import { buildDemoChallenge, findDemoEndpoint } from '../src/lib/demo-challenge.js';
 import { parseAndValidateManifest } from '../src/services/manifest-loader.js';
 import { buildMockSettlement } from './mock-settlement.js';
 import { OfficialRegistry } from './official-registry.js';
@@ -128,7 +129,11 @@ app.get('/api/probe/:serviceName', async (req: Request, res: Response) => {
 // Local mock x402 simulator endpoint for end-to-end sandbox testing
 app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: Request, res: Response) => {
   const { serviceName } = req.params;
-  const srv = INITIAL_SERVICES.find((s) => s.name === serviceName) || INITIAL_SERVICES[0];
+  const srv = INITIAL_SERVICES.find((s) => s.name === serviceName);
+  if (!srv) {
+    res.status(404).json({error: 'Unknown demo service'});
+    return;
+  }
   const isTestnet = srv.network === 'eip155:2368';
 
   // Health checks (/healthz) on x402 services are free and not monetized
@@ -147,29 +152,18 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
     return;
   }
 
+  // Only listed endpoints are priced; the challenge asks for that endpoint's price_usd.
+  const endpoint = findDemoEndpoint(srv, req.method, pathParam);
+  if (!endpoint) {
+    res.status(404).json({error: `No ${req.method} /${pathParam} endpoint is listed for ${srv.name}`});
+    return;
+  }
+
   const paymentSignature = req.headers['payment-signature'];
 
   // If no payment signature is supplied, answer with HTTP 402 + PAYMENT-REQUIRED header
   if (!paymentSignature) {
-    const challenge = {
-      x402Version: 2,
-      accepts: [
-        {
-          scheme: 'exact',
-          network: srv.network,
-          asset: isTestnet
-            ? '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A'
-            : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
-          amount: isTestnet ? '1000000000000000' : '1000',
-          payTo: srv.pay_to,
-          maxTimeoutSeconds: 60,
-          extra: {
-            name: isTestnet ? 'pieUSD' : 'Bridged USDC (Kite AI)',
-            version: isTestnet ? '1' : '2',
-          },
-        },
-      ],
-    };
+    const challenge = buildDemoChallenge(srv, endpoint);
 
     const base64Challenge = Buffer.from(JSON.stringify(challenge)).toString('base64');
     res.setHeader('PAYMENT-REQUIRED', base64Challenge);
