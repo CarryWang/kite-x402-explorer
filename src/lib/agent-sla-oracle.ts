@@ -63,6 +63,7 @@ export class AgentSLAOracle {
   private heartbeats: Map<string, AgentHeartbeat[]> = new Map();
   private penalties: SLAViolationPenalty[] = [];
   private refundVouchers: Map<string, SLARefundVoucher> = new Map();
+  private allocatedRefunds: Map<string, number> = new Map();
 
   /**
    * Registers or updates an SLA specification for an agent service.
@@ -188,6 +189,14 @@ export class AgentSLAOracle {
     penaltyId: string,
     rebateAmountKite: number
   ): SLARefundVoucher {
+    const penalty = this.penalties.find((entry) => entry.penaltyId === penaltyId);
+    const allocated = this.allocatedRefunds.get(penaltyId) ?? 0;
+    // 签发即占用赔付池；兑换只改变凭券状态，不能重新释放已经承诺给调用方的额度。
+    if (!penalty || penalty.serviceId !== serviceId || !Number.isFinite(rebateAmountKite) ||
+        rebateAmountKite <= 0 || !Number.isFinite(allocated + rebateAmountKite) ||
+        rebateAmountKite > penalty.refundPoolAllocatedKite - allocated) {
+      throw new Error('Refund must reference the matching penalty and remain within its available pool');
+    }
     const voucher: SLARefundVoucher = {
       voucherId: `sla-vouch-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       recipientCaller,
@@ -198,6 +207,7 @@ export class AgentSLAOracle {
       isRedeemed: false,
     };
     this.refundVouchers.set(voucher.voucherId, voucher);
+    this.allocatedRefunds.set(penaltyId, allocated + rebateAmountKite);
     return voucher;
   }
 
