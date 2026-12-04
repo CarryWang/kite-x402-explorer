@@ -11,8 +11,7 @@ import { loadDirectory } from './services/directory-client.js';
 import type { ServiceManifest, ServiceEndpoint } from './types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval } from './types/health.js';
 import {
-  batchProbeServices,
-  probeServiceHealth,
+  createHealthRefreshController,
   getCachedHealthMap,
 } from './services/health-prober.js';
 import { getStoredProofs, subscribeToProofs } from './services/proof-logger.js';
@@ -55,6 +54,20 @@ export const App: React.FC = () => {
   const [healthMap, setHealthMap] = useState<Record<string, ServiceHealthStatus>>(getCachedHealthMap);
   const [isProbing, setIsProbing] = useState<boolean>(false);
   const [autoRefreshInterval, setAutoRefreshInterval] = useState<HealthAutoRefreshInterval>(30);
+  const initialHealth = useRef(healthMap);
+  const healthRefresh = useRef<ReturnType<typeof createHealthRefreshController> | null>(null);
+
+  useEffect(() => {
+    const controller = createHealthRefreshController(initialHealth.current, (health, probing) => {
+      setHealthMap(health);
+      setIsProbing(probing);
+    });
+    healthRefresh.current = controller;
+    return () => {
+      controller.dispose();
+      if (healthRefresh.current === controller) healthRefresh.current = null;
+    };
+  }, []);
 
   // Proof logs drawer state
   const [proofCount, setProofCount] = useState<number>(() => getStoredProofs().length);
@@ -95,25 +108,17 @@ export const App: React.FC = () => {
 
   // Run batch probe across all services
   const handleRunBatchProbe = useCallback(async () => {
-    setIsProbing(true);
     try {
-      const results = await batchProbeServices(services);
-      setHealthMap(results);
+      await healthRefresh.current?.refreshAll(services);
     } catch (err) {
       console.error('Batch probing error:', err);
-    } finally {
-      setIsProbing(false);
     }
   }, [services]);
 
   // Re-check an individual service
   const handleProbeSingle = useCallback(async (service: ServiceManifest) => {
     try {
-      const result = await probeServiceHealth(service);
-      setHealthMap((prev) => ({
-        ...prev,
-        [service.name]: result,
-      }));
+      await healthRefresh.current?.refreshOne(service);
     } catch (err) {
       console.error(`Error probing service ${service.name}:`, err);
     }

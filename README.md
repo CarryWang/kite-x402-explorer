@@ -137,6 +137,12 @@ assets. Set `SMOKE_BASE_URL` if the server uses a different address or port.
 CI runs the tests and build, then runs these smoke checks inside the production
 Docker image with external networking disabled.
 
+Directory health refreshes share a page-scoped request order: only the latest
+request for each service can update the displayed observation and session cache.
+A late batch retains newer individual rechecks, and an older batch cannot clear
+a newer batch's loading state. Replaced targets and disposed pages ignore late
+results; requests retain the existing probe timeout and evidence checks.
+
 ---
 
 ## ⛓️ Network Specifications
