@@ -191,6 +191,32 @@ The batch settlement, bonding escrow, dynamic fee oracle, capability registry, s
 
 ---
 
+## Playground lifecycle checks
+
+Resetting the flow or changing its request/quote configuration invalidates old
+UI updates. An identical directory refresh preserves the selected endpoint.
+Already dispatched requests still finish and retain their original proof and
+performance records, including when the page is left; resetting the UI does
+not cancel a dispatched request or a signer operation.
+
+The browser regression callback uses the actual Playground with a simulated
+wallet boundary, synthetic API fixtures and all external requests blocked.
+Run Vite on port 5189, then create an isolated Playwright CLI session:
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 5189 --strictPort
+# In another terminal, from the repository root:
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=flow-check open about:blank
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=flow-check run-code --filename tests/browser/playground-flow-isolation.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=flow-check close
+```
+
+Success requires the returned report to contain `passed: true`, `total: 13`
+and an empty `failed` list. Fixture/tool errors are not business regressions.
+The callback clears storage in that test session and checks that no real
+account adapter or key generator was invoked. The normal Node test command
+remains separate from these browser checks.
+
 ## 📜 License
 
 Apache-2.0
