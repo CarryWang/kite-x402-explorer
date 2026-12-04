@@ -565,10 +565,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
       )}
 
-      {/* Wallet Connector Integration */}
+      {/* 保持回调引用稳定，避免子组件发布 signer 后再次触发同一个 effect。 */}
       <WalletConnector
         targetNetwork={currentService.network}
-        onSignerReady={(signer) => setActiveSigner(signer)}
+        onSignerReady={setActiveSigner}
         allowInjected={false}
       />
 
