@@ -16,7 +16,13 @@ test('historical heartbeat data cannot change after its caller reuses the input 
 
 test('issued and queried vouchers are snapshots and cannot undo redemption', () => {
   const oracle = new AgentSLAOracle();
-  const issued = oracle.issueCallerRefund('caller', 'svc', 'fixture-penalty', 1);
+  // 先产生真实的本地违约罚金，再验证补偿凭券的快照和兑换状态。
+  oracle.registerSLASpec({ provider: 'provider', serviceId: 'svc', minUptimePercent: 99,
+    maxP95LatencyMs: 500, maxErrorRatePercent: 1, stakedCollateralKite: 100, penaltyPerBreachKite: 10 });
+  for (let i = 0; i < 10; i++) oracle.recordHeartbeat({ agentAddress: 'agent', serviceId: 'svc', timestamp: i,
+    blockNumber: i, latencyMs: 100, statusCode: 500, signature: 'local-fixture' });
+  const penalty = oracle.evaluateAndSlash('svc')!;
+  const issued = oracle.issueCallerRefund('caller', 'svc', penalty.penaltyId, 1);
   issued.isRedeemed = true;
   assert.equal(oracle.redeemVoucher(issued.voucherId), true);
   const fetched = oracle.getVouchersForCaller('caller')[0];
