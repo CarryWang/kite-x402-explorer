@@ -84,15 +84,14 @@ export const WalletConnector: React.FC<WalletConnectorProps> = ({
       });
 
       const [addr] = await client.requestAddresses();
-      setInjectedAddress(addr);
 
-      // Verify chain
-      try {
-        await client.switchChain({ id: targetChain.id });
-      } catch (switchErr) {
-        console.warn('Chain switch prompt:', switchErr);
+      // 切链被拒绝或实际网络未匹配时，不发布新签名器，也不覆盖已连接地址。
+      await client.switchChain({ id: targetChain.id });
+      if (await client.getChainId() !== targetChain.id) {
+        throw new Error('The wallet did not select the requested Kite network.');
       }
 
+      setInjectedAddress(addr);
       const signer: WalletSigner = {
         type: 'injected',
         address: addr,

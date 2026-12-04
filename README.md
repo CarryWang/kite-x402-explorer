@@ -180,6 +180,12 @@ kite-x402-explorer/
 
 ---
 
+## Browser wallet connection checks
+
+Browser-wallet connections publish an injected signer only after the chain switch succeeds and the wallet reports the requested Kite chain ID. A rejected switch, unavailable chain ID or mismatched network leaves the previous signer/address unchanged. This connection check does not authorize a payment or track subsequent wallet account/network changes.
+
+The isolated browser regression uses the actual `WalletConnector` and viem client with a mock EIP-1193 provider and an inert account adapter. Run a local Vite server on `127.0.0.1:5190`, then `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-chain open about:blank --browser chrome` and `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-chain run-code --filename tests/browser/injected-wallet-chain.mjs`. Require `total:7`, `passed:true`, no per-case errors and zero key generations/signatures; close the session afterward. This callback is separate from `npm test`, blocks external requests and does not use a real wallet.
+
 ## Experimental agent market libraries
 
 The batch settlement, bonding escrow, dynamic fee oracle, capability registry, subscription, relay, liquidity, bridge, insurance, state channel, arbitration, treasury, invoice, indexer, streaming, reputation, receipt proof, and anomaly modules are independent in-memory library prototypes. They are not wired into the API or a deployed contract and do not move funds. Their payment, payout, and cross-chain state changes require trusted external verification and durable state before production use.
