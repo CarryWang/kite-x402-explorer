@@ -45,6 +45,7 @@ entries, so deployments must not interpret catalog membership as readiness.
      - **Step 2**: Construct a simulated authorization with an isolated sandbox key. The local mock flow disables browser-wallet signing.
      - **Step 3**: Send the simulated `PAYMENT-SIGNATURE` to `/api/mock-x402` and inspect its HTTP 200 response.
    - Local failure demonstrations and signature deadline validation do not establish on-chain balance changes.
+   - Signer notifications stay stable when opening the payer panel or updating demo controls, preventing repeated signer initialization and a render loop.
 
 3. **Health Probing & Latency Telemetry**:
    - Automated periodic probing against unmonetized `/healthz` and `/api/probe/:serviceName`.
