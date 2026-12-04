@@ -8,6 +8,7 @@ import { buildMockSettlement } from './mock-settlement.js';
 import { OfficialRegistry } from './official-registry.js';
 import { parseServerConfig } from './config.js';
 import { probeRegisteredService } from './service-probe.js';
+import { createOperationalMetrics } from './operational-metrics.js';
 
 dotenv.config();
 
@@ -15,10 +16,17 @@ const app = express();
 const port = Number(process.env.PORT || 3001);
 const config = parseServerConfig(process.env);
 const { registrySource, registryCommit, allowedOrigins } = config;
+const metrics = createOperationalMetrics();
 
 app.use(cors({
   exposedHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'payment-required', 'payment-response'],
 }));
+app.get('/api/metrics', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(metrics.snapshot());
+});
+app.use('/api', metrics.track);
+
 app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
   if (!['GET', 'HEAD', 'POST'].includes(req.method)) {
     res.setHeader('Allow', 'GET, HEAD, POST');

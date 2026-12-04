@@ -92,6 +92,10 @@ The testnet suite performs read-only RPC and facilitator capability checks, comp
 
 The in-process seller test compares buyer and seller balances and the transfer log before and after a simulated upstream HTTP 502. A successful control uses the same settlement hook and updates the local ledger. The fixture labels its evidence `scope: "test-fixture"` and `settlementVerified: false`.
 
+### Operational metrics
+
+`GET /api/metrics` returns aggregate API counts and whole-millisecond durations for the current server process. `requests` counts each finished or interrupted request once. `clientErrors` and `serverErrors` count HTTP 4xx and 5xx responses, and `abortedRequests` counts early disconnects. The Demo payment challenge is an expected HTTP 402. `durationMs` reports the total and maximum over the same requests. Collection starts after CORS preflight handling. Scrapes leave the counters unchanged, and each server restart resets the totals.
+
 ### Prerequisites
 - Node.js >= 20
 - npm >= 10
