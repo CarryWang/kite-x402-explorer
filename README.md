@@ -62,6 +62,7 @@ entries, so deployments must not interpret catalog membership as readiness.
 
 6. **Kite Testnet E2E Suite**:
    - Read-only checks for RPC block heights, pieUSD domain separator and facilitator capabilities; an offline EIP-3009 signature roundtrip is separate. Payment failure/zero-deduction evidence remains blocked until a seller integration is available.
+   - Diagnostic JSON readers accept at most 64 KiB of response bytes, including UTF-8 content, and stop reading/cancel the body when the limit is exceeded. The limit applies before text accumulation and JSON parsing, with the existing six-second fetch deadline retained. It does not limit buffering inside the browser/network transport or establish payment settlement.
 
 7. **Multi-Agent Quorum Consensus Engine**:
    - Byzantine fault-tolerant M-of-N decentralized AI inference verification.
