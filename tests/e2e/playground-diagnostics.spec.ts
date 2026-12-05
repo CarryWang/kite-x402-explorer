@@ -1,0 +1,111 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page, type Response } from '@playwright/test';
+
+const demoPath = '/api/mock-x402/';
+
+test.beforeEach(async ({ context, baseURL }) => {
+  await context.route('**/*', async (route) => {
+    const { origin, pathname } = new URL(route.request().url());
+    const localApi = pathname === '/api/services' || pathname.startsWith(demoPath);
+    // Also block the proxy and server probes because they can make outbound requests.
+    if (origin !== baseURL || (pathname.startsWith('/api/') && !localApi)) {
+      await route.abort('internetdisconnected');
+      return;
+    }
+    await route.continue();
+  });
+});
+
+function isDemoResponse(response: Response, status: number): boolean {
+  return response.status() === status && new URL(response.url()).pathname.startsWith(demoPath);
+}
+
+async function startPlayground(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'x402 Playground', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /x402 Protocol Playground/ })).toBeVisible();
+}
+
+async function signDemoChallenge(page: Page) {
+  const [challenge] = await Promise.all([
+    page.waitForResponse((response) => isDemoResponse(response, 402)),
+    page.getByRole('button', { name: '1. Send Call (No Auth)' }).click(),
+  ]);
+  expect(Boolean(await challenge.headerValue('payment-required'))).toBe(true);
+  await page.getByRole('button', { name: '2. Sign Authorization' }).click();
+}
+
+async function readJsonDownload(page: Page, buttonName: string) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: buttonName, exact: true }).click(),
+  ]);
+  return JSON.parse(await readFile(await download.path(), 'utf8'));
+}
+
+async function exportPlaygroundReceipt(page: Page) {
+  // Reload to verify that the production UI reads back the stored proof.
+  await page.reload();
+  await page.getByRole('button', { name: 'x402 Playground', exact: true }).click();
+  await page.getByRole('button', { name: 'Audit Proof Logs' }).click();
+  const batch = await readJsonDownload(page, 'Export All');
+  expect(batch.count).toBe(1);
+  return batch.receipts[0];
+}
+
+test('demo signs the local HTTP 402 challenge and exports a simulated response', async ({ page }) => {
+  await startPlayground(page);
+  await signDemoChallenge(page);
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => isDemoResponse(candidate, 200)),
+    page.getByRole('button', { name: '3. Settle & Execute' }).click(),
+  ]);
+  expect(Boolean(await response.request().headerValue('payment-signature'))).toBe(true);
+  expect(await response.headerValue('payment-response')).toBeNull();
+  const body = await response.json();
+  expect(body.settlement).toMatchObject({ simulated: true, settledOnChain: false });
+  expect(body.settlement.txHash).toBeUndefined();
+  await expect(page.getByText('HTTP 200 OK', { exact: true })).toBeVisible();
+
+  const receipt = await exportPlaygroundReceipt(page);
+  expect(receipt.service.responseStatus).toBe(200);
+  expect(receipt.verification).toMatchObject({ source: 'simulation', clientVerified: false });
+  expect(receipt.payment.settlement).toMatchObject({ status: 'simulated', settled: false });
+  expect(receipt.payment.settlement.txHash).toBeUndefined();
+});
+
+test('demo upstream failure exports a simulation without transaction evidence', async ({ page }) => {
+  await startPlayground(page);
+  await page.getByRole('combobox').filter({
+    has: page.getByRole('option', { name: 'Upstream 502 (No Settle Guard)' }),
+  }).selectOption('upstream-502');
+  await signDemoChallenge(page);
+  await page.getByRole('button', { name: '3. Settle & Execute' }).click();
+  await expect(page.getByText('HTTP 502 Error', { exact: true })).toBeVisible();
+
+  const receipt = await exportPlaygroundReceipt(page);
+  expect(receipt.service.responseStatus).toBe(502);
+  expect(receipt.verification).toMatchObject({ source: 'simulation', clientVerified: false });
+  expect(receipt.payment.settlement).toMatchObject({ status: 'aborted_502', settled: false });
+  expect(receipt.payment.settlement.txHash).toBeUndefined();
+});
+
+test('diagnostics keep unavailable network checks separate from offline signatures', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Testnet E2E Suite', exact: true }).click();
+  const run = page.getByRole('button', { name: 'Run All E2E Tests' });
+  await run.click();
+  await expect(page.getByText('1/5 Passed', { exact: true })).toBeVisible();
+  await expect(run).toBeEnabled();
+
+  const report = await readJsonDownload(page, 'Download Report');
+  expect(report.settlementVerified).toBe(false);
+  expect(report.results.map(({ id, status, scope }: { id: string; status: string; scope?: string }) =>
+    ({ id, status, scope }))).toEqual([
+    { id: 'rpc-connectivity', status: 'failed', scope: undefined },
+    { id: 'pieusd-domain-hash', status: 'failed', scope: undefined },
+    { id: 'facilitator-ping', status: 'failed', scope: undefined },
+    { id: 'eip3009-settlement', status: 'passed', scope: 'offline' },
+    { id: 'zero-deduction-guard', status: 'blocked', scope: 'not-run' },
+  ]);
+});

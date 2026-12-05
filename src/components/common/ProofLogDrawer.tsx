@@ -54,6 +54,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -137,13 +138,21 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
     return true;
   });
 
-  const handleCopy = async (proof: PaymentProofRecord) => {
-    const ok = await copyReceiptJson(proof);
-    if (ok) {
-      setCopiedId(proof.id);
-      setTimeout(() => setCopiedId(null), 2000);
+  const handleExport = async (action: () => void | Promise<void>) => {
+    setExportError(null);
+    try {
+      await action();
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Receipt export failed.');
     }
   };
+
+  const handleCopy = (proof: PaymentProofRecord) =>
+    handleExport(async () => {
+      if (!await copyReceiptJson(proof)) throw new Error('Could not copy the receipt to the clipboard.');
+      setCopiedId(proof.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    });
 
   const getStatusBadge = (status: ProofStatus) => {
     switch (status) {
@@ -242,7 +251,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               <>
                 <button
                   className="btn btn-secondary"
-                  onClick={() => downloadBatchReceiptsAsJson(proofs)}
+                  onClick={() => handleExport(() => downloadBatchReceiptsAsJson(proofs))}
                   style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
                   title="Export all records as a single JSON report"
                 >
@@ -303,6 +312,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             background: 'rgba(0, 0, 0, 0.2)',
           }}
         >
+          {exportError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{exportError}</p>}
           {importStatus && (
             <div
               style={{
@@ -649,7 +659,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <button
                               className="btn btn-secondary"
-                              onClick={() => downloadReceiptAsJson(proof)}
+                              onClick={() => handleExport(() => downloadReceiptAsJson(proof))}
                               style={{ fontSize: '0.75rem', padding: '0.35rem 0.65rem' }}
                             >
                               <Download size={12} /> JSON Receipt

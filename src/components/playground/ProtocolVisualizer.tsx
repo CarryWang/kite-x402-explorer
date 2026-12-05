@@ -51,8 +51,9 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
   latencyBreakdown,
 }) => {
   const chainConfig = KITE_CHAINS[network] || KITE_CHAINS['eip155:2368'];
-  const isSettled = responseStatus === 200 && Boolean(txHash);
+  const isSettled = responseStatus !== null && responseStatus >= 200 && responseStatus < 300 && Boolean(txHash);
   const [copied, setCopied] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   let parsedSig: {
     authorization?: {
@@ -118,13 +119,21 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
     responseStatus: responseStatus || 200,
   };
 
-  const handleCopyReceipt = async () => {
-    const ok = await copyReceiptJson(currentProofRecord);
-    if (ok) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const handleReceiptExport = async (action: () => void | Promise<void>) => {
+    setExportError(null);
+    try {
+      await action();
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Receipt export failed.');
     }
   };
+
+  const handleCopyReceipt = () =>
+    handleReceiptExport(async () => {
+      if (!await copyReceiptJson(currentProofRecord)) throw new Error('Could not copy the receipt to the clipboard.');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
 
   return (
     <div
@@ -359,7 +368,7 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
             <CheckCircle2 size={18} color="var(--accent-emerald)" />
             <div>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                On-Chain Micropayment Settled
+                Settlement Reported
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
                 Tx: {txHash}
@@ -371,9 +380,9 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
             {/* Download Receipt */}
             <button
               className="btn btn-secondary"
-              onClick={() => downloadReceiptAsJson(currentProofRecord)}
+              onClick={() => handleReceiptExport(() => downloadReceiptAsJson(currentProofRecord))}
               style={{ fontSize: '0.78rem', padding: '0.45rem 0.85rem' }}
-              title="Download cryptographically verifiable receipt"
+              title="Download receipt JSON"
             >
               <Download size={13} />
               <span>Download Receipt</span>
@@ -384,7 +393,7 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
               className="btn btn-secondary"
               onClick={handleCopyReceipt}
               style={{ fontSize: '0.78rem', padding: '0.45rem 0.85rem' }}
-              title="Copy verifiable receipt JSON to clipboard"
+              title="Copy receipt JSON to clipboard"
             >
               {copied ? (
                 <>
@@ -411,6 +420,7 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
               <ExternalLink size={13} />
             </a>
           </div>
+          {exportError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{exportError}</p>}
         </div>
       )}
     </div>

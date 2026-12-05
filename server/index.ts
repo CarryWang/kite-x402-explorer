@@ -8,6 +8,7 @@ import { buildMockSettlement } from './mock-settlement.js';
 import { OfficialRegistry } from './official-registry.js';
 import { parseServerConfig } from './config.js';
 import { probeRegisteredService } from './service-probe.js';
+import { createOperationalMetrics } from './operational-metrics.js';
 
 dotenv.config();
 
@@ -15,10 +16,17 @@ const app = express();
 const port = Number(process.env.PORT || 3001);
 const config = parseServerConfig(process.env);
 const { registrySource, registryCommit, allowedOrigins } = config;
+const metrics = createOperationalMetrics();
 
 app.use(cors({
   exposedHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'payment-required', 'payment-response'],
 }));
+app.get('/api/metrics', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(metrics.snapshot());
+});
+app.use('/api', metrics.track);
+
 app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
   if (!['GET', 'HEAD', 'POST'].includes(req.method)) {
     res.setHeader('Allow', 'GET, HEAD, POST');
@@ -50,13 +58,23 @@ app.use('/api/mock-x402', (_req, res, next) => {
   next();
 });
 
-// Health status
 app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'online',
     service: 'kite-x402-explorer-proxy',
     version: '0.2.0',
     timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/ready', (_req, res) => {
+  if (registrySource === 'official') void officialRegistry.get();
+  const ready = registrySource === 'demo' || officialRegistry.isReady();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    registrySource,
   });
 });
 

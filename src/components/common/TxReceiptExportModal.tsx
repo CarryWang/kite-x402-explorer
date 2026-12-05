@@ -1,5 +1,5 @@
 import React from 'react';
-import { buildVerifiableReceipt } from '../../lib/receipt-exporter.js';
+import { buildVerifiableReceipt, validateReceiptEvidence } from '../../lib/receipt-exporter.js';
 import type { PaymentProofRecord } from '../../types/proof.js';
 
 export interface TxReceiptExportModalProps {
@@ -17,7 +17,7 @@ export function buildReceiptExportJson(items: PaymentProofRecord[]): string {
 }
 
 const csvHeaders = ['serviceName', 'network', 'tokenSymbol', 'amountRaw', 'status',
-  'txHash', 'payerAddress', 'payToAddress', 'timestamp'] as const;
+  'txHash', 'payerAddress', 'payToAddress', 'timestamp', 'source'] as const;
 
 function csvCell(value: string): string {
   // A quoted CSV field can still execute as a formula in spreadsheet software.
@@ -26,7 +26,10 @@ function csvCell(value: string): string {
 }
 
 export function serializeReceiptsCsv(items: PaymentProofRecord[]): string {
-  const rows = items.map((item) => csvHeaders.map((key) => csvCell(String(item[key] ?? ''))).join(','));
+  const rows = items.map((item) => {
+    const evidence = {...item, source: validateReceiptEvidence(item)};
+    return csvHeaders.map((key) => csvCell(String(evidence[key] ?? ''))).join(',');
+  });
   return [csvHeaders.join(','), ...rows].join('\r\n') + '\r\n';
 }
 
@@ -42,19 +45,29 @@ function download(text: string, mime: string, extension: string): void {
 }
 
 export const TxReceiptExportModal: React.FC<TxReceiptExportModalProps> = ({ isOpen, onClose, items }) => {
+  const [exportError, setExportError] = React.useState<string | null>(null);
   if (!isOpen) return null;
+  const handleDownload = (serialize: () => string, mime: string, extension: string) => {
+    setExportError(null);
+    try {
+      download(serialize(), mime, extension);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Receipt export failed.');
+    }
+  };
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="receipt-export-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6">
         <h3 id="receipt-export-title">Export Local Payment Records</h3>
-        <p>{items.length} records selected. Settlement status is reported by each record and is not independently verified.</p>
+        <p>{items.length} records selected. Verify reported settlements independently.</p>
+        {exportError && <p role="alert">{exportError}</p>}
         <div className="mt-6 flex flex-col space-y-3">
-          <button disabled={items.length === 0} onClick={() => download(buildReceiptExportJson(items), 'application/json', 'json')}>
+          <button disabled={items.length === 0} onClick={() => handleDownload(() => buildReceiptExportJson(items), 'application/json', 'json')}>
             Download x402 Receipts (.json)
           </button>
-          <button disabled={items.length === 0} onClick={() => download(serializeReceiptsCsv(items), 'text/csv;charset=utf-8', 'csv')}>
+          <button disabled={items.length === 0} onClick={() => handleDownload(() => serializeReceiptsCsv(items), 'text/csv;charset=utf-8', 'csv')}>
             Download CSV (.csv)
           </button>
         </div>
