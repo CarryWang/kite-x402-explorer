@@ -47,6 +47,9 @@ export class OfficialRegistry {
   constructor(private readonly options:{fetcher?:typeof fetch;now?:()=>number;commit?:string;ttlMs?:number} = {}) {
     if(options.commit && !/^[a-f0-9]{40}$/i.test(options.commit)) throw new Error('REGISTRY_COMMIT must be a full Git commit SHA');
   }
+  isReady(): boolean {
+    return this.snapshot.registry.commit !== null && !this.snapshot.registry.stale;
+  }
   async get():Promise<RegistrySnapshot> {
     if(this.pending) return this.pending;
     if((this.options.now ?? Date.now)() < this.nextRefresh) return this.snapshot;

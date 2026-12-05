@@ -58,13 +58,23 @@ app.use('/api/mock-x402', (_req, res, next) => {
   next();
 });
 
-// Health status
 app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'online',
     service: 'kite-x402-explorer-proxy',
     version: '0.2.0',
     timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/ready', (_req, res) => {
+  if (registrySource === 'official') void officialRegistry.get();
+  const ready = registrySource === 'demo' || officialRegistry.isReady();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    registrySource,
   });
 });
 

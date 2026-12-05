@@ -18,6 +18,7 @@ async function waitForServer() {
     try {
       const response = await request('/api/health');
       assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
       const health = await response.json();
       assert.equal(health.status, 'online');
       assert.equal(health.service, 'kite-x402-explorer-proxy');
@@ -31,6 +32,11 @@ async function waitForServer() {
 }
 
 await waitForServer();
+
+const readiness = await request('/api/ready');
+assert.equal(readiness.status, 200);
+assert.equal(readiness.headers.get('cache-control'), 'no-store');
+assert.deepEqual(await readiness.json(), { status: 'ready', registrySource: 'demo' });
 
 async function readMetrics() {
   const response = await request('/api/metrics');
@@ -116,4 +122,4 @@ assert.equal(scriptResponse.status, 200);
 assert.match(scriptResponse.headers.get('content-type') || '', /javascript/);
 assert.ok((await scriptResponse.text()).length > 0);
 
-console.log('Production smoke checks passed: proxy boundaries, health, registry, manifest validation, x402 challenge, API metrics, and SPA assets.');
+console.log('Production smoke checks passed: proxy boundaries, liveness, readiness, registry, manifest validation, x402 challenge, API metrics, and SPA assets.');

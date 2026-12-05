@@ -96,6 +96,10 @@ The in-process seller test compares buyer and seller balances and the transfer l
 
 `GET /api/metrics` returns aggregate API counts and whole-millisecond durations for the current server process. `requests` counts each finished or interrupted request once. `clientErrors` and `serverErrors` count HTTP 4xx and 5xx responses, and `abortedRequests` counts early disconnects. The Demo payment challenge is an expected HTTP 402. `durationMs` reports the total and maximum over the same requests. Collection starts after CORS preflight handling. Scrapes leave the counters unchanged, and each server restart resets the totals.
 
+### Health checks
+
+`GET /api/health` returns HTTP 200 as soon as the process can answer requests. Use `GET /api/ready` to check directory readiness. Demo mode starts ready. Official mode returns HTTP 503 until it loads a valid snapshot and after any failed refresh. Readiness checks start a refresh when one is due and return the current snapshot status immediately. The registry shares in-flight refreshes and backs off after a failure.
+
 ### Prerequisites
 - Node.js >= 20
 - npm >= 10

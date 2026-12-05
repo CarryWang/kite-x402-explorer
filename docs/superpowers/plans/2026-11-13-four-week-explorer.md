@@ -81,6 +81,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 19 | `feat: validate receipt evidence` | 314/314 passed. Demo production smoke passed. | passed | Validates source, HTTP status, and transaction evidence for JSON and CSV exports. Valid legacy receipts remain importable. The demo records simulation provenance, and reported settlements require independent chain verification. |
 | 21 | `test: cover playground diagnostic flow` | 314/314 passed. Three Chromium tests and Demo production smoke passed locally. | passed | CI runs the Demo success and simulated 502 paths through proof export, plus diagnostic report export under blocked network access. |
 | 22 | `feat: expose safe operational metrics` | 315/315 passed. Three Chromium tests and production smoke passed. | passed | `GET /api/metrics` exposes per-process request totals, 4xx and 5xx counts, early disconnects, and total and maximum durations as fixed numeric fields. |
+| 23 | `feat: add service readiness checks` | 316/316 passed. Three Chromium tests and Demo and Official fixture smoke checks passed. | passed | `/api/health` reports process liveness. `/api/ready` uses the current official snapshot and recovers after a successful refresh. |
 
 Append one row before each later day's single commit.
 
@@ -94,3 +95,7 @@ The demo and official production smoke checks passed locally. Day 6's automated 
 The week has dated commits for Days 10, 11, 12, 14, and 16. Days 13 and 15 have no completion records.
 Merge is on hold. An unchanged directory refresh can restart a long probe batch before it finishes. A directory source or endpoint change can also leave old health results visible under the same service name, and an earlier manual probe can replace the new result.
 The review also found that the browser probe timeout is shorter than the server registry refresh budget and an official cold-start failure can leave the prior demo snapshot active in the UI.
+
+### Weekly review, 2026-12-05
+
+The weekly changes preserve the daily commits for Days 17, 18, 19, 21, 22, and 23. Day 20 proof-data redaction remains open. Integration into `main` depends on the November 28 changes. The outstanding issues include repeated probe cancellation during directory refresh and stale health evidence when a service source or endpoint changes.
