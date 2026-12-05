@@ -62,6 +62,7 @@ entries, so deployments must not interpret catalog membership as readiness.
 
 6. **Kite Testnet E2E Suite**:
    - Read-only checks for RPC block heights, pieUSD domain separator and facilitator capabilities; an offline EIP-3009 signature roundtrip is separate. Payment failure/zero-deduction evidence remains blocked until a seller integration is available.
+   - Each diagnostic run starts with fresh results. Reports downloaded while it is running show pending checks as idle, without previous scopes, errors, output or timings; timestamped logs retain their history. Diagnostic reports continue to set `settlementVerified:false`.
 
 7. **Multi-Agent Quorum Consensus Engine**:
    - Byzantine fault-tolerant M-of-N decentralized AI inference verification.
@@ -179,6 +180,10 @@ kite-x402-explorer/
 ```
 
 ---
+
+## Diagnostic rerun browser regression
+
+With Vite running at `127.0.0.1:5191`, open a CLI0.1.25 session with `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=diagnostic-rerun open about:blank --browser chrome`, then run `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=diagnostic-rerun run-code --filename tests/browser/diagnostic-rerun.mjs`. Require `total:4`, `passed:true`, an empty `failed` list and zero key generations/signatures; close the session afterward. The callback mounts the actual diagnostic component and exercises its downloaded JSON Blob, while replacing check functions with inert local fixtures and blocking external requests. It verifies report lifecycle only, separately from `npm test`; it does not perform live diagnostics, signing or settlement.
 
 ## Experimental agent market libraries
 
