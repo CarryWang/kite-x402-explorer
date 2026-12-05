@@ -9,12 +9,33 @@ export interface CheckEvidence {
   output: string;
 }
 
+const MAX_DIAGNOSTIC_RESPONSE_BYTES = 65_536;
+
 async function json(url: string, init: RequestInit, fetcher: typeof fetch): Promise<unknown> {
   const response = await fetcher(url,{...init,signal:AbortSignal.timeout(6000)});
   if (!response.ok) throw new Error('HTTP ' + response.status);
-  const text = await response.text();
-  if (text.length > 65536) throw new Error('Diagnostic response too large');
-  return JSON.parse(text);
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Diagnostic response body is missing');
+  const decoder = new TextDecoder();
+  let byteLength = 0;
+  let text = '';
+  try {
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      // 按解码前的字节累计，不能完整缓冲后再检查，也不能把字符数当作响应字节数。
+      byteLength += value.byteLength;
+      if (byteLength > MAX_DIAGNOSTIC_RESPONSE_BYTES) {
+        // 超限后停止拉取；取消是尽力清理，取消失败不能掩盖大小错误或阻塞返回。
+        void reader.cancel().catch(() => {});
+        throw new Error('Diagnostic response too large');
+      }
+      text += decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(text + decoder.decode());
+  } finally {
+    reader.releaseLock();
+  }
 }
 async function rpc(requests: unknown[], fetcher: typeof fetch): Promise<Map<number,string>> {
   const data = await json(KITE_TESTNET.rpcUrl,{method:'POST',headers:{'Content-Type':'application/json'},
