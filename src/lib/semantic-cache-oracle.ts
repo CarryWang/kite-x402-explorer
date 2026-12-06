@@ -63,6 +63,10 @@ function proofPayload(proof: CacheHitProof): string {
   ]);
 }
 
+function isTimestamp(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
 export class SemanticCacheOracle {
   constructor(private readonly signingKey?: string) {}
 
@@ -111,6 +115,8 @@ export class SemanticCacheOracle {
     const promptHash = SemanticCacheOracle.hashPrompt(params.prompt);
     const responseDigest = SemanticCacheOracle.digestPayload(params.responsePayload);
     const now = Math.floor(Date.now() / 1000);
+    const expiresAt = now + ttl;
+    if (!isTimestamp(now) || !isTimestamp(expiresAt)) throw new Error('Invalid cache expiry timestamp');
     const provider = params.provider.toLowerCase();
     const cacheKey = crypto
       .createHash('sha256')
@@ -126,7 +132,7 @@ export class SemanticCacheOracle {
       responseDigest,
       provider,
       cachedAt: now,
-      expiresAt: now + ttl,
+      expiresAt,
       basePriceUsd: params.basePriceUsd,
       discountBps,
       hitCount: 0,
@@ -145,6 +151,8 @@ export class SemanticCacheOracle {
     provider: string,
     now: number = Math.floor(Date.now() / 1000)
   ): CacheLookupResult {
+    // 无效时钟会绕过到期比较，必须在命中统计和缓存状态变化之前拒绝。
+    if (!isTimestamp(now)) throw new Error('Invalid cache lookup clock');
     this.totalLookups++;
     const promptHash = SemanticCacheOracle.hashPrompt(prompt);
     const cacheKey = crypto
@@ -217,16 +225,32 @@ export class SemanticCacheOracle {
     trustedSigningKey?: string,
     isActive?: (proof: CacheHitProof) => boolean
   ): boolean {
-    if (!trustedSigningKey || !isActive || now >= proof.validUntil || !/^[0-9a-f]{64}$/i.test(proof.proofSignature)) {
+    if (!isTimestamp(now) || !proof || !trustedSigningKey || !isActive) {
+      return false;
+    }
+    // 标量字段只读一次；到期检查、活动查询和MAC必须认证同一份证明内容。
+    const snapshot: CacheHitProof = {
+      cacheKey: proof.cacheKey,
+      generationId: proof.generationId,
+      promptHash: proof.promptHash,
+      responseDigest: proof.responseDigest,
+      provider: proof.provider,
+      effectivePriceUsd: proof.effectivePriceUsd,
+      discountBps: proof.discountBps,
+      validUntil: proof.validUntil,
+      proofSignature: proof.proofSignature,
+    };
+    if (!isTimestamp(snapshot.validUntil) || now >= snapshot.validUntil || !/^[0-9a-f]{64}$/i.test(snapshot.proofSignature)) {
       return false;
     }
     try {
-      if (!isActive(proof)) return false;
+      // 同步活动策略只接受true；给回调独立副本，避免其改写MAC输入或调用方对象。
+      if (isActive({ ...snapshot }) !== true) return false;
     } catch {
       return false;
     }
-    const expectedSig = crypto.createHmac('sha256', trustedSigningKey).update(proofPayload(proof)).digest();
-    return crypto.timingSafeEqual(Buffer.from(proof.proofSignature, 'hex'), expectedSig);
+    const expectedSig = crypto.createHmac('sha256', trustedSigningKey).update(proofPayload(snapshot)).digest();
+    return crypto.timingSafeEqual(Buffer.from(snapshot.proofSignature, 'hex'), expectedSig);
   }
 
   /** Verify both authentication and current cache membership after revocation. */
