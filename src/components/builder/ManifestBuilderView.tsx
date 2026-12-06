@@ -9,6 +9,8 @@ import type {
 import { validateServiceManifest } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
+import { ExampleRequestField } from './ExampleRequestField.js';
+import { exampleRequestRequired } from '../../lib/example-request.js';
 import {
   FileCode,
   Download,
@@ -234,6 +236,16 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         ...updated[index],
         [field]: value,
       };
+      return { ...prev, endpoints: updated };
+    });
+  };
+
+  // An absent example_request is removed from the endpoint, not written as null.
+  const handleUpdateExampleRequest = (index: number, value: ServiceEndpoint['example_request']) => {
+    setFormData((prev) => {
+      const updated = [...prev.endpoints];
+      const { example_request: _previous, ...rest } = updated[index];
+      updated[index] = value === undefined ? rest : { ...rest, example_request: value };
       return { ...prev, endpoints: updated };
     });
   };
@@ -703,6 +715,11 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         borderRadius: 'var(--radius-sm)',
                         padding: '4px 8px',
                       }}
+                    />
+                    <ExampleRequestField
+                      value={ep.example_request}
+                      required={exampleRequestRequired(formData.status)}
+                      onChange={(value) => handleUpdateExampleRequest(idx, value)}
                     />
                   </div>
                 </div>
