@@ -225,16 +225,32 @@ export class SemanticCacheOracle {
     trustedSigningKey?: string,
     isActive?: (proof: CacheHitProof) => boolean
   ): boolean {
-    if (!isTimestamp(now) || !proof || !isTimestamp(proof.validUntil) || !trustedSigningKey || !isActive || now >= proof.validUntil || !/^[0-9a-f]{64}$/i.test(proof.proofSignature)) {
+    if (!isTimestamp(now) || !proof || !trustedSigningKey || !isActive) {
+      return false;
+    }
+    // 标量字段只读一次；到期检查、活动查询和MAC必须认证同一份证明内容。
+    const snapshot: CacheHitProof = {
+      cacheKey: proof.cacheKey,
+      generationId: proof.generationId,
+      promptHash: proof.promptHash,
+      responseDigest: proof.responseDigest,
+      provider: proof.provider,
+      effectivePriceUsd: proof.effectivePriceUsd,
+      discountBps: proof.discountBps,
+      validUntil: proof.validUntil,
+      proofSignature: proof.proofSignature,
+    };
+    if (!isTimestamp(snapshot.validUntil) || now >= snapshot.validUntil || !/^[0-9a-f]{64}$/i.test(snapshot.proofSignature)) {
       return false;
     }
     try {
-      if (!isActive(proof)) return false;
+      // 同步活动策略只接受true；给回调独立副本，避免其改写MAC输入或调用方对象。
+      if (isActive({ ...snapshot }) !== true) return false;
     } catch {
       return false;
     }
-    const expectedSig = crypto.createHmac('sha256', trustedSigningKey).update(proofPayload(proof)).digest();
-    return crypto.timingSafeEqual(Buffer.from(proof.proofSignature, 'hex'), expectedSig);
+    const expectedSig = crypto.createHmac('sha256', trustedSigningKey).update(proofPayload(snapshot)).digest();
+    return crypto.timingSafeEqual(Buffer.from(snapshot.proofSignature, 'hex'), expectedSig);
   }
 
   /** Verify both authentication and current cache membership after revocation. */
