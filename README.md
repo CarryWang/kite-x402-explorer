@@ -10,6 +10,11 @@
 
 The bundled service directory and `/api/mock-x402` route are demonstration data. Their addresses and availability labels are not verified payment destinations. The mock route does not contact a facilitator or settle a transaction; generated proof records are marked `simulated`. The escrow, channel, dispute, revenue-share, reputation, semantic-cache, compute-router, data-attestation, and session-allowance modules are local prototypes rather than deployed contracts or services. Credit, attestation discounts, cache discounts, and delegated spend approval require trusted external verification before production use.
 
+`PaymentStreamingSettlement` is also a local model. Its deposit and claim
+verifiers are synchronous: only the literal boolean `true` approves a state
+change. Promises and other truthy results are rejected without being awaited or
+coerced. Passing this check does not itself establish on-chain settlement.
+
 ### Directory source
 
 The default `REGISTRY_SOURCE=demo` serves the bundled examples. Set
