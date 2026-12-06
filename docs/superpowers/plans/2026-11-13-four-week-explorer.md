@@ -82,6 +82,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 21 | `test: cover playground diagnostic flow` | 314/314 passed. Three Chromium tests and Demo production smoke passed locally. | passed | CI runs the Demo success and simulated 502 paths through proof export, plus diagnostic report export under blocked network access. |
 | 22 | `feat: expose safe operational metrics` | 315/315 passed. Three Chromium tests and production smoke passed. | passed | `GET /api/metrics` exposes per-process request totals, 4xx and 5xx counts, early disconnects, and total and maximum durations as fixed numeric fields. |
 | 23 | `feat: add service readiness checks` | 316/316 passed. Three Chromium tests and Demo and Official fixture smoke checks passed. | passed | `/api/health` reports process liveness. `/api/ready` uses the current official snapshot and recovers after a successful refresh. |
+| 24 | `fix: rate limit public endpoints` | 318/318 passed. Three Chromium tests and production smoke passed. | passed | The proxy and probe have independent per-peer and per-process limits, with HTTP 429 and `Retry-After` on exhaustion. Local production checks verified both limits and recovery after the window reset. |
 
 Append one row before each later day's single commit.
 

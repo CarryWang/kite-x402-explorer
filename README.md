@@ -217,4 +217,6 @@ and individual checks. The server runs up to four probes per process. A probe
 holds its slot until both upstream requests finish, and excess requests receive
 HTTP 503 with reason `probe_busy`.
 
+The public relay and probe each use a fixed 60-second window. `/api/proxy` allows 120 requests per TCP peer and 600 per process. `/api/probe` allows 600 requests per TCP peer and 3,000 per process. Excess requests return HTTP 429 with `Retry-After` in seconds. Through a reverse proxy, callers share the quota for that proxy's connection address.
+
 Health checks request the registered service `/healthz` and the facilitator `/supported`. Missing evidence, network errors and non-success responses do not fall back to simulated health. Demo settlement remains separate. The relay permits registered service origins and operator-configured `OUTBOUND_ALLOWED_ORIGINS` only (comma-separated HTTPS origins). It accepts GET, HEAD, and POST, limits JSON request bodies to 64 KiB, and forwards only Accept, JSON Content-Type, and a bounded PAYMENT-SIGNATURE header. DNS results must all be public and are pinned to the outbound socket. Redirects are refused. Each request has a three-second deadline covering DNS, headers and body, and a 1 MiB response cap. These probes verify advertised readiness, not a funded settlement.

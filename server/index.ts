@@ -9,6 +9,7 @@ import { OfficialRegistry } from './official-registry.js';
 import { parseServerConfig } from './config.js';
 import { probeRegisteredService } from './service-probe.js';
 import { createOperationalMetrics } from './operational-metrics.js';
+import { createRequestRateLimiter } from './rate-limit.js';
 
 dotenv.config();
 
@@ -19,13 +20,16 @@ const { registrySource, registryCommit, allowedOrigins } = config;
 const metrics = createOperationalMetrics();
 
 app.use(cors({
-  exposedHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'payment-required', 'payment-response'],
+  exposedHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'payment-required', 'payment-response', 'Retry-After'],
 }));
 app.get('/api/metrics', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(metrics.snapshot());
 });
 app.use('/api', metrics.track);
+
+app.use('/api/proxy', createRequestRateLimiter({ peerLimit: 120, processLimit: 600 }));
+app.use('/api/probe', createRequestRateLimiter({ peerLimit: 600, processLimit: 3000 }));
 
 app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
   if (!['GET', 'HEAD', 'POST'].includes(req.method)) {
