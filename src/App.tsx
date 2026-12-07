@@ -219,10 +219,14 @@ export const App: React.FC = () => {
         {activeTab === 'docs' && <DocsView />}
       </main>
 
-      {/* Detail Modal with health probe integration */}
+      {/* 详情只接收该服务的自有观测，缺少记录时保持未探测状态。 */}
       <ServiceDetailModal
         service={selectedService}
-        health={selectedService ? healthMap[selectedService.name] : null}
+        health={
+          selectedService && Object.hasOwn(healthMap, selectedService.name)
+            ? healthMap[selectedService.name]
+            : null
+        }
         onClose={() => setSelectedService(null)}
         onOpenPlayground={(srv, ep) => handleOpenPlayground(srv, ep)}
         onRecheckHealth={handleProbeSingle}

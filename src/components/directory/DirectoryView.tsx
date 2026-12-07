@@ -30,7 +30,7 @@ type SortOption = 'price-asc' | 'price-desc' | 'endpoints' | 'latency-asc' | 'na
 
 export const DirectoryView: React.FC<DirectoryViewProps> = ({
   services,
-  healthMap,
+  healthMap: suppliedHealthMap,
   isProbing,
   onRunBatchProbe,
   autoRefreshInterval,
@@ -44,6 +44,15 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   const [selectedStatus, setSelectedStatus] = useState<ServiceStatus | 'all'>('all');
   const [selectedHealth, setSelectedHealth] = useState<HealthStatusType | 'all'>('all');
   const [sortBy, setSortBy] = useState<SortOption>('price-asc');
+
+  const healthMap = useMemo(() => {
+    // 合法服务名可以是constructor；统计、筛选和卡片只读取该服务自己的观测。
+    const own: Record<string, ServiceHealthStatus> = Object.create(null);
+    for (const { name } of services) {
+      if (Object.hasOwn(suppliedHealthMap, name)) own[name] = suppliedHealthMap[name];
+    }
+    return own;
+  }, [services, suppliedHealthMap]);
 
   // Compute telemetry metrics across loaded services
   const { healthyCount, degradedCount, downCount, avgLatency } = useMemo(() => {
