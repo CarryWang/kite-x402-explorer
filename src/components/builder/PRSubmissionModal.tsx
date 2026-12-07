@@ -51,6 +51,7 @@ git add services/${manifest.name}/service.yaml
 git commit -m "feat(services): add ${manifest.name} manifest"
 git push origin add-service-${manifest.name}`;
 
+  // 构建器只验证清单结构；服务测试须由贡献者实际完成后再勾选。
   const prBody = `### New x402 Service Registration
 
 #### Service Details
@@ -67,8 +68,8 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
 
 #### Verification Checklist
 - [x] Manifest conforms to \`service.schema.json\`
-- [x] Tested in Kite x402 Explorer & Playground
-- [x] Endpoints respond with valid HTTP 402 challenge when unpaid`;
+- [ ] Tested in Kite x402 Explorer & Playground
+- [ ] Endpoints respond with valid HTTP 402 challenge when unpaid`;
 
   const handleCopyCli = async () => {
     await navigator.clipboard.writeText(cliCommands);
