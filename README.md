@@ -100,6 +100,12 @@ The in-process seller test compares buyer and seller balances and the transfer l
 
 `GET /api/health` returns HTTP 200 as soon as the process can answer requests. Use `GET /api/ready` to check directory readiness. Demo mode starts ready. Official mode returns HTTP 503 until it loads a valid snapshot and after any failed refresh. Readiness checks start a refresh when one is due and return the current snapshot status immediately. The registry shares in-flight refreshes and backs off after a failure.
 
+### Browser access
+
+The bundled app uses the same origin as the API in production, and Vite proxies API requests during development. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact HTTPS origins for separate browser clients. Those clients can use GET, HEAD, and POST with Accept, Content-Type, and Payment-Signature headers. The API exposes Payment-Required, Payment-Response, and Retry-After to allowed origins.
+
+The document content security policy permits the configured testnet RPC and facilitator for diagnostics and the Google Fonts assets used by the UI. The manifest validator requires `unsafe-eval` for its browser-side Ajv compilation. API responses carry a sandbox policy when opened as documents.
+
 ### Prerequisites
 - Node.js >= 20
 - npm >= 10

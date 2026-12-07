@@ -83,6 +83,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 22 | `feat: expose safe operational metrics` | 315/315 passed. Three Chromium tests and production smoke passed. | passed | `GET /api/metrics` exposes per-process request totals, 4xx and 5xx counts, early disconnects, and total and maximum durations as fixed numeric fields. |
 | 23 | `feat: add service readiness checks` | 316/316 passed. Three Chromium tests and Demo and Official fixture smoke checks passed. | passed | `/api/health` reports process liveness. `/api/ready` uses the current official snapshot and recovers after a successful refresh. |
 | 24 | `fix: rate limit public endpoints` | 318/318 passed. Three Chromium tests and production smoke passed. | passed | The proxy and probe have independent per-peer and per-process limits, with HTTP 429 and `Retry-After` on exhaustion. Local production checks verified both limits and recovery after the window reset. |
+| 25 | `fix: harden browser security headers` | 319/319 passed. Three Chromium tests and both CORS smoke configurations passed. | passed | The API grants CORS only to configured HTTPS origins. Document headers restrict framing and resource loading, and the API adds a sandbox policy. The document policy retains `unsafe-eval` for Ajv. |
 
 Append one row before each later day's single commit.
 

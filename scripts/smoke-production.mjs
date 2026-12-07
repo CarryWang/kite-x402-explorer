@@ -113,6 +113,14 @@ assert.ok(metrics.durationMs.max <= metrics.durationMs.total);
 const pageResponse = await request('/');
 assert.equal(pageResponse.status, 200);
 assert.match(pageResponse.headers.get('content-type') || '', /text\/html/);
+const csp = pageResponse.headers.get('content-security-policy') || '';
+assert.match(csp, /frame-ancestors 'none'/);
+assert.match(csp, /object-src 'none'/);
+assert.match(csp, /connect-src 'self' https:\/\/rpc-testnet\.gokite\.ai https:\/\/facilitator\.pieverse\.io/);
+assert.equal(pageResponse.headers.get('x-content-type-options'), 'nosniff');
+assert.equal(pageResponse.headers.get('x-frame-options'), 'DENY');
+assert.equal(pageResponse.headers.get('referrer-policy'), 'no-referrer');
+assert.equal(pageResponse.headers.get('x-powered-by'), null);
 const html = await pageResponse.text();
 assert.match(html, /<div id="root">/);
 const scriptPath = html.match(/src="([^"]+\.js)"/)?.[1];
@@ -122,4 +130,34 @@ assert.equal(scriptResponse.status, 200);
 assert.match(scriptResponse.headers.get('content-type') || '', /javascript/);
 assert.ok((await scriptResponse.text()).length > 0);
 
-console.log('Production smoke checks passed: proxy boundaries, liveness, readiness, registry, manifest validation, x402 challenge, API metrics, and SPA assets.');
+const unlistedOrigin = 'https://unlisted.example';
+const corsResponse = await request('/api/health', { headers: { Origin: unlistedOrigin } });
+assert.equal(corsResponse.status, 200);
+assert.equal(corsResponse.headers.get('access-control-allow-origin'), null);
+assert.equal(corsResponse.headers.get('access-control-allow-credentials'), null);
+assert.match(corsResponse.headers.get('vary') || '', /\bOrigin\b/i);
+assert.match(corsResponse.headers.get('content-security-policy') || '', /\bsandbox\b/);
+await corsResponse.arrayBuffer();
+
+const allowedOrigin = process.env.SMOKE_CORS_ORIGIN;
+if (allowedOrigin) {
+  const corsHeaders = { Origin: allowedOrigin };
+  const preflight = await request('/api/proxy', {
+    method: 'OPTIONS',
+    headers: { ...corsHeaders, 'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type,payment-signature,x-unlisted' },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), allowedOrigin);
+  assert.deepEqual(preflight.headers.get('access-control-allow-methods')?.split(','), ['GET', 'HEAD', 'POST']);
+  const headers = preflight.headers.get('access-control-allow-headers')?.toLowerCase().split(',');
+  assert.deepEqual(headers, ['accept', 'content-type', 'payment-signature']);
+  const challenge = await request(`/api/mock-x402/${services[0].name}`, { headers: corsHeaders });
+  assert.equal(challenge.status, 402);
+  assert.equal(challenge.headers.get('access-control-allow-origin'), allowedOrigin);
+  assert.match(challenge.headers.get('access-control-expose-headers') || '', /Payment-Required/i);
+  assert.equal(challenge.headers.get('access-control-allow-credentials'), null);
+  await challenge.arrayBuffer();
+}
+
+console.log('Production smoke checks passed: proxy boundaries, liveness, readiness, registry, manifest validation, x402 challenge, API metrics, browser security, and SPA assets.');
