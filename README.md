@@ -184,6 +184,13 @@ kite-x402-explorer/
 
 The batch settlement, bonding escrow, dynamic fee oracle, capability registry, subscription, relay, liquidity, bridge, insurance, state channel, arbitration, treasury, invoice, indexer, streaming, reputation, receipt proof, and anomaly modules are independent in-memory library prototypes. They are not wired into the API or a deployed contract and do not move funds. Their payment, payout, and cross-chain state changes require trusted external verification and durable state before production use.
 
+The milestone task prototype rejects nonfinite or nonnumeric `durationSeconds`
+before reading allocations or constructing a funded model. Existing finite
+values (including zero, negative and fractional durations), seven-day default,
+rounding and strict `currentTimestamp > expiryTimestamp` boundary remain unchanged.
+This does not validate the local clock or establish real escrow/settlement.
+Run `node --import tsx --test tests/milestone-duration.test.ts` for regression cases.
+
 - The batch bundler hashes receipts and builds Merkle proofs. A trusted integration must verify each EIP-3009 authorization before bundling and independently confirm the transaction and its transfers before recording settlement. The nonce set must be persisted. Net balances are analytical only: signed payer/recipient edges cannot be replaced by a newly inferred net transfer.
 - The bonding module models locks, unbonding, and slashing in memory. It does not custody collateral, verify adjudication evidence, or compensate a beneficiary on-chain. A production integration must supply authenticated state transitions and a trusted dispute decision.
 - The fee oracle requires an issuer-held secret to sign payable quotes. Its utilization inputs and clock must come from trusted server state.
