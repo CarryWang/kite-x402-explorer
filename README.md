@@ -155,8 +155,19 @@ After starting the container, run `npm run test:production` to verify the health
 endpoint, service registry, manifest validation, mock x402 challenge, and built SPA
 assets. Set `SMOKE_BASE_URL` if the server uses a different address or port.
 
-CI runs the tests and build, then runs these smoke checks inside the production
-Docker image with external networking disabled.
+Run `npm run report:bundle` after a build to measure JavaScript and CSS asset
+sizes. The gzip totals sum the compressed size of each file.
+
+CI runs the smoke checks and reports the packaged bundle sizes inside the
+production Docker container with networking disabled. To reproduce that check
+after building the image, run:
+
+```bash
+docker run --rm --detach --network none --name kite-packaging-check kite-x402-explorer
+docker exec -i kite-packaging-check node --input-type=module < scripts/smoke-production.mjs
+docker exec -i kite-packaging-check node --input-type=module < scripts/report-bundle-size.mjs
+docker stop kite-packaging-check
+```
 
 ---
 

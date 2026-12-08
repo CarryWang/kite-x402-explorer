@@ -84,6 +84,7 @@ For behavior changes, write a failing regression test, run it, implement the sco
 | 23 | `feat: add service readiness checks` | 316/316 passed. Three Chromium tests and Demo and Official fixture smoke checks passed. | passed | `/api/health` reports process liveness. `/api/ready` uses the current official snapshot and recovers after a successful refresh. |
 | 24 | `fix: rate limit public endpoints` | 318/318 passed. Three Chromium tests and production smoke passed. | passed | The proxy and probe have independent per-peer and per-process limits, with HTTP 429 and `Retry-After` on exhaustion. Local production checks verified both limits and recovery after the window reset. |
 | 25 | `fix: harden browser security headers` | 319/319 passed. Three Chromium tests and both CORS smoke configurations passed. | passed | The API grants CORS only to configured HTTPS origins. Document headers restrict framing and resource loading, and the API adds a sandbox policy. The document policy retains `unsafe-eval` for Ajv. |
+| 26 | `chore: verify production packaging` | 319/319 passed. Three Chromium tests and Docker production smoke passed with `--network none`. | passed on host and in Docker | The Linux arm64 image has 732,066 bytes of JS and CSS, or 217,501 bytes with per-file gzip. CI reports packaged bundle sizes. The production dependency audit reports two high-severity entries for the `ws` dependency of `viem`. |
 
 Append one row before each later day's single commit.
 
