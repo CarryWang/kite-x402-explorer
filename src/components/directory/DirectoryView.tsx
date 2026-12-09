@@ -16,14 +16,27 @@ interface DirectoryViewProps {
   onOpenPlayground: (service: ServiceManifest) => void;
 }
 
+// 标签覆盖清单类型的全部分类，新增合法分类时由类型检查提示同步筛选入口。
+const CATEGORY_LABELS: Record<ServiceCategory, string> = {
+  ai: 'AI & ML',
+  search: 'Search & Scrape',
+  finance: 'DeFi & Security',
+  weather: 'Weather',
+  geo: 'Geography',
+  data: 'Datasets',
+  web: 'Web Services',
+  media: 'Media',
+  messaging: 'Messaging',
+  shopping: 'Shopping',
+  other: 'Other',
+};
+
 const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All Categories' },
-  { id: 'ai', label: 'AI & ML' },
-  { id: 'search', label: 'Search & Scrape' },
-  { id: 'finance', label: 'DeFi & Security' },
-  { id: 'weather', label: 'Weather & Geo' },
-  { id: 'data', label: 'Datasets' },
-  { id: 'web', label: 'Web Services' },
+  ...Object.entries(CATEGORY_LABELS).map(([id, label]) => ({
+    id: id as ServiceCategory,
+    label,
+  })),
 ];
 
 type SortOption = 'price-asc' | 'price-desc' | 'endpoints' | 'latency-asc' | 'name';
