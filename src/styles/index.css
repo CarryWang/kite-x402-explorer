@@ -112,11 +112,24 @@ body {
 }
 
 .brand {
+  /* 去掉原生按钮外观，保留原品牌入口布局；焦点样式单独可见。 */
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   text-decoration: none;
   color: var(--text-primary);
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .brand-logo {
@@ -126,6 +139,7 @@ body {
 }
 
 .brand-text {
+  display: block;
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 700;

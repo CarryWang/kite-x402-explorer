@@ -198,3 +198,25 @@ Apache-2.0
 ### Live probes and outbound relay
 
 Health checks request the registered service `/healthz` and the facilitator `/supported`. Missing evidence, network errors and non-success responses do not fall back to simulated health. Demo settlement remains separate. The relay permits registered service origins and operator-configured `OUTBOUND_ALLOWED_ORIGINS` only (comma-separated HTTPS origins). It accepts GET, HEAD, and POST, limits JSON request bodies to 64 KiB, and forwards only Accept, JSON Content-Type, and a bounded PAYMENT-SIGNATURE header. DNS results must all be public and are pinned to the outbound socket. Redirects are refused. Each request has a three-second deadline covering DNS, headers and body, and a 1 MiB response cap. These probes verify advertised readiness, not a funded settlement.
+
+## Keyboard return to the directory
+
+The brand control in the header is a native button. Tab and Shift+Tab can focus
+it, with a visible focus outline; Enter, Space or a mouse click returns to the
+Services Directory. It keeps the existing navigation callback and brand layout.
+
+The browser regression uses the real App and Navbar, an empty local directory
+fixture and blocked external requests. It does not use a wallet, signing, RPC or
+payment. Start Vite at `http://127.0.0.1:5198` with
+`npm run dev -- --host 127.0.0.1 --port 5198 --strictPort`. In another terminal
+from the repository root, with Chrome installed, run:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=navbar-keyboard open http://127.0.0.1:5198
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=navbar-keyboard run-code --filename=tests/browser/navbar-brand-keyboard.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=navbar-keyboard close
+```
+
+The six cases cover forward/reverse focus order, Enter/Space after navigating to
+Docs at desktop and narrow widths, and existing mouse return behavior. This
+regression does not claim payment or wallet integration coverage.
