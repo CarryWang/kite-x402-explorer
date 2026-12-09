@@ -56,6 +56,7 @@ entries, so deployments must not interpret catalog membership as readiness.
    - `x402-receipt-v1.json` export marks local demonstrations as `simulated`; it is not proof of settlement.
 
 5. **Manifest Visual Builder & Schema Linter**:
+   - **Fresh endpoint defaults**: Add Endpoint skips paths already used by current endpoints, including after deletions or manual renaming. Existing routes, methods and other fields are left unchanged; caller-authored duplicate routes still require their own correction.
    - Form-based `service.yaml` generator with real-time Ajv validation against `service.schema.json`.
    - Preset templates for AI reasoning agents, DeFi oracles, and web crawlers.
    - Direct GitHub PR submission deep linker and Git CLI script generator.
