@@ -162,7 +162,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           Discover, inspect, and test HTTP APIs monetized with HTTP 402 and settled via EIP-3009 transfer authorizations on the Kite blockchain.
         </p>
 
-        {/* Search & Filter Bar */}
+        {/* 名称与选中状态独立于视觉配色，供辅助技术持续读取。 */}
         <div
           style={{
             maxWidth: '680px',
@@ -179,6 +179,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <Search size={18} color="var(--text-muted)" style={{ marginRight: '0.75rem' }} />
           <input
             type="text"
+            aria-label="Search services"
             placeholder="Search paid services, categories, endpoints, or tags..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -293,6 +294,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <span>Auto-refresh:</span>
             <select
+              aria-label="Auto-refresh interval"
               value={autoRefreshInterval}
               onChange={(e) => onChangeAutoRefresh(Number(e.target.value) as HealthAutoRefreshInterval)}
               style={{
@@ -347,13 +349,14 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         }}
       >
         {/* Row 1: Categories */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+        <div role="group" aria-label="Category filters" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, marginRight: '0.5rem' }}>
             CATEGORY:
           </span>
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
+              aria-pressed={selectedCategory === cat.id}
               onClick={() => setSelectedCategory(cat.id)}
               style={{
                 padding: '0.35rem 0.85rem',
@@ -388,11 +391,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
             {/* Status pills */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div role="group" aria-label="Service status filters" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>STATUS:</span>
               {(['all', 'live', 'testnet', 'draft'] as const).map((st) => (
                 <button
                   key={st}
+                  aria-pressed={selectedStatus === st}
                   onClick={() => setSelectedStatus(st)}
                   style={{
                     padding: '2px 8px',
@@ -412,11 +416,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
             </div>
 
             {/* Health filter pills */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div role="group" aria-label="Health filters" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>HEALTH:</span>
               {(['all', 'healthy', 'degraded', 'down'] as const).map((hl) => (
                 <button
                   key={hl}
+                  aria-pressed={selectedHealth === hl}
                   onClick={() => setSelectedHealth(hl)}
                   style={{
                     padding: '2px 8px',
@@ -458,6 +463,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
               <ArrowUpDown size={14} />
               <span>Sort:</span>
               <select
+                aria-label="Sort services"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 style={{
