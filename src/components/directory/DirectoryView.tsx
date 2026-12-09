@@ -485,12 +485,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         </div>
       </div>
 
-      {/* Services Grid */}
+      {/* 窄屏列宽不超过容器；宽屏仍保留360px的最小卡片列宽。 */}
       {filteredServices.length > 0 ? (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 360px), 1fr))',
             gap: '1.5rem',
           }}
         >
