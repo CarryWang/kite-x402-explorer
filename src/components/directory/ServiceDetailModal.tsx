@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
+import { ExampleRequestDetails } from './ExampleRequestDetails.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { CodeSnippetGenerator } from '../common/CodeSnippetGenerator.js';
@@ -382,44 +383,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             </div>
           )}
 
-          {/* Query Parameters Table */}
-          {Boolean(currentEp.example_request?.query) && currentEp.example_request?.query && (
-            <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.35rem' }}>
-                QUERY PARAMETERS
-              </div>
-              <div style={{ background: '#07090e', borderRadius: '4px', border: '1px solid var(--border-glass)', overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--border-glass)', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '6px 12px' }}>Param</th>
-                      <th style={{ padding: '6px 12px' }}>Example Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(currentEp.example_request.query).map(([k, v]) => (
-                      <tr key={k} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                        <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>{k}</td>
-                        <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--text-code)' }}>{String(v)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Request Body Example */}
-          {Boolean(currentEp.example_request?.body) && (
-            <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.35rem' }}>
-                REQUEST BODY (JSON)
-              </div>
-              <pre className="code-block" style={{ margin: 0, fontSize: '0.8rem' }}>
-                {JSON.stringify(currentEp.example_request?.body, null, 2)}
-              </pre>
-            </div>
-          )}
+          <ExampleRequestDetails example={currentEp.example_request} />
 
           {/* Interactive Code Generator Component */}
           <div style={{ marginTop: '1.25rem' }}>
