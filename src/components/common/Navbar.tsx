@@ -23,15 +23,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="navbar">
       <div className="navbar-inner">
-        <div className="brand" role="button" onClick={() => onSelectTab('directory')} style={{ cursor: 'pointer' }}>
-          <img src="/kite-icon.svg" alt="Kite AI" className="brand-logo" />
-          <div>
-            <div className="brand-text">Kite x402 Explorer</div>
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
+        {/* 原生按钮提供Tab焦点和Enter/Space激活，沿用同一返回目录回调。 */}
+        <button type="button" className="brand" aria-label="Back to Services Directory" onClick={() => onSelectTab('directory')}>
+          <img src="/kite-icon.svg" alt="" className="brand-logo" />
+          <span>
+            <span className="brand-text">Kite x402 Explorer</span>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
               AGENT PAYMENT PROTOCOL HUB
-            </div>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
 
         <nav className="nav-links">
           <button
