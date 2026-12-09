@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
@@ -22,6 +22,24 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 }) => {
   const [selectedEndpointIndex, setSelectedEndpointIndex] = useState<number>(0);
   const [probing, setProbing] = useState(false);
+
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const isOpen = service !== null;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    // 原生模态隔离背景并管理Tab焦点；清理也覆盖StrictMode重挂载。
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
+
+  const handleClose = () => {
+    // 先关闭仍在文档中的dialog，浏览器才能把焦点还给实际调用按钮。
+    dialogRef.current?.close();
+    onClose();
+  };
 
   if (!service) return null;
 
@@ -53,19 +71,34 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   };
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      className="service-detail-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.75)',
         backdropFilter: 'blur(8px)',
         zIndex: 200,
-        display: 'flex',
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 0,
+        border: 0,
+        color: 'inherit',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '1.5rem',
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="glass-card"
@@ -81,7 +114,9 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
       >
         {/* Close button */}
         <button
-          onClick={onClose}
+          type="button"
+          aria-label="Close service details"
+          onClick={handleClose}
           style={{
             position: 'absolute',
             top: '1.5rem',
@@ -104,7 +139,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
         {/* Modal Title */}
         <div style={{ marginBottom: '1.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 700 }}>{service.display_name}</h2>
+            <h2 id={titleId} style={{ fontSize: '1.5rem', fontWeight: 700 }}>{service.display_name}</h2>
             <span className={`badge ${service.status === 'live' ? 'badge-purple' : 'badge-cyan'}`}>
               {service.status}
             </span>
@@ -430,6 +465,6 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

@@ -198,3 +198,15 @@ Apache-2.0
 ### Live probes and outbound relay
 
 Health checks request the registered service `/healthz` and the facilitator `/supported`. Missing evidence, network errors and non-success responses do not fall back to simulated health. Demo settlement remains separate. The relay permits registered service origins and operator-configured `OUTBOUND_ALLOWED_ORIGINS` only (comma-separated HTTPS origins). It accepts GET, HEAD, and POST, limits JSON request bodies to 64 KiB, and forwards only Accept, JSON Content-Type, and a bounded PAYMENT-SIGNATURE header. DNS results must all be public and are pinned to the outbound socket. Redirects are refused. Each request has a three-second deadline covering DNS, headers and body, and a 1 MiB response cap. These probes verify advertised readiness, not a funded settlement.
+
+### Keyboard access to service details
+
+Open **Details & Spec** with Enter or Space. The native modal moves focus into
+the service details and keeps background controls inert. Tab/Shift+Tab traverse
+the dialog (browser chrome remains available); Escape, the named close button,
+or a backdrop click close it and restore the invoking control. Clicking the
+details content does not dismiss it. The dialog is named by the service title.
+
+Offline browser checks use schema-valid directory fixtures and deny external
+requests and wallet calls; they do not establish service availability or payment
+verification. The Node regression suite checks the dialog naming and closed state.
