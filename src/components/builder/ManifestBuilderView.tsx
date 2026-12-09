@@ -9,6 +9,7 @@ import type {
 import { validateServiceManifest } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
+import { nextBuilderEndpointPath } from '../../lib/builder-endpoint-path.js';
 import {
   FileCode,
   Download,
@@ -203,16 +204,16 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   // Endpoint helpers
   const handleAddEndpoint = () => {
-    const newEp: ServiceEndpoint = {
-      method: 'GET',
-      path: `/v1/endpoint-${formData.endpoints.length + 1}`,
-      summary: 'Endpoint summary describing operation output and expected behavior.',
-      price_usd: '0.001',
-    };
-    setFormData((prev) => ({
-      ...prev,
-      endpoints: [...prev.endpoints, newEp],
-    }));
+    setFormData((prev) => {
+      // 与实际追加使用同一份最新表单，避免按旧数量生成已占用路径。
+      const newEp: ServiceEndpoint = {
+        method: 'GET',
+        path: nextBuilderEndpointPath(prev.endpoints),
+        summary: 'Endpoint summary describing operation output and expected behavior.',
+        price_usd: '0.001',
+      };
+      return { ...prev, endpoints: [...prev.endpoints, newEp] };
+    });
   };
 
   const handleRemoveEndpoint = (index: number) => {
