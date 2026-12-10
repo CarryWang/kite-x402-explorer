@@ -177,6 +177,9 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
     return validateServiceManifest(formData);
   }, [formData]);
 
+  // 实例前缀让可见标签始终关联本表单字段；增删端点后不能指向另一行。
+  const formId = React.useId();
+
   const handleApplyTemplate = (key: string) => {
     if (TEMPLATES[key]) {
       setFormData(JSON.parse(JSON.stringify(TEMPLATES[key].data)));
@@ -331,10 +334,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-slug`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   SERVICE SLUG (DIRECTORY NAME) *
                 </label>
-                <input
+                <input id={`${formId}-slug`}
                   type="text"
                   value={formData.name}
                   onChange={(e) =>
@@ -361,10 +364,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-display-name`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   DISPLAY NAME *
                 </label>
-                <input
+                <input id={`${formId}-display-name`}
                   type="text"
                   value={formData.display_name}
                   onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
@@ -384,7 +387,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ marginBottom: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
-                <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-description`} style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                   DESCRIPTION * (20 - 500 characters)
                 </label>
                 <span
@@ -396,7 +399,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                   {formData.description.length}/500 chars
                 </span>
               </div>
-              <textarea
+              <textarea id={`${formId}-description`}
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="High-resolution, real-time data or LLM agent tool tailored for autonomous agents..."
@@ -416,16 +419,17 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             {/* Categories */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.4rem', fontWeight: 600 }}>
+              <label id={`${formId}-categories-label`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.4rem', fontWeight: 600 }}>
                 CATEGORIES * (Select 1 to 3)
               </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+              <div role="group" aria-labelledby={`${formId}-categories-label`} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                 {ALL_CATEGORIES.map((cat) => {
                   const selected = formData.categories.includes(cat.id);
                   return (
                     <button
                       key={cat.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => handleToggleCategory(cat.id)}
                       style={{
                         padding: '3px 8px',
@@ -455,10 +459,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-status`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   STATUS
                 </label>
-                <select
+                <select id={`${formId}-status`}
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value as ServiceStatus })}
                   style={{
@@ -478,10 +482,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-network`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   TARGET NETWORK
                 </label>
-                <select
+                <select id={`${formId}-network`}
                   value={formData.network}
                   onChange={(e) =>
                     setFormData({
@@ -506,10 +510,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
             </div>
 
             <div style={{ marginBottom: '1rem' }}>
-              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+              <label htmlFor={`${formId}-pay-to`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                 PAY-TO ADDRESS * (EVM Address receiving micropayments)
               </label>
-              <input
+              <input id={`${formId}-pay-to`}
                 type="text"
                 value={formData.pay_to}
                 onChange={(e) => setFormData({ ...formData, pay_to: e.target.value as `0x${string}` })}
@@ -529,10 +533,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-maintainer`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   MAINTAINER GITHUB USERNAME *
                 </label>
-                <input
+                <input id={`${formId}-maintainer`}
                   type="text"
                   value={formData.maintainer.github}
                   onChange={(e) =>
@@ -555,10 +559,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-upstream`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   UPSTREAM API URL * (https://...)
                 </label>
-                <input
+                <input id={`${formId}-upstream`}
                   type="text"
                   value={formData.upstream.url}
                   onChange={(e) =>
@@ -603,6 +607,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               {formData.endpoints.map((ep, idx) => (
                 <div
                   key={idx}
+                  role="group"
+                  aria-label={`Endpoint ${idx + 1}`}
                   style={{
                     background: 'var(--bg-secondary)',
                     border: '1px solid var(--border-glass)',
@@ -612,7 +618,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <select
+                      <select aria-label="HTTP method"
                         value={ep.method}
                         onChange={(e) => handleUpdateEndpoint(idx, 'method', e.target.value as HttpMethod)}
                         style={{
@@ -632,7 +638,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         <option value="DELETE">DELETE</option>
                       </select>
 
-                      <input
+                      <input aria-label="Endpoint path"
                         type="text"
                         value={ep.path}
                         onChange={(e) => handleUpdateEndpoint(idx, 'path', e.target.value)}
@@ -652,8 +658,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Price USD:</span>
-                        <input
+                        <label htmlFor={`${formId}-endpoint-${idx}-price`} style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Price USD:</label>
+                        <input id={`${formId}-endpoint-${idx}-price`}
                           type="text"
                           value={ep.price_usd}
                           onChange={(e) => handleUpdateEndpoint(idx, 'price_usd', e.target.value)}
@@ -674,6 +680,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                       {formData.endpoints.length > 1 && (
                         <button
                           type="button"
+                          aria-label={`Remove endpoint ${idx + 1}`}
                           onClick={() => handleRemoveEndpoint(idx)}
                           style={{
                             background: 'none',
@@ -689,7 +696,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                   </div>
 
                   <div>
-                    <input
+                    <input aria-label="Endpoint summary"
                       type="text"
                       value={ep.summary}
                       onChange={(e) => handleUpdateEndpoint(idx, 'summary', e.target.value)}
