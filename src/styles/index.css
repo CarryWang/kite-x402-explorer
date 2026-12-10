@@ -175,6 +175,33 @@ body {
   box-shadow: 0 0 6px var(--accent-cyan);
 }
 
+/* 窄屏导航与操作区分行；网络按钮可在组内换行，不能被页面横向裁切。 */
+@media (max-width: 1000px) {
+  .navbar-inner {
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .navbar-inner > .brand,
+  .nav-links,
+  .navbar-controls {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .nav-links {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .navbar-controls,
+  .navbar-network-filter {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 /* Glass Card */
 .glass-card {
   background: var(--bg-card);
