@@ -279,6 +279,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
         {/* Template Selector */}
         <div
+          className="builder-preset-toolbar"
           style={{
             background: 'var(--bg-secondary)',
             border: '1px solid var(--border-glass)',
@@ -311,8 +312,9 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         </div>
       </div>
 
-      {/* Main Two-Column Layout */}
+      {/* 布局规则仅作用于Builder；窄屏字段与工具按钮必须留在内容区内。 */}
       <div
+        className="builder-layout-columns"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(480px, 1fr))',
@@ -323,7 +325,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         {/* Left Column: Interactive Form */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           {/* Card 1: Core Identifiers */}
-          <div className="glass-card" style={{ padding: '1.25rem' }}>
+          <div className="glass-card builder-identity-card" style={{ padding: '1.25rem' }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Layers size={16} color="var(--accent-cyan)" />
               1. Identity & Metadata
@@ -447,7 +449,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
           </div>
 
           {/* Card 2: Network & Settlement Economics */}
-          <div className="glass-card" style={{ padding: '1.25rem' }}>
+          <div className="glass-card builder-network-card" style={{ padding: '1.25rem' }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <CheckCircle2 size={16} color="var(--accent-emerald)" />
               2. Blockchain Network & Pay-To Wallet
@@ -584,7 +586,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
           {/* Card 3: Endpoints Definition */}
           <div className="glass-card" style={{ padding: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+            <div className="builder-card-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
               <h3 style={{ fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <FileCode size={16} color="var(--accent-purple)" />
                 3. Endpoints ({formData.endpoints.length})
@@ -602,6 +604,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {formData.endpoints.map((ep, idx) => (
                 <div
+                  className="builder-endpoint"
                   key={idx}
                   style={{
                     background: 'var(--bg-secondary)',
@@ -722,7 +725,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               padding: '1rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+            <div className="builder-card-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {validationResult.valid ? (
                   <CheckCircle2 size={18} color="var(--accent-emerald)" />
@@ -763,7 +766,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
           {/* YAML Viewer */}
           <div className="glass-card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+            <div className="builder-card-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <FileCode size={16} color="var(--accent-cyan)" />
                 <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>Generated service.yaml</span>
@@ -810,7 +813,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
           </div>
 
           {/* Action Execution Bar */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div className="builder-action-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
             <button
               className="btn btn-secondary"
               onClick={() => {
