@@ -145,9 +145,9 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
 
   return (
     <div style={{ marginTop: '1rem' }}>
-      {/* Tab Switcher */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-        <div style={{ display: 'flex', gap: '0.35rem' }}>
+      {/* 语言选项和网络标签都按可用宽度换行，避免窄弹窗把后面的选项挤出可见区域。 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.35rem' }}>
           <button
             onClick={() => setActiveTab('curl')}
             style={{
