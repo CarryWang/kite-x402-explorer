@@ -25,3 +25,5 @@ Stop development,serve the actual `dist` on127.0.0.1:5224,and replay the same ca
 (for example `python -m http.server 5224 --bind 127.0.0.1 --directory dist`). Close
 browsers and stop servers afterward. Other engines and a full accessibility audit
 are outside this regression. Desktop/wide-layout comparisons retain raw measurements.
+
+The same regression also bounds and wraps the preset toolbar: Linux fallback fonts exposed a remaining 6px toolbar overflow at 320px in the first implementation. The unchanged seven-case fixture must pass on both platforms; no assertion or viewport was removed.

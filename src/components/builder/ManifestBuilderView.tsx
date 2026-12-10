@@ -279,6 +279,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
         {/* Template Selector */}
         <div
+          className="builder-preset-toolbar"
           style={{
             background: 'var(--bg-secondary)',
             border: '1px solid var(--border-glass)',
