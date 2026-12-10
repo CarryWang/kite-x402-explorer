@@ -92,6 +92,38 @@ body {
   width: 100%;
 }
 
+/* Builder列宽须受可用内容区约束，防止窄屏裁切编辑器。 */
+.builder-layout-columns {
+  /* 原组件的内联列宽仍供宽屏使用；只覆盖会裁切编辑器的最小宽度约束。 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)) !important;
+}
+
+.builder-card-toolbar,
+.builder-endpoint > div:first-child {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.builder-endpoint > div:first-child > div:first-child {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.builder-endpoint > div:first-child > div:first-child > input {
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .builder-identity-card > div:first-of-type,
+  .builder-network-card > div:first-of-type,
+  .builder-network-card > div:last-child,
+  .builder-action-grid {
+    /* 覆盖这些旧内联双列声明；输入框和长操作名称在窄屏各占一行。 */
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 /* Header */
 .navbar {
   border-bottom: 1px solid var(--border-glass);
