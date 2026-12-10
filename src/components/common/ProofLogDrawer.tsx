@@ -127,7 +127,8 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const filteredProofs = proofs.filter((p) => {
     if (filterStatus !== 'all' && p.status !== filterStatus) return false;
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      // 只规范化匹配副本，保留输入原值和已存日志内容。
+      const q = searchQuery.trim().toLowerCase();
       const matchName = p.serviceDisplayName.toLowerCase().includes(q);
       const matchPath = p.endpointPath.toLowerCase().includes(q);
       const matchTx = p.txHash ? p.txHash.toLowerCase().includes(q) : false;
