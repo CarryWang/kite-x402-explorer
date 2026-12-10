@@ -27,6 +27,36 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   const [copiedCli, setCopiedCli] = useState(false);
   const [copiedPrBody, setCopiedPrBody] = useState(false);
 
+  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+
+  React.useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    // 原生模态约束Tab并隔离背景；清理覆盖关闭和StrictMode重挂载。
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
+
+  const handleClose = () => {
+    // 在元素移除前关闭，浏览器才能把焦点还给本次实际打开弹窗的按钮。
+    dialogRef.current?.close();
+    onClose();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]'))
+      .filter((element) => element.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    // 原生Tab边界可能转向地址栏；首尾显式循环，保持连续的弹窗键盘操作。
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
+
   if (!isOpen) return null;
 
   const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
@@ -83,19 +113,34 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
   };
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      className="pr-submission-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={handleKeyDown}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.8)',
         backdropFilter: 'blur(8px)',
         zIndex: 400,
-        display: 'flex',
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 0,
+        border: 0,
+        color: 'inherit',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '1.5rem',
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="glass-card"
@@ -111,7 +156,9 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
       >
         {/* Close Button */}
         <button
-          onClick={onClose}
+          type="button"
+          aria-label="Close submission guide"
+          onClick={handleClose}
           style={{
             position: 'absolute',
             top: '1.5rem',
@@ -148,7 +195,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
             <GitPullRequest size={22} />
           </div>
           <div>
-            <h3 style={{ fontSize: '1.35rem', fontWeight: 800 }}>Submit Service to Kite Registry</h3>
+            <h3 id={titleId} style={{ fontSize: '1.35rem', fontWeight: 800 }}>Submit Service to Kite Registry</h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
               Follow these instructions to submit your service manifest to <code>gokite-ai/kite-x402-services</code>
             </p>
@@ -301,11 +348,11 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
 
         {/* Footer Actions */}
         <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-          <button className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={handleClose}>
             Close
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

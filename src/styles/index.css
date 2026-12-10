@@ -303,3 +303,12 @@ pre, code {
   font-size: 0.85rem;
   color: var(--text-code);
 }
+
+/* 仅已打开的原生提交弹窗使用原flex布局；遮罩颜色仍由原覆盖层提供。 */
+.pr-submission-dialog[open] {
+  display: flex;
+}
+
+.pr-submission-dialog::backdrop {
+  background: transparent;
+}
