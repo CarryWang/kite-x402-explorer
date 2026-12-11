@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { KITE_CHAINS } from '../../types/kite.js';
 import { downloadReceiptAsJson, copyReceiptJson } from '../../lib/receipt-exporter.js';
+import { proofTokenFields } from '../../lib/token-amount.js';
 
 interface ProtocolVisualizerProps {
   step: 1 | 2 | 3;
@@ -87,15 +88,8 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
     endpointPath,
     httpMethod,
     network,
-    tokenSymbol: network === 'eip155:2368' ? 'pieUSD' : 'USDC.e',
-    tokenAddress:
-      network === 'eip155:2368'
-        ? '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A'
-        : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
-    amountFormatted: challengePayload?.accepts[0]?.amount
-      ? `${challengePayload.accepts[0].amount} raw`
-      : '0.001 pieUSD',
-    amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
+    // amountFormatted was "<base units> raw"; people read it in the proof log and the receipt.
+    ...proofTokenFields(challengePayload?.accepts[0]?.amount ?? '0', chainConfig),
     payerAddress: auth?.from || payerAddress,
     payToAddress: (auth?.to as `0x${string}`) || '0x0000000000000000000000000000000000000000',
     status: isSettled ? 'settled' : 'simulated',
