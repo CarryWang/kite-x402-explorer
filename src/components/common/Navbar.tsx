@@ -33,9 +33,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
+        {/* 当前视图同时向辅助技术暴露；筛选和凭证抽屉不属于主导航页面。 */}
         <nav className="nav-links">
           <button
             className={`nav-item ${activeTab === 'directory' ? 'active' : ''}`}
+            aria-current={activeTab === 'directory' ? 'page' : undefined}
             onClick={() => onSelectTab('directory')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -44,6 +46,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'playground' ? 'active' : ''}`}
+            aria-current={activeTab === 'playground' ? 'page' : undefined}
             onClick={() => onSelectTab('playground')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -52,6 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'builder' ? 'active' : ''}`}
+            aria-current={activeTab === 'builder' ? 'page' : undefined}
             onClick={() => onSelectTab('builder')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -60,6 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'e2e' ? 'active' : ''}`}
+            aria-current={activeTab === 'e2e' ? 'page' : undefined}
             onClick={() => onSelectTab('e2e')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -68,6 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'docs' ? 'active' : ''}`}
+            aria-current={activeTab === 'docs' ? 'page' : undefined}
             onClick={() => onSelectTab('docs')}
             style={{ background: 'none', border: 'none' }}
           >
