@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { Navbar, type NavTab } from './components/common/Navbar.js';
 import { DirectoryView } from './components/directory/DirectoryView.js';
 import { ServiceDetailModal } from './components/directory/ServiceDetailModal.js';
@@ -38,6 +38,13 @@ export const DirectoryFeedback: React.FC<{state: DirectoryFeedbackState}> = ({st
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('directory');
+  const previousTab = useRef(activeTab);
+  useLayoutEffect(() => {
+    // 仅实际切换视图时回到开头；首次加载、同页筛选和抽屉状态保留当前阅读位置。
+    if (previousTab.current === activeTab) return;
+    previousTab.current = activeTab;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [activeTab]);
   const [selectedNetwork, setSelectedNetwork] = useState<'all' | 'testnet' | 'mainnet'>('all');
   const [services, setServices] = useState<ServiceManifest[]>([]);
   const [directoryState, setDirectoryState] = useState<DirectoryFeedbackState>({
