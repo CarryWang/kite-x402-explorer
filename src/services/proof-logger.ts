@@ -4,6 +4,7 @@ import { isProofRecord } from '../lib/proof-schema.js';
 const STORAGE_KEY = 'kite_x402_proof_records_v1';
 type ProofUpdateListener = (proofs: PaymentProofRecord[]) => void;
 const listeners: Set<ProofUpdateListener> = new Set();
+let storageWindow: Window | null = null;
 
 /**
  * Retrieves all stored payment proof records from local storage.
@@ -110,13 +111,33 @@ export function clearAllProofs(): void {
   notifyListeners([]);
 }
 
+function handleProofStorageChange(event: StorageEvent): void {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  try {
+    if (event.storageArea !== storageWindow?.localStorage) return;
+  } catch {
+    return;
+  }
+  // 跨页事件只重读当前有效记录；不采用可能过时的newValue，也不回写产生循环。
+  notifyListeners(getStoredProofs());
+}
+
 /**
  * Subscribes a React component to proof storage changes.
  */
 export function subscribeToProofs(listener: ProofUpdateListener): () => void {
   listeners.add(listener);
+  if (!storageWindow && typeof window !== 'undefined') {
+    storageWindow = window;
+    storageWindow.addEventListener('storage', handleProofStorageChange);
+  }
   return () => {
     listeners.delete(listener);
+    // 多组件共用一个窗口监听，最后一个取消时清理，避免重挂载累积订阅。
+    if (listeners.size === 0 && storageWindow) {
+      storageWindow.removeEventListener('storage', handleProofStorageChange);
+      storageWindow = null;
+    }
   };
 }
 
