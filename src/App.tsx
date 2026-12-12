@@ -45,6 +45,7 @@ export const App: React.FC = () => {
   });
   const [directorySource, setDirectorySource] = useState<'demo'|'official'|null>(null);
   const localServices = useRef(new Map<string,ServiceManifest>());
+  // 详情实例按服务或关闭态分开标识，避免沿用上次端点；同次打开保留用户选择。
   const [selectedService, setSelectedService] = useState<ServiceManifest | null>(null);
   const [playgroundTarget, setPlaygroundTarget] = useState<{
     service: ServiceManifest;
@@ -226,6 +227,7 @@ export const App: React.FC = () => {
         onClose={() => setSelectedService(null)}
         onOpenPlayground={(srv, ep) => handleOpenPlayground(srv, ep)}
         onRecheckHealth={handleProbeSingle}
+        key={selectedService ? `service:${selectedService.name}` : 'closed'}
       />
 
       {/* Persistent Proof Logs Slide-out Drawer */}
