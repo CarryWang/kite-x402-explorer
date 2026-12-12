@@ -21,7 +21,8 @@ export const DocsView: React.FC = () => {
           Reference x402 Payment Flow
         </h3>
 
-        <div style={{ background: '#07090e', padding: '1.25rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
+        {/* 流程图保留预格式对齐；窄屏在命名区域内滚动，键盘可聚焦后横向查看。 */}
+        <div role="region" aria-label="Reference x402 payment flow" tabIndex={0} style={{ background: '#07090e', padding: '1.25rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)', overflowX: 'auto' }}>
           <pre style={{ color: 'var(--text-code)', fontSize: '0.82rem', lineHeight: 1.5, margin: 0, fontFamily: 'var(--font-mono)' }}>
 {`Agent (Buyer)                         x402 Wrapper Proxy                     Upstream API
 ─────────────                         ──────────────────                     ────────────
