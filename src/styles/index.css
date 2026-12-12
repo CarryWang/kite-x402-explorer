@@ -289,6 +289,15 @@ body {
 .badge-emerald { background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald); }
 .badge-amber { background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); }
 
+
+/* 仅打开的日志原生弹窗使用原侧栏布局，遮罩颜色继续由原覆盖层提供。 */
+.proof-log-dialog[open] {
+  display: flex;
+}
+
+.proof-log-dialog::backdrop {
+  background: transparent;
+}
 /* Code Blocks */
 pre, code {
   font-family: var(--font-mono);
