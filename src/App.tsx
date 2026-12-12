@@ -189,6 +189,7 @@ export const App: React.FC = () => {
               autoRefreshInterval={autoRefreshInterval}
               onChangeAutoRefresh={setAutoRefreshInterval}
               selectedNetwork={selectedNetwork}
+              onClearNetworkFilter={() => setSelectedNetwork('all')}
               onSelectService={(srv) => setSelectedService(srv)}
               onOpenPlayground={(srv) => handleOpenPlayground(srv)}
             />
