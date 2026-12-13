@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
 import { generateCurlSnippet } from '../../lib/curl-snippet.js';
+import { buildStreamChannelSnippet } from '../../lib/stream-channel-snippet.js';
 import { Copy, Check, Terminal, FileCode, Bot } from 'lucide-react';
 import { buildTsSnippet, buildPythonSnippet, buildGoSnippet, buildRustSnippet } from '../../lib/client-snippets.js';
 
@@ -100,23 +101,7 @@ export const swarmBountyMatrix = [
   };
 
   const getStreamChannelCode = () => {
-    return `// Kite Stream Channel Micropayment Ticket (EIP-155: ${chainId})
-import { openStreamChannel, allocateStreamTicket } from './stream-channel-router';
-
-// 1. Open off-chain micro-channel with recipient
-const channel = openStreamChannel(
-  "chan_${service.name.replace(/-/g, '_')}_01",
-  "0xYourPayerAddressHere",
-  "${service.pay_to}",
-  1000000000000000000n // 1.0 capacity
-);
-
-// 2. Allocate micro-ticket per streaming chunk
-const chunkCost = 1000000000000000n; // 0.001 token
-const { channel: updatedChan, ticket } = allocateStreamTicket(channel, chunkCost);
-
-console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticket.cumulativeWei} wei\`);
-// Transmit the ticket for stream verification according to the service protocol.`;
+    return buildStreamChannelSnippet(service, chainId);
   };
 
   const getActiveCode = () => {
