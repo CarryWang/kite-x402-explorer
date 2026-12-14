@@ -23,6 +23,7 @@ import {
   Play,
   Layers,
 } from 'lucide-react';
+import { useBuilderDraft } from '../../lib/builder-draft.js';
 
 interface ManifestBuilderViewProps {
   onTestInPlayground: (manifest: ServiceManifest) => void;
@@ -159,7 +160,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onTestInPlayground,
   onAddToDirectory,
 }) => {
-  const [formData, setFormData] = useState<ServiceManifest>(TEMPLATES.ai.data);
+  const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
   const [copiedYaml, setCopiedYaml] = useState(false);
   const [isPrModalOpen, setIsPrModalOpen] = useState(false);
 
