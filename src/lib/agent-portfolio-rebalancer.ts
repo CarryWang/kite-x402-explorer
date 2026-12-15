@@ -43,14 +43,18 @@ export class AgentPortfolioRebalancer {
   private rebalanceThresholdBps: number;
 
   constructor(targetAllocations: TokenAllocation[], rebalanceThresholdBps: number = 200) {
+    // 偏离阈值可保留有限小数，资产权重则必须能安全参与 BigInt 计算。
+    if (!Number.isFinite(rebalanceThresholdBps) || rebalanceThresholdBps < 0) {
+      throw new RangeError('Rebalance threshold must be nonnegative and finite');
+    }
     let totalWeight = 0;
     for (const alloc of targetAllocations) {
       const symbol = alloc.tokenSymbol.toUpperCase();
       if (this.allocations.has(symbol)) {
         throw new Error(`Duplicate target allocation for ${symbol}`);
       }
-      if (alloc.targetWeightBps < 0) {
-        throw new Error(`Target weight cannot be negative for ${alloc.tokenSymbol}`);
+      if (!Number.isInteger(alloc.targetWeightBps) || alloc.targetWeightBps < 0 || alloc.targetWeightBps > 10000) {
+        throw new Error(`Target weight must be an integer between 0 and 10000 for ${alloc.tokenSymbol}`);
       }
       totalWeight += alloc.targetWeightBps;
       this.allocations.set(symbol, { ...alloc });
@@ -135,7 +139,7 @@ export class AgentPortfolioRebalancer {
         ? (deltaUsdValue * divisor) / asset.priceUsdAtomic
         : 0n;
 
-      if (weightDeltaBps >= this.rebalanceThresholdBps) {
+      if (weightDeltaBps > 0 && weightDeltaBps >= this.rebalanceThresholdBps) {
         shouldRebalance = true;
         if (currentWeightBps > targetWeightBps) {
           const sellable = asset.balance > allocation.minReserveAmount
@@ -166,7 +170,7 @@ export class AgentPortfolioRebalancer {
           tokenAddress: asset.tokenAddress,
           amountAtomic: 0n,
           approxUsdValue: 0n,
-          reason: `Weight within deviation threshold (${weightDeltaBps} bps < ${this.rebalanceThresholdBps} bps)`,
+          reason: `Weight within deviation threshold (${weightDeltaBps} bps; threshold ${this.rebalanceThresholdBps} bps)`,
         });
       }
     }
