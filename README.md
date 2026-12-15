@@ -73,6 +73,7 @@ probing. This list is separate from the general relay allowlist.
 6. **Kite Testnet E2E Suite**:
    - Read-only checks for RPC block heights, pieUSD domain separator and facilitator capabilities; an offline EIP-3009 signature roundtrip is separate. Payment failure/zero-deduction evidence remains blocked until a seller integration is available.
    - Diagnostic JSON readers accept at most 64 KiB of response bytes, including UTF-8 content, and stop reading/cancel the body when the limit is exceeded. The limit applies before text accumulation and JSON parsing, with the existing six-second fetch deadline retained. It does not limit buffering inside the browser/network transport or establish payment settlement.
+   - Each diagnostic run starts with fresh results. Reports downloaded while it is running show pending checks as idle, without previous scopes, errors, output or timings; timestamped logs retain their history. Diagnostic reports continue to set `settlementVerified:false`.
 
 7. **Multi-Agent Quorum Consensus Engine**:
    - Byzantine fault-tolerant M-of-N decentralized AI inference verification.
@@ -214,6 +215,10 @@ kite-x402-explorer/
 Browser-wallet connections publish an injected signer only after the chain switch succeeds and the wallet reports the requested Kite chain ID. A rejected switch, unavailable chain ID or mismatched network leaves the previous signer/address unchanged. This connection check does not authorize a payment or track subsequent wallet account/network changes.
 
 The isolated browser regression uses the actual `WalletConnector` and viem client with a mock EIP-1193 provider and an inert account adapter. Run a local Vite server on `127.0.0.1:5190`, then `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-chain open about:blank --browser chrome` and `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=wallet-chain run-code --filename tests/browser/injected-wallet-chain.mjs`. Require `total:7`, `passed:true`, no per-case errors and zero key generations/signatures; close the session afterward. This callback is separate from `npm test`, blocks external requests and does not use a real wallet.
+
+## Diagnostic rerun browser regression
+
+With Vite running at `127.0.0.1:5191`, open a CLI0.1.25 session with `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=diagnostic-rerun open about:blank --browser chrome`, then run `npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=diagnostic-rerun run-code --filename tests/browser/diagnostic-rerun.mjs`. Require `total:4`, `passed:true`, an empty `failed` list and zero key generations/signatures; close the session afterward. The callback mounts the actual diagnostic component and exercises its downloaded JSON Blob, while replacing check functions with inert local fixtures and blocking external requests. It verifies report lifecycle only, separately from `npm test`; it does not perform live diagnostics, signing or settlement.
 
 ## Experimental agent market libraries
 

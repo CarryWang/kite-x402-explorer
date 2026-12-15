@@ -94,6 +94,8 @@ export const TestnetE2ESuite: React.FC = () => {
 
   const handleRunAll = async () => {
     setIsRunningAll(true);
+    // 当前轮次尚未执行的检查不能沿用上一轮结论、错误或耗时，下载报告也使用此快照。
+    setTests(INITIAL_TESTS.map((test) => ({...test})));
     addLog('=== Starting Comprehensive Kite Testnet E2E Suite ===');
 
     await runRpcTest();
