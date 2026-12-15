@@ -27,6 +27,7 @@ import {
   Play,
   Layers,
 } from 'lucide-react';
+import { useBuilderDraft } from '../../lib/builder-draft.js';
 
 /** Submit button that stays disabled until the manifest passes the official schema. */
 export const SubmitPrButton: React.FC<{
@@ -188,7 +189,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onTestInPlayground,
   onAddToDirectory,
 }) => {
-  const [formData, setFormData] = useState<ServiceManifest>(TEMPLATES.ai.data);
+  const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
   const [isPrModalOpen, setIsPrModalOpen] = useState(false);
 
   // Convert current form data to YAML
