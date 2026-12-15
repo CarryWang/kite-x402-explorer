@@ -11,10 +11,17 @@ export interface ParseManifestResult {
 
 /**
  * Parses raw YAML or JSON string and validates it against the official schema.
+ *
+ * The registry CI (scripts/validate.mjs) parses with the `yaml` package's
+ * YAML 1.2 core schema. js-yaml's default schema adds two YAML 1.1 extras the
+ * CI does not have: `<<` merge keys (the CI keeps `<<` as a plain key, which the
+ * schema rejects) and unquoted dates (the CI keeps `2026-12-01` as a string;
+ * js-yaml turns it into a Date, so example query values would be sent as
+ * `2026-12-01T00:00:00.000Z`). CORE_SCHEMA matches the CI on both.
  */
 export function parseAndValidateManifest(rawText: string): ParseManifestResult {
   try {
-    const parsed = yaml.load(rawText);
+    const parsed = yaml.load(rawText, { schema: yaml.CORE_SCHEMA });
     if (!parsed || typeof parsed !== 'object') {
       return {
         success: false,
