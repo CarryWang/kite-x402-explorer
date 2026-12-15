@@ -394,3 +394,12 @@ pre, code {
 
 /* 只对已打开的原生模态弹窗启用布局，避免覆盖浏览器的关闭状态。 */
 .service-detail-dialog[open] { display: flex; }
+
+/* 仅已打开的原生提交弹窗使用原flex布局；遮罩颜色仍由原覆盖层提供。 */
+.pr-submission-dialog[open] {
+  display: flex;
+}
+
+.pr-submission-dialog::backdrop {
+  background: transparent;
+}
