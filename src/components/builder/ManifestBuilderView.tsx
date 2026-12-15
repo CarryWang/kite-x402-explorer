@@ -9,6 +9,8 @@ import type {
 } from '../../types/service.js';
 import { validateServiceManifest, type ValidationResult } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
+import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
+import { BaseUrlField } from './BaseUrlField.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
 import { ExampleRequestField } from './ExampleRequestField.js';
 import { exampleRequestRequired } from '../../lib/example-request.js';
@@ -555,6 +557,12 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                 }}
               />
             </div>
+
+            <BaseUrlField
+              value={formData.base_url}
+              required={baseUrlRequired(formData.status)}
+              onChange={(text) => setFormData((prev) => withBaseUrl(prev, text))}
+            />
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
