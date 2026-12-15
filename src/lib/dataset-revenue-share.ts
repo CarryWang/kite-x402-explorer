@@ -106,6 +106,10 @@ export function evaluateBatchThresholds(
   batch: DatasetBatchSummary,
   minAcceptableQualityBps: number = 7000 // 70%
 ): { isAcceptable: boolean; reason?: string } {
+  // 质量门槛使用整数基点；NaN 比较不能被当作验收通过。
+  if (!Number.isInteger(minAcceptableQualityBps) || minAcceptableQualityBps < 0 || minAcceptableQualityBps > 10000) {
+    throw new RangeError('Quality threshold must be an integer between 0 and 10000 bps');
+  }
   if (batch.totalContributors === 0) {
     return { isAcceptable: false, reason: 'No contributors met minimum qualification criteria' };
   }
