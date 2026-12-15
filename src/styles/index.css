@@ -303,3 +303,6 @@ pre, code {
   font-size: 0.85rem;
   color: var(--text-code);
 }
+
+/* 只对已打开的原生模态弹窗启用布局，避免覆盖浏览器的关闭状态。 */
+.service-detail-dialog[open] { display: flex; }
