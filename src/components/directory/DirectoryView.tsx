@@ -13,6 +13,7 @@ interface DirectoryViewProps {
   autoRefreshInterval: HealthAutoRefreshInterval;
   onChangeAutoRefresh: (sec: HealthAutoRefreshInterval) => void;
   selectedNetwork: 'all' | 'testnet' | 'mainnet';
+  onClearNetworkFilter?: () => void;
   onSelectService: (service: ServiceManifest) => void;
   onOpenPlayground: (service: ServiceManifest) => void;
 }
@@ -37,6 +38,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   autoRefreshInterval,
   onChangeAutoRefresh,
   selectedNetwork,
+  onClearNetworkFilter,
   onSelectService,
   onOpenPlayground,
 }) => {
@@ -100,6 +102,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   );
 
   const hasActiveFilters =
+    selectedNetwork !== 'all' ||
     selectedCategory !== 'all' ||
     selectedStatus !== 'all' ||
     selectedHealth !== 'all' ||
@@ -110,6 +113,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
     setSelectedStatus('all');
     setSelectedHealth('all');
     setSearchQuery('');
+    // 网络条件由父页维护；全部清除时一并恢复，避免空列表仍被网络筛选限制。
+    onClearNetworkFilter?.();
   };
 
   return (
