@@ -1,8 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {batchProbeServices, probeServiceHealth} from '../src/services/health-prober.ts';
+import {batchProbeServices, getCachedHealthMap, probeServiceHealth} from '../src/services/health-prober.ts';
 import {INITIAL_SERVICES} from '../src/services/sample-services.ts';
 import {isProbeResult} from '../src/types/probe.ts';
+
+test('invalid session cache starts empty and a live probe can refill it', async (t) => {
+  let raw = '';
+  t.mock.method(globalThis, 'fetch', async () => new Response('', {status: 503}));
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    value: {
+      getItem: () => raw,
+      setItem: (_key: string, value: string) => {raw = value;},
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original);
+    else Reflect.deleteProperty(globalThis, 'sessionStorage');
+  });
+  const service = INITIAL_SERVICES[0];
+  for (const invalid of ['{', 'null', '[]', '42']) {
+    raw = invalid;
+    assert.deepEqual(getCachedHealthMap(), {}, invalid);
+  }
+  const results = await batchProbeServices([service]);
+  assert.deepEqual(getCachedHealthMap(), results);
+  raw = JSON.stringify({
+    ...results,
+    broken: null,
+    mismatched: results[service.name],
+    badStatus: {...results[service.name], serviceName: 'badStatus', status: 'unknown'},
+    badLatency: {...results[service.name], serviceName: 'badLatency', latencyMs: 'slow'},
+  });
+  assert.deepEqual(getCachedHealthMap(), results);
+});
 
 test('health probe never substitutes simulated success for failed evidence', async () => {
   const original = globalThis.fetch;
