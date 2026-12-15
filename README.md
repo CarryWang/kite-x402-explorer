@@ -305,3 +305,25 @@ verification. The Node regression suite checks the dialog naming and closed stat
 ### Directory category filters
 
 The directory offers all eleven manifest categories, including Geography, Media, Messaging, Shopping and Other. Weather and Geography are separate filters; a service with both categories appears under either. Category selection combines with the existing network, status, health and search filters, and Clear filters restores all categories. This changes directory browsing only; schema validation and payment execution are unchanged.
+
+## Keyboard return to the directory
+
+The brand control in the header is a native button. Tab and Shift+Tab can focus
+it, with a visible focus outline; Enter, Space or a mouse click returns to the
+Services Directory. It keeps the existing navigation callback and brand layout.
+
+The browser regression uses the real App and Navbar, an empty local directory
+fixture and blocked external requests. It does not use a wallet, signing, RPC or
+payment. Start Vite at `http://127.0.0.1:5198` with
+`npm run dev -- --host 127.0.0.1 --port 5198 --strictPort`. In another terminal
+from the repository root, with Chrome installed, run:
+
+```sh
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=navbar-keyboard open http://127.0.0.1:5198
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=navbar-keyboard run-code --filename=tests/browser/navbar-brand-keyboard.mjs
+npx --yes --package @playwright/cli@0.1.25 playwright-cli -s=navbar-keyboard close
+```
+
+The six cases cover forward/reverse focus order, Enter/Space after navigating to
+Docs at desktop and narrow widths, and existing mouse return behavior. This
+regression does not claim payment or wallet integration coverage.
