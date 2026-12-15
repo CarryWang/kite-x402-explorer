@@ -37,6 +37,13 @@ export interface BondTierInfo {
 export const MIN_BOND_AMOUNT_WEI = 10_000_000n; // 10 units at 6 decimals (e.g., 10 USDC)
 export const DEFAULT_UNBONDING_COOLDOWN_SECONDS = 7 * 86400; // 7 days
 
+// 时锁只接受精确的毫秒时钟，非法值不能绕过冷却期或产生无限期记录。
+function assertBondTimestamp(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError('Bond timestamp must be a nonnegative safe integer');
+  }
+}
+
 /**
  * Derives a deterministic bond identifier from agent address and nonce timestamp.
  */
@@ -55,6 +62,7 @@ export function createAgentBond(params: {
 }): AgentBondRecord {
   const { agentAddress, depositWei } = params;
   const now = params.timestamp ?? Date.now();
+  assertBondTimestamp(now);
 
   if (!isAddress(agentAddress, { strict: false })) {
     throw new Error(`Invalid agent address: ${agentAddress}`);
@@ -146,6 +154,7 @@ export function lockTaskCapacity(
   requiredWei: bigint,
   now = Date.now()
 ): AgentBondRecord {
+  assertBondTimestamp(now);
   if (bond.status !== 'active') {
     throw new Error(`Cannot lock capacity on agent bond with status '${bond.status}'`);
   }
@@ -176,6 +185,7 @@ export function releaseTaskCapacity(
   success: boolean,
   now = Date.now()
 ): AgentBondRecord {
+  assertBondTimestamp(now);
   if (releasedWei <= 0n) {
     throw new Error('Released allocation amount must be strictly positive');
   }
@@ -211,6 +221,7 @@ export function slashBond(
   evidenceHash: `0x${string}`,
   now = Date.now()
 ): { updatedBond: AgentBondRecord; slashEvent: SlashEvent } {
+  assertBondTimestamp(now);
   if (bond.status !== 'active' && bond.status !== 'unbonding') {
     throw new Error(`Cannot slash bond with terminal status '${bond.status}'`);
   }
@@ -270,6 +281,7 @@ export function initiateUnbonding(
   cooldownSeconds = DEFAULT_UNBONDING_COOLDOWN_SECONDS,
   now = Date.now()
 ): AgentBondRecord {
+  assertBondTimestamp(now);
   if (bond.status !== 'active' && bond.status !== 'slashed') {
     throw new Error(`Cannot initiate unbonding from status '${bond.status}'`);
   }
@@ -292,6 +304,7 @@ export function initiateUnbonding(
 
   const remainingStake = bond.stakedAmountWei - unbondWei;
   const cooldownDeadline = now + cooldownSeconds * 1000;
+  assertBondTimestamp(cooldownDeadline);
 
   return {
     ...bond,
@@ -310,6 +323,7 @@ export function finalizeWithdrawal(
   bond: AgentBondRecord,
   now = Date.now()
 ): { updatedBond: AgentBondRecord; withdrawnWei: bigint } {
+  assertBondTimestamp(now);
   if (bond.status !== 'unbonding') {
     throw new Error(`Cannot finalize withdrawal on bond with status '${bond.status}'`);
   }

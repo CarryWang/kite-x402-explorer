@@ -57,7 +57,8 @@ export class AgentSubscriptionManager {
     interval: SubscriptionInterval,
     maxCallsPerInterval: number = 1000
   ): SubscriptionPlan {
-    if (priceAtomic <= 0n || !Number.isSafeInteger(maxCallsPerInterval) || maxCallsPerInterval <= 0 || !INTERVAL_MS[interval]) {
+    // 周期必须是表内的字符串自有键；原型属性或对象转换不能生成有效到期时间。
+    if (priceAtomic <= 0n || !Number.isSafeInteger(maxCallsPerInterval) || maxCallsPerInterval <= 0 || typeof interval !== 'string' || !Object.hasOwn(INTERVAL_MS, interval)) {
       throw new Error('Invalid subscription plan');
     }
     const plan: SubscriptionPlan = {
@@ -127,7 +128,7 @@ export class AgentSubscriptionManager {
       return { allowed: false, remainingCalls: 0, reason: `Subscription is ${sub.status}` };
     }
 
-    if (now > sub.currentPeriodEnd) {
+    if (now >= sub.currentPeriodEnd) {
       sub.status = 'EXPIRED';
       return { allowed: false, remainingCalls: 0, reason: 'Subscription period expired; renewal required' };
     }
@@ -163,6 +164,8 @@ export class AgentSubscriptionManager {
     });
     const periodBase = Math.max(now, sub.currentPeriodEnd);
 
+    // 续费已经按当前套餐价格验证，订阅快照也须记录这次实际采用的价格。
+    sub.priceAtomic = plan.priceAtomic;
     sub.status = 'ACTIVE';
     sub.currentPeriodStart = periodBase;
     sub.currentPeriodEnd = periodBase + plan.intervalMs;

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
 import { generateCurlSnippet } from '../../lib/curl-snippet.js';
+import { buildStreamChannelSnippet } from '../../lib/stream-channel-snippet.js';
 import { Copy, Check, Terminal, FileCode, Bot } from 'lucide-react';
 import { buildTsSnippet, buildPythonSnippet, buildGoSnippet, buildRustSnippet } from '../../lib/client-snippets.js';
+import { buildAgentToolSnippet } from '../../lib/agent-tool-snippet.js';
 
 interface CodeSnippetGeneratorProps {
   service: ServiceManifest;
@@ -15,6 +17,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   service,
   endpoint,
 }) => {
+  // 仅向辅助技术声明当前示例语言；不改变代码生成、布局或复制状态。
   const [activeTab, setActiveTab] = useState<LangTab>('curl');
   const [copyResult, setCopyResult] = useState<{ text: string; status: 'pending' | 'copied' | 'failed' }>();
 
@@ -24,9 +27,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
     return () => clearTimeout(timeout);
   }, [copyResult]);
 
-  const fullUrl = `${service.base_url || 'https://your-host'}${endpoint.path}`;
   const isTestnet = service.network === 'eip155:2368';
-  const tokenSymbol = isTestnet ? 'pieUSD' : 'USDC.e';
   const chainId = isTestnet ? 2368 : 2366;
 
   const handleCopy = async (text: string) => {
@@ -56,21 +57,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   };
 
   const getAgentToolCode = () => {
-    return `// LangChain / OpenAI Agent Tool definition for Kite x402 API
-export const kite${service.name.replace(/[^a-zA-Z0-9]/g, '')}Tool = {
-  name: "${service.name.replace(/-/g, '_')}",
-  description: ${JSON.stringify(`${service.description} Listed price: $${endpoint.price_usd} (${tokenSymbol}).`)},
-  parameters: {
-    type: "object",
-    properties: {
-      ${endpoint.example_request?.query ? Object.keys(endpoint.example_request.query).map(k => `[${JSON.stringify(k)}]: { type: "string" }`).join(',\n      ') : 'query: { type: "string" }'}
-    }
-  },
-  execute: async (args: Record<string, string>) => {
-    // Passes through autonomous agent wallet with x402 auto-payment
-    return await callKiteServiceWithAutoPayment(${JSON.stringify(fullUrl)}, args);
-  }
-};`;
+    return buildAgentToolSnippet(service, endpoint);
   };
 
   const getSwarmOrchestratorCode = () => {
@@ -100,23 +87,7 @@ export const swarmBountyMatrix = [
   };
 
   const getStreamChannelCode = () => {
-    return `// Kite Stream Channel Micropayment Ticket (EIP-155: ${chainId})
-import { openStreamChannel, allocateStreamTicket } from './stream-channel-router';
-
-// 1. Open off-chain micro-channel with recipient
-const channel = openStreamChannel(
-  "chan_${service.name.replace(/-/g, '_')}_01",
-  "0xYourPayerAddressHere",
-  "${service.pay_to}",
-  1000000000000000000n // 1.0 capacity
-);
-
-// 2. Allocate micro-ticket per streaming chunk
-const chunkCost = 1000000000000000n; // 0.001 token
-const { channel: updatedChan, ticket } = allocateStreamTicket(channel, chunkCost);
-
-console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticket.cumulativeWei} wei\`);
-// Transmit the ticket for stream verification according to the service protocol.`;
+    return buildStreamChannelSnippet(service, chainId);
   };
 
   const getActiveCode = () => {
@@ -141,14 +112,17 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
   };
 
   const activeCode = getActiveCode();
-  const copyStatus = copyResult?.text === activeCode ? copyResult.status : 'idle';
+  const copyStatus = copyResult?.status === 'pending' || copyResult?.text === activeCode
+    ? copyResult.status
+    : 'idle';
 
   return (
     <div style={{ marginTop: '1rem' }}>
-      {/* Tab Switcher */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-        <div style={{ display: 'flex', gap: '0.35rem' }}>
+      {/* 语言选项和网络标签都按可用宽度换行，避免窄弹窗把后面的选项挤出可见区域。 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.35rem' }}>
           <button
+            aria-pressed={activeTab === 'curl'}
             onClick={() => setActiveTab('curl')}
             style={{
               padding: '3px 10px',
@@ -167,6 +141,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <Terminal size={12} /> cURL
           </button>
           <button
+            aria-pressed={activeTab === 'ts'}
             onClick={() => setActiveTab('ts')}
             style={{
               padding: '3px 10px',
@@ -185,6 +160,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> TypeScript
           </button>
           <button
+            aria-pressed={activeTab === 'python'}
             onClick={() => setActiveTab('python')}
             style={{
               padding: '3px 10px',
@@ -203,6 +179,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> Python
           </button>
           <button
+            aria-pressed={activeTab === 'go'}
             onClick={() => setActiveTab('go')}
             style={{
               padding: '3px 10px',
@@ -221,6 +198,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> Go
           </button>
           <button
+            aria-pressed={activeTab === 'rust'}
             onClick={() => setActiveTab('rust')}
             style={{
               padding: '3px 10px',
@@ -239,6 +217,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> Rust
           </button>
           <button
+            aria-pressed={activeTab === 'agent'}
             onClick={() => setActiveTab('agent')}
             style={{
               padding: '3px 10px',
@@ -257,6 +236,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <Bot size={12} /> Agent Tool
           </button>
           <button
+            aria-pressed={activeTab === 'swarm'}
             onClick={() => setActiveTab('swarm')}
             style={{
               padding: '3px 10px',
@@ -275,6 +255,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <Bot size={12} /> Swarm DAG
           </button>
           <button
+            aria-pressed={activeTab === 'channel'}
             onClick={() => setActiveTab('channel')}
             style={{
               padding: '3px 10px',
@@ -311,7 +292,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
         </pre>
         <button
           onClick={() => handleCopy(activeCode)}
-          disabled={copyResult?.status === 'pending'}
+          disabled={copyStatus === 'pending'}
           style={{
             position: 'absolute',
             top: '8px',

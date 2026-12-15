@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import type { ServiceManifest, ServiceCategory, ServiceStatus } from '../../types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval, HealthStatusType } from '../../types/health.js';
 import { ServiceCard } from './ServiceCard.js';
+import { queryDirectory, type DirectorySort } from '../../lib/directory-query.js';
 import { Search, Sparkles, ArrowUpDown, X, Layers, Activity, RefreshCw } from 'lucide-react';
 
 interface DirectoryViewProps {
@@ -12,30 +13,45 @@ interface DirectoryViewProps {
   autoRefreshInterval: HealthAutoRefreshInterval;
   onChangeAutoRefresh: (sec: HealthAutoRefreshInterval) => void;
   selectedNetwork: 'all' | 'testnet' | 'mainnet';
+  onClearNetworkFilter?: () => void;
   onSelectService: (service: ServiceManifest) => void;
   onOpenPlayground: (service: ServiceManifest) => void;
 }
 
+// 标签覆盖清单类型的全部分类，新增合法分类时由类型检查提示同步筛选入口。
+const CATEGORY_LABELS: Record<ServiceCategory, string> = {
+  ai: 'AI & ML',
+  search: 'Search & Scrape',
+  finance: 'DeFi & Security',
+  weather: 'Weather',
+  geo: 'Geography',
+  data: 'Datasets',
+  web: 'Web Services',
+  media: 'Media',
+  messaging: 'Messaging',
+  shopping: 'Shopping',
+  other: 'Other',
+};
+
 const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All Categories' },
-  { id: 'ai', label: 'AI & ML' },
-  { id: 'search', label: 'Search & Scrape' },
-  { id: 'finance', label: 'DeFi & Security' },
-  { id: 'weather', label: 'Weather & Geo' },
-  { id: 'data', label: 'Datasets' },
-  { id: 'web', label: 'Web Services' },
+  ...Object.entries(CATEGORY_LABELS).map(([id, label]) => ({
+    id: id as ServiceCategory,
+    label,
+  })),
 ];
 
-type SortOption = 'price-asc' | 'price-desc' | 'endpoints' | 'latency-asc' | 'name';
+type SortOption = DirectorySort;
 
 export const DirectoryView: React.FC<DirectoryViewProps> = ({
   services,
-  healthMap,
+  healthMap: suppliedHealthMap,
   isProbing,
   onRunBatchProbe,
   autoRefreshInterval,
   onChangeAutoRefresh,
   selectedNetwork,
+  onClearNetworkFilter,
   onSelectService,
   onOpenPlayground,
 }) => {
@@ -44,6 +60,15 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   const [selectedStatus, setSelectedStatus] = useState<ServiceStatus | 'all'>('all');
   const [selectedHealth, setSelectedHealth] = useState<HealthStatusType | 'all'>('all');
   const [sortBy, setSortBy] = useState<SortOption>('price-asc');
+
+  const healthMap = useMemo(() => {
+    // 合法服务名可以是constructor；统计、筛选和卡片只读取该服务自己的观测。
+    const own: Record<string, ServiceHealthStatus> = Object.create(null);
+    for (const { name } of services) {
+      if (Object.hasOwn(suppliedHealthMap, name)) own[name] = suppliedHealthMap[name];
+    }
+    return own;
+  }, [services, suppliedHealthMap]);
 
   // Compute telemetry metrics across loaded services
   const { healthyCount, degradedCount, downCount, avgLatency } = useMemo(() => {
@@ -60,7 +85,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         else if (h.status === 'degraded') degraded++;
         else if (h.status === 'down') down++;
 
-        if (h.latencyMs > 0) {
+        // A failed probe's latency is how long it took to fail, not a response time.
+        if (h.status !== 'down' && h.latencyMs > 0) {
           totalLatency += h.latencyMs;
           countWithLatency++;
         }
@@ -76,65 +102,21 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
     };
   }, [services, healthMap]);
 
-  const filteredServices = useMemo(() => {
-    return services
-      .filter((srv) => {
-        // Network filter
-        if (selectedNetwork === 'testnet' && srv.network !== 'eip155:2368') return false;
-        if (selectedNetwork === 'mainnet' && srv.network !== 'eip155:2366') return false;
-
-        // Status filter
-        if (selectedStatus !== 'all' && srv.status !== selectedStatus) return false;
-
-        // Category filter
-        if (selectedCategory !== 'all' && !srv.categories.includes(selectedCategory)) return false;
-
-        // Health filter
-        if (selectedHealth !== 'all') {
-          const h = healthMap[srv.name];
-          if (!h && selectedHealth !== 'unprobed') return false;
-          if (h && h.status !== selectedHealth) return false;
-        }
-
-        // Search query
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          const matchesName =
-            srv.name.toLowerCase().includes(q) || srv.display_name.toLowerCase().includes(q);
-          const matchesDesc = srv.description.toLowerCase().includes(q);
-          const matchesTags = srv.tags?.some((t) => t.toLowerCase().includes(q)) ?? false;
-          return matchesName || matchesDesc || matchesTags;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        const getMinPrice = (srv: ServiceManifest) =>
-          srv.endpoints.reduce((min, ep) => Math.min(min, parseFloat(ep.price_usd)), Infinity);
-
-        if (sortBy === 'price-asc') return getMinPrice(a) - getMinPrice(b);
-        if (sortBy === 'price-desc') return getMinPrice(b) - getMinPrice(a);
-        if (sortBy === 'endpoints') return b.endpoints.length - a.endpoints.length;
-        if (sortBy === 'latency-asc') {
-          const latA = healthMap[a.name]?.latencyMs ?? 9999;
-          const latB = healthMap[b.name]?.latencyMs ?? 9999;
-          return latA - latB;
-        }
-        if (sortBy === 'name') return a.display_name.localeCompare(b.display_name);
-        return 0;
-      });
-  }, [
-    services,
-    selectedNetwork,
-    selectedStatus,
-    selectedCategory,
-    selectedHealth,
-    searchQuery,
-    sortBy,
-    healthMap,
-  ]);
+  const filteredServices = useMemo(
+    () =>
+      queryDirectory(services, healthMap, {
+        network: selectedNetwork,
+        status: selectedStatus,
+        category: selectedCategory,
+        health: selectedHealth,
+        search: searchQuery,
+        sortBy,
+      }),
+    [services, selectedNetwork, selectedStatus, selectedCategory, selectedHealth, searchQuery, sortBy, healthMap],
+  );
 
   const hasActiveFilters =
+    selectedNetwork !== 'all' ||
     selectedCategory !== 'all' ||
     selectedStatus !== 'all' ||
     selectedHealth !== 'all' ||
@@ -145,6 +127,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
     setSelectedStatus('all');
     setSelectedHealth('all');
     setSearchQuery('');
+    // 网络条件由父页维护；全部清除时一并恢复，避免空列表仍被网络筛选限制。
+    onClearNetworkFilter?.();
   };
 
   return (
@@ -162,7 +146,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           Discover, inspect, and test HTTP APIs monetized with HTTP 402 and settled via EIP-3009 transfer authorizations on the Kite blockchain.
         </p>
 
-        {/* Search & Filter Bar */}
+        {/* 名称与选中状态独立于视觉配色，供辅助技术持续读取。 */}
         <div
           style={{
             maxWidth: '680px',
@@ -179,6 +163,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <Search size={18} color="var(--text-muted)" style={{ marginRight: '0.75rem' }} />
           <input
             type="text"
+            aria-label="Search services"
             placeholder="Search paid services, categories, endpoints, or tags..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -293,6 +278,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <span>Auto-refresh:</span>
             <select
+              aria-label="Auto-refresh interval"
               value={autoRefreshInterval}
               onChange={(e) => onChangeAutoRefresh(Number(e.target.value) as HealthAutoRefreshInterval)}
               style={{
@@ -347,13 +333,14 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         }}
       >
         {/* Row 1: Categories */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+        <div role="group" aria-label="Category filters" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600, marginRight: '0.5rem' }}>
             CATEGORY:
           </span>
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
+              aria-pressed={selectedCategory === cat.id}
               onClick={() => setSelectedCategory(cat.id)}
               style={{
                 padding: '0.35rem 0.85rem',
@@ -388,11 +375,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
             {/* Status pills */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div role="group" aria-label="Service status filters" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>STATUS:</span>
               {(['all', 'live', 'testnet', 'draft'] as const).map((st) => (
                 <button
                   key={st}
+                  aria-pressed={selectedStatus === st}
                   onClick={() => setSelectedStatus(st)}
                   style={{
                     padding: '2px 8px',
@@ -412,11 +400,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
             </div>
 
             {/* Health filter pills */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div role="group" aria-label="Health filters" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>HEALTH:</span>
               {(['all', 'healthy', 'degraded', 'down'] as const).map((hl) => (
                 <button
                   key={hl}
+                  aria-pressed={selectedHealth === hl}
                   onClick={() => setSelectedHealth(hl)}
                   style={{
                     padding: '2px 8px',
@@ -458,6 +447,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
               <ArrowUpDown size={14} />
               <span>Sort:</span>
               <select
+                aria-label="Sort services"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 style={{
@@ -485,12 +475,12 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         </div>
       </div>
 
-      {/* Services Grid */}
+      {/* 窄屏列宽不超过容器；宽屏仍保留360px的最小卡片列宽。 */}
       {filteredServices.length > 0 ? (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 360px), 1fr))',
             gap: '1.5rem',
           }}
         >

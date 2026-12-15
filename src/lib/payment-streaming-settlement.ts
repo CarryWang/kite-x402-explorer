@@ -36,6 +36,8 @@ export class PaymentStreamingSettlement {
     durationSeconds: number;
     now?: number;
   }): StreamChannel {
+    // 验证和安装使用同一组资金条款，调用方在验证回调内复用参数不能改变本次流。
+    params = { ...params };
     if (this.streams.has(params.id)) {
       throw new Error('Stream channel already exists');
     }
@@ -50,7 +52,8 @@ export class PaymentStreamingSettlement {
     if (!Number.isSafeInteger(startTime) || !Number.isSafeInteger(params.durationSeconds) || startTime > Math.floor(Date.now() / 1000)) {
       throw new Error('Stream time must be valid and cannot be in the future');
     }
-    if (!this.verifyDeposit || !this.verifyDeposit({ ...params })) {
+    // 同步验证器必须明确返回true；Promise或其他真值不能作为入金批准。
+    if (!this.verifyDeposit || this.verifyDeposit({ ...params }) !== true) {
       throw new Error('Stream deposit verification failed');
     }
     const stopTime = startTime + params.durationSeconds;
@@ -110,7 +113,8 @@ export class PaymentStreamingSettlement {
     }
     this.claimsInProgress.add(id);
     try {
-      if (!this.verifyClaim || !this.verifyClaim({ ...stream }, amount)) {
+      // 不等待或转换返回值，避免未完成的验证提前改变本地可领取余额。
+      if (!this.verifyClaim || this.verifyClaim({ ...stream }, amount) !== true) {
         throw new Error('Stream claim verification failed');
       }
 

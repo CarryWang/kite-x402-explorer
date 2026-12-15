@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { ClipboardCopyButton } from './ClipboardCopyButton.js';
 import type { ServiceManifest } from '../../types/service.js';
+import { validateServiceManifest } from '../../services/schema-validator.js';
 import {
   X,
   GitPullRequest,
   ExternalLink,
-  Copy,
-  Check,
   Terminal,
   FileText,
   ShieldCheck,
 } from 'lucide-react';
+import { buildServiceReadme } from '../../lib/registry-submission.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
@@ -24,33 +25,82 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   manifest,
   yamlContent,
 }) => {
-  const [copiedCli, setCopiedCli] = useState(false);
-  const [copiedPrBody, setCopiedPrBody] = useState(false);
+
+  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const titleId = React.useId();
+
+  React.useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    // 原生模态约束Tab并隔离背景；清理覆盖关闭和StrictMode重挂载。
+    dialog.showModal();
+    closeButtonRef.current?.focus({ preventScroll: true });
+    return () => dialog.close();
+  }, [isOpen]);
+
+  const handleClose = () => {
+    // 在元素移除前关闭，浏览器才能把焦点还给本次实际打开弹窗的按钮。
+    dialogRef.current?.close();
+    onClose();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]'))
+      .filter((element) => element.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    // 原生Tab边界可能转向地址栏；首尾显式循环，保持连续的弹窗键盘操作。
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
 
   if (!isOpen) return null;
+
+  // Never hand out a submission link for a manifest the official schema rejects.
+  const validation = validateServiceManifest(manifest);
 
   const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
     manifest.name
   )}/service.yaml&value=${encodeURIComponent(yamlContent)}`;
+  // The registry CI rejects services/<name>/ without a README.md next to service.yaml.
+  const readmeContent = buildServiceReadme(manifest);
 
-  const cliCommands = `# 1. Clone the official Kite x402 registry
-git clone https://github.com/gokite-ai/kite-x402-services.git
+  // Contributors cannot push to gokite-ai/kite-x402-services, so the script works from a fork.
+  const cliCommands = `# Requires the GitHub CLI, signed in (gh auth login).
+# Without it: fork gokite-ai/kite-x402-services on github.com, clone your fork, and push there.
+
+# 1. Fork the official Kite x402 registry and clone your fork
+#    (origin = your fork, upstream = gokite-ai/kite-x402-services)
+gh repo fork gokite-ai/kite-x402-services --clone
 cd kite-x402-services
 
-# 2. Create feature branch
-git checkout -b add-service-${manifest.name}
+# 2. Branch from the latest upstream main, not your fork's possibly stale copy
+git fetch upstream
+git checkout -b add-service-${manifest.name} upstream/main
 
 # 3. Create service directory and paste service.yaml
 mkdir -p services/${manifest.name}
 cat << 'EOF' > services/${manifest.name}/service.yaml
 ${yamlContent}
 EOF
+# The registry CI also requires a README.md next to service.yaml
+cat << 'README_EOF' > services/${manifest.name}/README.md
+${readmeContent}README_EOF
+git add services/${manifest.name}/README.md
 
-# 4. Commit and push
+# 4. Commit and push to your fork
 git add services/${manifest.name}/service.yaml
 git commit -m "feat(services): add ${manifest.name} manifest"
-git push origin add-service-${manifest.name}`;
+git push -u origin add-service-${manifest.name}
 
+# 5. Open the pull request against the official registry (paste the PR body below)
+gh pr create --repo gokite-ai/kite-x402-services --base main --title "feat(services): add ${manifest.name} manifest"`;
+
+  // 构建器只验证清单结构；服务测试须由贡献者实际完成后再勾选。
   const prBody = `### New x402 Service Registration
 
 #### Service Details
@@ -67,35 +117,38 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
 
 #### Verification Checklist
 - [x] Manifest conforms to \`service.schema.json\`
-- [x] Tested in Kite x402 Explorer & Playground
-- [x] Endpoints respond with valid HTTP 402 challenge when unpaid`;
-
-  const handleCopyCli = async () => {
-    await navigator.clipboard.writeText(cliCommands);
-    setCopiedCli(true);
-    setTimeout(() => setCopiedCli(false), 2000);
-  };
-
-  const handleCopyPrBody = async () => {
-    await navigator.clipboard.writeText(prBody);
-    setCopiedPrBody(true);
-    setTimeout(() => setCopiedPrBody(false), 2000);
-  };
+- [ ] Tested in Kite x402 Explorer & Playground
+- [ ] Endpoints respond with valid HTTP 402 challenge when unpaid`;
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      className="pr-submission-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={handleKeyDown}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.8)',
         backdropFilter: 'blur(8px)',
         zIndex: 400,
-        display: 'flex',
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 0,
+        border: 0,
+        color: 'inherit',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '1.5rem',
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="glass-card"
@@ -111,7 +164,10 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
       >
         {/* Close Button */}
         <button
-          onClick={onClose}
+          type="button"
+          ref={closeButtonRef}
+          aria-label="Close submission guide"
+          onClick={handleClose}
           style={{
             position: 'absolute',
             top: '1.5rem',
@@ -148,13 +204,41 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
             <GitPullRequest size={22} />
           </div>
           <div>
-            <h3 style={{ fontSize: '1.35rem', fontWeight: 800 }}>Submit Service to Kite Registry</h3>
+            <h3 id={titleId} style={{ fontSize: '1.35rem', fontWeight: 800 }}>Submit Service to Kite Registry</h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
               Follow these instructions to submit your service manifest to <code>gokite-ai/kite-x402-services</code>
             </p>
           </div>
         </div>
 
+        {!validation.valid ? (
+          <div
+            role="alert"
+            style={{
+              background: 'rgba(244, 63, 94, 0.08)',
+              border: '1px solid rgba(244, 63, 94, 0.3)',
+              borderRadius: 'var(--radius-md)',
+              padding: '1rem 1.25rem',
+              margin: '1.25rem 0',
+              fontSize: '0.85rem',
+            }}
+          >
+            <strong style={{ color: 'var(--accent-rose)' }}>
+              Submission blocked: {validation.errors.length} schema issue(s)
+            </strong>
+            <p style={{ color: 'var(--text-secondary)', margin: '0.5rem 0' }}>
+              The official registry CI rejects manifests that fail <code>service.schema.json</code>. Fix these in the builder first:
+            </p>
+            <ul style={{ margin: 0, paddingLeft: '1.25rem', fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>
+              {validation.errors.map((err, i) => (
+                <li key={i}>
+                  {err.path || 'root'}: {err.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+        <>
         {/* Target Path Banner */}
         <div
           style={{
@@ -209,6 +293,9 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
               Click the button above. GitHub will automatically open a fork editor with the target filename{' '}
               <code>services/{manifest.name}/service.yaml</code> and your validated YAML pre-filled.
+              The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
+              cannot create in the same step: before opening the pull request, add it to the same branch with
+              GitHub's <em>Add file</em> button, using the README below.
             </p>
           </div>
 
@@ -226,21 +313,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
                 <Terminal size={16} color="var(--accent-purple)" />
                 <strong style={{ fontSize: '0.9rem' }}>Method 2: Command Line Workflow</strong>
               </div>
-              <button
-                className="btn btn-secondary"
-                onClick={handleCopyCli}
-                style={{ fontSize: '0.72rem', padding: '2px 8px' }}
-              >
-                {copiedCli ? (
-                  <>
-                    <Check size={12} color="var(--accent-emerald)" /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy size={12} /> Copy CLI Script
-                  </>
-                )}
-              </button>
+              <ClipboardCopyButton text={cliCommands} label="Copy CLI Script" style={{ fontSize: '0.72rem', padding: '2px 8px' }} />
             </div>
             <pre
               className="code-block"
@@ -252,6 +325,35 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               }}
             >
               {cliCommands}
+            </pre>
+          </div>
+
+          {/* README required by the registry CI */}
+          <div
+            style={{
+              background: 'rgba(0, 0, 0, 0.25)',
+              border: '1px solid var(--border-glass)',
+              borderRadius: 'var(--radius-md)',
+              padding: '1rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <FileText size={16} color="var(--accent-emerald)" />
+                <strong style={{ fontSize: '0.9rem' }}>services/{manifest.name}/README.md (required)</strong>
+              </div>
+              <ClipboardCopyButton text={readmeContent} label="Copy README" style={{ fontSize: '0.72rem', padding: '2px 8px' }} />
+            </div>
+            <pre
+              className="code-block"
+              style={{
+                fontSize: '0.75rem',
+                maxHeight: '120px',
+                overflowY: 'auto',
+                margin: 0,
+              }}
+            >
+              {readmeContent}
             </pre>
           </div>
 
@@ -269,21 +371,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
                 <FileText size={16} color="var(--accent-cyan)" />
                 <strong style={{ fontSize: '0.9rem' }}>Pull Request Description Template</strong>
               </div>
-              <button
-                className="btn btn-secondary"
-                onClick={handleCopyPrBody}
-                style={{ fontSize: '0.72rem', padding: '2px 8px' }}
-              >
-                {copiedPrBody ? (
-                  <>
-                    <Check size={12} color="var(--accent-emerald)" /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy size={12} /> Copy PR Body
-                  </>
-                )}
-              </button>
+              <ClipboardCopyButton text={prBody} label="Copy PR Body" style={{ fontSize: '0.72rem', padding: '2px 8px' }} />
             </div>
             <pre
               className="code-block"
@@ -298,14 +386,16 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
             </pre>
           </div>
         </div>
+        </>
+        )}
 
         {/* Footer Actions */}
         <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-          <button className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={handleClose}>
             Close
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

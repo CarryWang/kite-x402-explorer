@@ -26,7 +26,9 @@ test('rejects a zero-deduction claim that also reports a transaction hash', () =
   assert.match(proofRecordErrors(contradictory).join(' '), /aborted|transaction/i);
   assert.equal(parseAndValidateReceipt(contradictory).valid, false);
 
-  const exported = buildVerifiableReceipt(contradictory);
+  assert.throws(() => buildVerifiableReceipt(contradictory), /transaction hash/i);
+  const exported = buildVerifiableReceipt({ ...contradictory, txHash: undefined });
+  exported.payment.settlement.txHash = hash;
   assert.equal(parseAndValidateReceipt(exported).valid, false);
 });
 

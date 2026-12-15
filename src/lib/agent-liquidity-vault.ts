@@ -56,13 +56,15 @@ export function createVaultPool(params: {
   reserveRatioBps?: number;
   timestamp?: number;
 }, verifyDeposit?: (params: { settlementAsset: `0x${string}`; initialDepositWei: bigint }) => boolean): VaultPool {
+  // 入金校验与安装的资金条款使用同一快照，验证器只能取得独立副本。
+  params = { ...params };
   if (!isAddress(params.settlementAsset)) {
     throw new Error(`Invalid settlement asset address: ${params.settlementAsset}`);
   }
   if (params.initialDepositWei <= 0n) {
     throw new Error('Initial deposit must be strictly positive');
   }
-  if (!verifyDeposit?.(params)) {
+  if (!verifyDeposit?.({ ...params })) {
     throw new Error('Verified initial deposit required');
   }
 
@@ -91,13 +93,15 @@ export function createVaultPool(params: {
  * Deposits additional stablecoin liquidity into the vault pool.
  */
 export function depositToVault(pool: VaultPool, amountWei: bigint, verifyDeposit?: (pool: VaultPool, amountWei: bigint) => boolean): VaultPool {
+  // 存款验证期间的外部对象修改不能改变本次记账基数。
+  pool = { ...pool };
   if (pool.status !== 'active') {
     throw new Error(`Cannot deposit to vault in state: ${pool.status}`);
   }
   if (amountWei <= 0n) {
     throw new Error('Deposit amount must be positive');
   }
-  if (!verifyDeposit?.(pool, amountWei)) {
+  if (!verifyDeposit?.({ ...pool }, amountWei)) {
     throw new Error('Verified vault deposit required');
   }
 
@@ -161,7 +165,9 @@ export function drawLiquidityForPayment(
   }
 
   // Check required reserve floor
-  const requiredReserve = (pool.totalDepositedWei * BigInt(pool.reserveRatioBps)) / BigInt(BPS_DENOMINATOR);
+  // 最低储备须向上取整：11 个单位的 10% 至少保留 2，不能因原子单位舍入跌破下限。
+  const denominator = BigInt(BPS_DENOMINATOR);
+  const requiredReserve = (pool.totalDepositedWei * BigInt(pool.reserveRatioBps) + denominator - 1n) / denominator;
   const maxAvailableForDraw = pool.availableLiquidityWei > requiredReserve
     ? pool.availableLiquidityWei - requiredReserve
     : 0n;

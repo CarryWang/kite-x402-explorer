@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { ClipboardCopyButton } from './ClipboardCopyButton.js';
 import type {
   ServiceManifest,
   ServiceCategory,
@@ -6,14 +7,17 @@ import type {
   HttpMethod,
   ServiceEndpoint,
 } from '../../types/service.js';
-import { validateServiceManifest } from '../../services/schema-validator.js';
+import { validateServiceManifest, type ValidationResult } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
+import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
+import { BaseUrlField } from './BaseUrlField.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
+import { ExampleRequestField } from './ExampleRequestField.js';
+import { exampleRequestRequired } from '../../lib/example-request.js';
+import { nextBuilderEndpointPath } from '../../lib/builder-endpoint-path.js';
 import {
   FileCode,
   Download,
-  Copy,
-  Check,
   Plus,
   Trash2,
   Sparkles,
@@ -23,6 +27,32 @@ import {
   Play,
   Layers,
 } from 'lucide-react';
+import { useBuilderDraft } from '../../lib/builder-draft.js';
+
+/** Submit button that stays disabled until the manifest passes the official schema. */
+export const SubmitPrButton: React.FC<{
+  validation: ValidationResult;
+  onSubmit: () => void;
+}> = ({ validation, onSubmit }) => {
+  const issueCount = validation.errors.length;
+  return (
+    <button
+      className="btn btn-primary"
+      onClick={onSubmit}
+      disabled={!validation.valid}
+      aria-disabled={!validation.valid}
+      title={validation.valid ? undefined : `Fix ${issueCount} schema issue(s) before submitting`}
+      style={{
+        fontSize: '0.82rem',
+        padding: '0.6rem 1rem',
+        ...(validation.valid ? {} : { opacity: 0.5, cursor: 'not-allowed' }),
+      }}
+    >
+      <GitPullRequest size={14} />
+      <span>{validation.valid ? 'Submit PR to Kite' : `Fix ${issueCount} issue(s) to submit`}</span>
+    </button>
+  );
+};
 
 interface ManifestBuilderViewProps {
   onTestInPlayground: (manifest: ServiceManifest) => void;
@@ -159,8 +189,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onTestInPlayground,
   onAddToDirectory,
 }) => {
-  const [formData, setFormData] = useState<ServiceManifest>(TEMPLATES.ai.data);
-  const [copiedYaml, setCopiedYaml] = useState(false);
+  const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
   const [isPrModalOpen, setIsPrModalOpen] = useState(false);
 
   // Convert current form data to YAML
@@ -177,16 +206,13 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
     return validateServiceManifest(formData);
   }, [formData]);
 
+  // 实例前缀让可见标签始终关联本表单字段；增删端点后不能指向另一行。
+  const formId = React.useId();
+
   const handleApplyTemplate = (key: string) => {
     if (TEMPLATES[key]) {
       setFormData(JSON.parse(JSON.stringify(TEMPLATES[key].data)));
     }
-  };
-
-  const handleCopyYaml = async () => {
-    await navigator.clipboard.writeText(yamlContent);
-    setCopiedYaml(true);
-    setTimeout(() => setCopiedYaml(false), 2000);
   };
 
   const handleDownloadYaml = () => {
@@ -203,16 +229,16 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   // Endpoint helpers
   const handleAddEndpoint = () => {
-    const newEp: ServiceEndpoint = {
-      method: 'GET',
-      path: `/v1/endpoint-${formData.endpoints.length + 1}`,
-      summary: 'Endpoint summary describing operation output and expected behavior.',
-      price_usd: '0.001',
-    };
-    setFormData((prev) => ({
-      ...prev,
-      endpoints: [...prev.endpoints, newEp],
-    }));
+    setFormData((prev) => {
+      // 与实际追加使用同一份最新表单，避免按旧数量生成已占用路径。
+      const newEp: ServiceEndpoint = {
+        method: 'GET',
+        path: nextBuilderEndpointPath(prev.endpoints),
+        summary: 'Endpoint summary describing operation output and expected behavior.',
+        price_usd: '0.001',
+      };
+      return { ...prev, endpoints: [...prev.endpoints, newEp] };
+    });
   };
 
   const handleRemoveEndpoint = (index: number) => {
@@ -234,6 +260,16 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         ...updated[index],
         [field]: value,
       };
+      return { ...prev, endpoints: updated };
+    });
+  };
+
+  // An absent example_request is removed from the endpoint, not written as null.
+  const handleUpdateExampleRequest = (index: number, value: ServiceEndpoint['example_request']) => {
+    setFormData((prev) => {
+      const updated = [...prev.endpoints];
+      const { example_request: _previous, ...rest } = updated[index];
+      updated[index] = value === undefined ? rest : { ...rest, example_request: value };
       return { ...prev, endpoints: updated };
     });
   };
@@ -279,6 +315,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
         {/* Template Selector */}
         <div
+          className="builder-preset-toolbar"
           style={{
             background: 'var(--bg-secondary)',
             border: '1px solid var(--border-glass)',
@@ -311,8 +348,9 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         </div>
       </div>
 
-      {/* Main Two-Column Layout */}
+      {/* 布局规则仅作用于Builder；窄屏字段与工具按钮必须留在内容区内。 */}
       <div
+        className="builder-layout-columns"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(480px, 1fr))',
@@ -323,7 +361,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         {/* Left Column: Interactive Form */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           {/* Card 1: Core Identifiers */}
-          <div className="glass-card" style={{ padding: '1.25rem' }}>
+          <div className="glass-card builder-identity-card" style={{ padding: '1.25rem' }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Layers size={16} color="var(--accent-cyan)" />
               1. Identity & Metadata
@@ -331,10 +369,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-slug`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   SERVICE SLUG (DIRECTORY NAME) *
                 </label>
-                <input
+                <input id={`${formId}-slug`}
                   type="text"
                   value={formData.name}
                   onChange={(e) =>
@@ -361,10 +399,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-display-name`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   DISPLAY NAME *
                 </label>
-                <input
+                <input id={`${formId}-display-name`}
                   type="text"
                   value={formData.display_name}
                   onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
@@ -384,7 +422,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ marginBottom: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
-                <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-description`} style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
                   DESCRIPTION * (20 - 500 characters)
                 </label>
                 <span
@@ -396,7 +434,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                   {formData.description.length}/500 chars
                 </span>
               </div>
-              <textarea
+              <textarea id={`${formId}-description`}
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="High-resolution, real-time data or LLM agent tool tailored for autonomous agents..."
@@ -416,16 +454,17 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             {/* Categories */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.4rem', fontWeight: 600 }}>
+              <label id={`${formId}-categories-label`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.4rem', fontWeight: 600 }}>
                 CATEGORIES * (Select 1 to 3)
               </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+              <div role="group" aria-labelledby={`${formId}-categories-label`} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                 {ALL_CATEGORIES.map((cat) => {
                   const selected = formData.categories.includes(cat.id);
                   return (
                     <button
                       key={cat.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => handleToggleCategory(cat.id)}
                       style={{
                         padding: '3px 8px',
@@ -447,7 +486,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
           </div>
 
           {/* Card 2: Network & Settlement Economics */}
-          <div className="glass-card" style={{ padding: '1.25rem' }}>
+          <div className="glass-card builder-network-card" style={{ padding: '1.25rem' }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <CheckCircle2 size={16} color="var(--accent-emerald)" />
               2. Blockchain Network & Pay-To Wallet
@@ -455,10 +494,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-status`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   STATUS
                 </label>
-                <select
+                <select id={`${formId}-status`}
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value as ServiceStatus })}
                   style={{
@@ -478,10 +517,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-network`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   TARGET NETWORK
                 </label>
-                <select
+                <select id={`${formId}-network`}
                   value={formData.network}
                   onChange={(e) =>
                     setFormData({
@@ -506,10 +545,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
             </div>
 
             <div style={{ marginBottom: '1rem' }}>
-              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+              <label htmlFor={`${formId}-pay-to`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                 PAY-TO ADDRESS * (EVM Address receiving micropayments)
               </label>
-              <input
+              <input id={`${formId}-pay-to`}
                 type="text"
                 value={formData.pay_to}
                 onChange={(e) => setFormData({ ...formData, pay_to: e.target.value as `0x${string}` })}
@@ -527,12 +566,18 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               />
             </div>
 
+            <BaseUrlField
+              value={formData.base_url}
+              required={baseUrlRequired(formData.status)}
+              onChange={(text) => setFormData((prev) => withBaseUrl(prev, text))}
+            />
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-maintainer`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   MAINTAINER GITHUB USERNAME *
                 </label>
-                <input
+                <input id={`${formId}-maintainer`}
                   type="text"
                   value={formData.maintainer.github}
                   onChange={(e) =>
@@ -555,10 +600,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                <label htmlFor={`${formId}-upstream`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
                   UPSTREAM API URL * (https://...)
                 </label>
-                <input
+                <input id={`${formId}-upstream`}
                   type="text"
                   value={formData.upstream.url}
                   onChange={(e) =>
@@ -584,7 +629,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
           {/* Card 3: Endpoints Definition */}
           <div className="glass-card" style={{ padding: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+            <div className="builder-card-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
               <h3 style={{ fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <FileCode size={16} color="var(--accent-purple)" />
                 3. Endpoints ({formData.endpoints.length})
@@ -602,7 +647,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {formData.endpoints.map((ep, idx) => (
                 <div
+                  className="builder-endpoint"
                   key={idx}
+                  role="group"
+                  aria-label={`Endpoint ${idx + 1}`}
                   style={{
                     background: 'var(--bg-secondary)',
                     border: '1px solid var(--border-glass)',
@@ -612,7 +660,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <select
+                      <select aria-label="HTTP method"
                         value={ep.method}
                         onChange={(e) => handleUpdateEndpoint(idx, 'method', e.target.value as HttpMethod)}
                         style={{
@@ -632,7 +680,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         <option value="DELETE">DELETE</option>
                       </select>
 
-                      <input
+                      <input aria-label="Endpoint path"
                         type="text"
                         value={ep.path}
                         onChange={(e) => handleUpdateEndpoint(idx, 'path', e.target.value)}
@@ -652,8 +700,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Price USD:</span>
-                        <input
+                        <label htmlFor={`${formId}-endpoint-${idx}-price`} style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Price USD:</label>
+                        <input id={`${formId}-endpoint-${idx}-price`}
                           type="text"
                           value={ep.price_usd}
                           onChange={(e) => handleUpdateEndpoint(idx, 'price_usd', e.target.value)}
@@ -674,6 +722,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                       {formData.endpoints.length > 1 && (
                         <button
                           type="button"
+                          aria-label={`Remove endpoint ${idx + 1}`}
                           onClick={() => handleRemoveEndpoint(idx)}
                           style={{
                             background: 'none',
@@ -689,7 +738,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                   </div>
 
                   <div>
-                    <input
+                    <input aria-label="Endpoint summary"
                       type="text"
                       value={ep.summary}
                       onChange={(e) => handleUpdateEndpoint(idx, 'summary', e.target.value)}
@@ -703,6 +752,11 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         borderRadius: 'var(--radius-sm)',
                         padding: '4px 8px',
                       }}
+                    />
+                    <ExampleRequestField
+                      value={ep.example_request}
+                      required={exampleRequestRequired(formData.status)}
+                      onChange={(value) => handleUpdateExampleRequest(idx, value)}
                     />
                   </div>
                 </div>
@@ -722,7 +776,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               padding: '1rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+            <div className="builder-card-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {validationResult.valid ? (
                   <CheckCircle2 size={18} color="var(--accent-emerald)" />
@@ -763,28 +817,14 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
           {/* YAML Viewer */}
           <div className="glass-card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+            <div className="builder-card-toolbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <FileCode size={16} color="var(--accent-cyan)" />
                 <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>Generated service.yaml</span>
               </div>
 
               <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button
-                  className="btn btn-secondary"
-                  onClick={handleCopyYaml}
-                  style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-                >
-                  {copiedYaml ? (
-                    <>
-                      <Check size={12} color="var(--accent-emerald)" /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={12} /> Copy
-                    </>
-                  )}
-                </button>
+                <ClipboardCopyButton text={yamlContent} label="Copy" style={{ fontSize: '0.72rem', padding: '3px 8px' }} />
                 <button
                   className="btn btn-secondary"
                   onClick={handleDownloadYaml}
@@ -810,7 +850,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
           </div>
 
           {/* Action Execution Bar */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <div className="builder-action-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
             <button
               className="btn btn-secondary"
               onClick={() => {
@@ -826,14 +866,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               <span>Simulate in Playground</span>
             </button>
 
-            <button
-              className="btn btn-primary"
-              onClick={() => setIsPrModalOpen(true)}
-              style={{ fontSize: '0.82rem', padding: '0.6rem 1rem' }}
-            >
-              <GitPullRequest size={14} />
-              <span>Submit PR to Kite</span>
-            </button>
+            <SubmitPrButton validation={validationResult} onSubmit={() => setIsPrModalOpen(true)} />
           </div>
         </div>
       </div>

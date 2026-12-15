@@ -22,8 +22,9 @@ export class ThroughputCalculator {
   public getStats(nowMs: number = Date.now()): ThroughputStats {
     if (!Number.isFinite(nowMs) || nowMs < 0) throw new RangeError('nowMs must be non-negative and finite');
     const cutoff = nowMs - this.windowMs;
-    this.events = this.events.filter((e) => e.timestampMs >= cutoff && e.timestampMs <= nowMs);
-    const sampleCount = this.events.length;
+    // 提前查询只排除未来事件，不删除它们；只有超过窗口的旧事件才清理。
+    this.events = this.events.filter((e) => e.timestampMs >= cutoff);
+    const sampleCount = this.events.filter((e) => e.timestampMs <= nowMs).length;
     return { tps: sampleCount / (this.windowMs / 1000), sampleCount };
   }
 }

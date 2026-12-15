@@ -20,22 +20,26 @@ export const Navbar: React.FC<NavbarProps> = ({
   proofCount = 0,
   onOpenProofLogs,
 }) => {
+  // 窄屏只改变现有分组的换行，保留导航、网络选择和日志回调。
   return (
     <header className="navbar">
       <div className="navbar-inner">
-        <div className="brand" role="button" onClick={() => onSelectTab('directory')} style={{ cursor: 'pointer' }}>
-          <img src="/kite-icon.svg" alt="Kite AI" className="brand-logo" />
-          <div>
-            <div className="brand-text">Kite x402 Explorer</div>
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
+        {/* 原生按钮提供Tab焦点和Enter/Space激活，沿用同一返回目录回调。 */}
+        <button type="button" className="brand" aria-label="Back to Services Directory" onClick={() => onSelectTab('directory')}>
+          <img src="/kite-icon.svg" alt="" className="brand-logo" />
+          <span>
+            <span className="brand-text">Kite x402 Explorer</span>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
               AGENT PAYMENT PROTOCOL HUB
-            </div>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
 
+        {/* 当前视图同时向辅助技术暴露；筛选和凭证抽屉不属于主导航页面。 */}
         <nav className="nav-links">
           <button
             className={`nav-item ${activeTab === 'directory' ? 'active' : ''}`}
+            aria-current={activeTab === 'directory' ? 'page' : undefined}
             onClick={() => onSelectTab('directory')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -44,6 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'playground' ? 'active' : ''}`}
+            aria-current={activeTab === 'playground' ? 'page' : undefined}
             onClick={() => onSelectTab('playground')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -52,6 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'builder' ? 'active' : ''}`}
+            aria-current={activeTab === 'builder' ? 'page' : undefined}
             onClick={() => onSelectTab('builder')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -60,6 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'e2e' ? 'active' : ''}`}
+            aria-current={activeTab === 'e2e' ? 'page' : undefined}
             onClick={() => onSelectTab('e2e')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -68,6 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
           <button
             className={`nav-item ${activeTab === 'docs' ? 'active' : ''}`}
+            aria-current={activeTab === 'docs' ? 'page' : undefined}
             onClick={() => onSelectTab('docs')}
             style={{ background: 'none', border: 'none' }}
           >
@@ -76,8 +84,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '2px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
+        <div className="navbar-controls" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div className="navbar-network-filter" style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '2px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
             <button
               onClick={() => onSelectNetwork('all')}
               style={{

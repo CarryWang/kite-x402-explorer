@@ -92,6 +92,44 @@ body {
   width: 100%;
 }
 
+/* 回退字体可能让预设栏比窄屏更宽；栏自身也必须能换行。 */
+.builder-preset-toolbar {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+/* Builder列宽须受可用内容区约束，防止窄屏裁切编辑器。 */
+.builder-layout-columns {
+  /* 原组件的内联列宽仍供宽屏使用；只覆盖会裁切编辑器的最小宽度约束。 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)) !important;
+}
+
+.builder-card-toolbar,
+.builder-endpoint > div:first-child {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.builder-endpoint > div:first-child > div:first-child {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.builder-endpoint > div:first-child > div:first-child > input {
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .builder-identity-card > div:first-of-type,
+  .builder-network-card > div:first-of-type,
+  .builder-network-card > div:last-child,
+  .builder-action-grid {
+    /* 覆盖这些旧内联双列声明；输入框和长操作名称在窄屏各占一行。 */
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 /* Header */
 .navbar {
   border-bottom: 1px solid var(--border-glass);
@@ -112,11 +150,24 @@ body {
 }
 
 .brand {
+  /* 去掉原生按钮外观，保留原品牌入口布局；焦点样式单独可见。 */
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   text-decoration: none;
   color: var(--text-primary);
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .brand-logo {
@@ -126,6 +177,7 @@ body {
 }
 
 .brand-text {
+  display: block;
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 700;
@@ -173,6 +225,33 @@ body {
   border-radius: 50%;
   background: var(--accent-cyan);
   box-shadow: 0 0 6px var(--accent-cyan);
+}
+
+/* 窄屏导航与操作区分行；网络按钮可在组内换行，不能被页面横向裁切。 */
+@media (max-width: 1000px) {
+  .navbar-inner {
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .navbar-inner > .brand,
+  .nav-links,
+  .navbar-controls {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .nav-links {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .navbar-controls,
+  .navbar-network-filter {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 /* Glass Card */
@@ -289,6 +368,15 @@ body {
 .badge-emerald { background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald); }
 .badge-amber { background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); }
 
+
+/* 仅打开的日志原生弹窗使用原侧栏布局，遮罩颜色继续由原覆盖层提供。 */
+.proof-log-dialog[open] {
+  display: flex;
+}
+
+.proof-log-dialog::backdrop {
+  background: transparent;
+}
 /* Code Blocks */
 pre, code {
   font-family: var(--font-mono);
@@ -302,4 +390,16 @@ pre, code {
   overflow-x: auto;
   font-size: 0.85rem;
   color: var(--text-code);
+}
+
+/* 只对已打开的原生模态弹窗启用布局，避免覆盖浏览器的关闭状态。 */
+.service-detail-dialog[open] { display: flex; }
+
+/* 仅已打开的原生提交弹窗使用原flex布局；遮罩颜色仍由原覆盖层提供。 */
+.pr-submission-dialog[open] {
+  display: flex;
+}
+
+.pr-submission-dialog::backdrop {
+  background: transparent;
 }

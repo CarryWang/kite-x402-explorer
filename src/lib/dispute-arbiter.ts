@@ -38,6 +38,15 @@ export interface SlashingDistribution {
 /** Default challenge window: 1 hour (3600 seconds) */
 export const DEFAULT_CHALLENGE_WINDOW_SECONDS = 3600;
 
+// 无效时锁没有可执行的挑战窗口，也不能向调用方返回 NaN/Infinity 倒计时。
+function challengeWindowEnd(claim: OptimisticDisputeClaim): number | null {
+  const { createdAtTimestamp, challengeWindowSeconds } = claim;
+  const end = createdAtTimestamp + challengeWindowSeconds;
+  return Number.isSafeInteger(createdAtTimestamp) && createdAtTimestamp >= 0 &&
+    Number.isSafeInteger(challengeWindowSeconds) && challengeWindowSeconds >= 0 &&
+    Number.isSafeInteger(end) ? end : null;
+}
+
 /**
  * Validates whether a dispute claim is currently inside its active challenge window.
  */
@@ -45,8 +54,9 @@ export function isWithinChallengeWindow(
   claim: OptimisticDisputeClaim,
   currentTimestamp: number = Math.floor(Date.now() / 1000)
 ): boolean {
-  const windowEnd = claim.createdAtTimestamp + claim.challengeWindowSeconds;
-  return currentTimestamp >= claim.createdAtTimestamp && currentTimestamp <= windowEnd;
+  const windowEnd = challengeWindowEnd(claim);
+  return windowEnd !== null && Number.isSafeInteger(currentTimestamp) && currentTimestamp >= 0 &&
+    currentTimestamp >= claim.createdAtTimestamp && currentTimestamp <= windowEnd;
 }
 
 /**
@@ -87,7 +97,8 @@ export function formatDisputeDigest(claim: OptimisticDisputeClaim): {
   isEligibleForSlashing: boolean;
 } {
   const now = Math.floor(Date.now() / 1000);
-  const remaining = Math.max(0, claim.createdAtTimestamp + claim.challengeWindowSeconds - now);
+  const windowEnd = challengeWindowEnd(claim);
+  const remaining = windowEnd === null ? 0 : Math.max(0, windowEnd - now);
 
   return {
     disputeId: claim.disputeId,

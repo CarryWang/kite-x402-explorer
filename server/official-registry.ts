@@ -47,6 +47,9 @@ export class OfficialRegistry {
   constructor(private readonly options:{fetcher?:typeof fetch;now?:()=>number;commit?:string;ttlMs?:number} = {}) {
     if(options.commit && !/^[a-f0-9]{40}$/i.test(options.commit)) throw new Error('REGISTRY_COMMIT must be a full Git commit SHA');
   }
+  isReady(): boolean {
+    return this.snapshot.registry.commit !== null && !this.snapshot.registry.stale;
+  }
   async get():Promise<RegistrySnapshot> {
     if(this.pending) return this.pending;
     if((this.options.now ?? Date.now)() < this.nextRefresh) return this.snapshot;
@@ -78,11 +81,13 @@ export class OfficialRegistry {
       const names = new Set<string>();
       for (const entry of tree.tree) {
         if (!entry || typeof entry.path !== 'string') throw new Error('Invalid official registry tree entry');
-        if (!entry.path.startsWith('services/') || !entry.path.endsWith('/service.yaml')) continue;
-
         const parts = entry.path.split('/');
+        // Like the registry's scripts/validate.mjs, only services/<name>/service.yaml is a
+        // manifest. Deeper files (e.g. k8s/service.yaml) belong to a service's own sources.
+        if (parts.length !== 3 || parts[0] !== 'services' || parts[2] !== 'service.yaml') continue;
+
         const name = parts[1];
-        if (parts.length !== 3 || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(name)) {
+        if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(name)) {
           throw new Error('Invalid official registry manifest path');
         }
         if (entry.type !== 'blob' || (entry.mode !== undefined && !['100644', '100755'].includes(entry.mode))) {

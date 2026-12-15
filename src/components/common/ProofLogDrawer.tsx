@@ -6,6 +6,7 @@ import {
   clearAllProofs,
   subscribeToProofs,
   importProofs,
+  MAX_STORED_PROOFS,
 } from '../../services/proof-logger.js';
 import {
   downloadReceiptAsJson,
@@ -30,7 +31,7 @@ import {
   History,
 } from 'lucide-react';
 import { KITE_CHAINS } from '../../types/kite.js';
-import { ReceiptAnomalyAuditor } from '../../lib/receipt-auditor.js';
+import { ReceiptAnomalyAuditor, summarizeAnomalies } from '../../lib/receipt-auditor.js';
 
 interface ProofLogDrawerProps {
   isOpen: boolean;
@@ -54,6 +55,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -97,7 +99,10 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
         if (toImport.length > 0) {
           const result = importProofs(toImport);
-          setImportStatus(`Imported ${result.added} new proof record(s)!`);
+          const skipped = result.skipped > 0
+            ? ` ${result.skipped} older record(s) skipped: only the ${MAX_STORED_PROOFS} newest are kept.`
+            : '';
+          setImportStatus(`Imported ${result.added} new proof record(s).${skipped}`);
           setTimeout(() => setImportStatus(null), 3000);
         } else {
           alert('No valid x402 payment proof records found in file.');
@@ -121,13 +126,49 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
   const auditor = React.useMemo(() => new ReceiptAnomalyAuditor(), []);
   const auditReport = React.useMemo(() => auditor.auditBatch(proofs), [proofs, auditor]);
+  const anomalyById = React.useMemo(
+    () => new Map(auditReport.anomalies.map((a) => [a.proofId, a.result])),
+    [auditReport],
+  );
+
+  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    // 原生模态隔离背景焦点；清理同时覆盖关闭和StrictMode重挂载，不改日志状态。
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
+
+  const handleClose = () => {
+    // 元素移除前关闭，浏览器才会把焦点还给本次实际打开抽屉的按钮。
+    dialogRef.current?.close();
+    onClose();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+    )).filter((element) => element.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    // 只循环可见控件，隐藏的文件选择器不参与；保留浏览器的组合键导航。
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
 
   if (!isOpen) return null;
 
   const filteredProofs = proofs.filter((p) => {
     if (filterStatus !== 'all' && p.status !== filterStatus) return false;
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      // 只规范化匹配副本，保留输入原值和已存日志内容。
+      const q = searchQuery.trim().toLowerCase();
       const matchName = p.serviceDisplayName.toLowerCase().includes(q);
       const matchPath = p.endpointPath.toLowerCase().includes(q);
       const matchTx = p.txHash ? p.txHash.toLowerCase().includes(q) : false;
@@ -137,13 +178,21 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
     return true;
   });
 
-  const handleCopy = async (proof: PaymentProofRecord) => {
-    const ok = await copyReceiptJson(proof);
-    if (ok) {
-      setCopiedId(proof.id);
-      setTimeout(() => setCopiedId(null), 2000);
+  const handleExport = async (action: () => void | Promise<void>) => {
+    setExportError(null);
+    try {
+      await action();
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Receipt export failed.');
     }
   };
+
+  const handleCopy = (proof: PaymentProofRecord) =>
+    handleExport(async () => {
+      if (!await copyReceiptJson(proof)) throw new Error('Could not copy the receipt to the clipboard.');
+      setCopiedId(proof.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    });
 
   const getStatusBadge = (status: ProofStatus) => {
     switch (status) {
@@ -161,17 +210,33 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   };
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      className="proof-log-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={handleKeyDown}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.75)',
         backdropFilter: 'blur(8px)',
         zIndex: 300,
-        display: 'flex',
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 0,
+        padding: 0,
+        border: 0,
+        color: 'inherit',
         justifyContent: 'flex-end',
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         style={{
@@ -202,7 +267,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             <ShieldCheck size={20} color="var(--accent-cyan)" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Persistent Proof Logs</h3>
+                <h3 id={titleId} style={{ fontSize: '1.1rem', fontWeight: 700 }}>Persistent Proof Logs</h3>
                 <span
                   style={{
                     fontSize: '0.75rem',
@@ -242,7 +307,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               <>
                 <button
                   className="btn btn-secondary"
-                  onClick={() => downloadBatchReceiptsAsJson(proofs)}
+                  onClick={() => handleExport(() => downloadBatchReceiptsAsJson(proofs))}
                   style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
                   title="Export all records as a single JSON report"
                 >
@@ -273,7 +338,9 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               </>
             )}
             <button
-              onClick={onClose}
+              type="button"
+              aria-label="Close proof logs"
+              onClick={handleClose}
               style={{
                 background: 'var(--bg-tertiary)',
                 border: '1px solid var(--border-glass)',
@@ -303,6 +370,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             background: 'rgba(0, 0, 0, 0.2)',
           }}
         >
+          {exportError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{exportError}</p>}
           {importStatus && (
             <div
               style={{
@@ -358,9 +426,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                   }}
                 >
                   Receipt Auditor:{' '}
-                  {auditReport.anomalies.length > 0
-                    ? `${auditReport.anomalies.length} anomaly detected (Replay/Invariant breach)`
-                    : 'No anomalies detected in stored receipts'}
+                  {summarizeAnomalies(auditReport.anomalies)}
                 </span>
               </div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
@@ -465,13 +531,16 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               {filteredProofs.map((proof) => {
                 const isExpanded = expandedId === proof.id;
                 const chainConfig = KITE_CHAINS[proof.network] || KITE_CHAINS['eip155:2368'];
+                const anomaly = anomalyById.get(proof.id);
 
                 return (
                   <div
                     key={proof.id}
                     style={{
                       background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-glass)',
+                      border: anomaly
+                        ? `1px solid ${anomaly.severity === 'CRITICAL' ? 'rgba(244, 63, 94, 0.5)' : 'rgba(245, 158, 11, 0.5)'}`
+                        : '1px solid var(--border-glass)',
                       borderRadius: 'var(--radius-md)',
                       padding: '1rem',
                       transition: 'border-color 0.2s',
@@ -500,6 +569,24 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                           </span>
                           <span style={{ color: 'var(--text-code)' }}>{proof.endpointPath}</span>
                         </div>
+                        {anomaly && (
+                          <div
+                            role="note"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: '0.35rem',
+                              marginTop: '0.4rem',
+                              fontSize: '0.72rem',
+                              color: anomaly.severity === 'CRITICAL' ? 'var(--accent-rose)' : 'var(--accent-amber)',
+                            }}
+                          >
+                            <ShieldAlert size={12} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                            <span>
+                              {anomaly.severity === 'CRITICAL' ? 'Critical' : 'Warning'}: {anomaly.description}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       <div style={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -649,7 +736,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <button
                               className="btn btn-secondary"
-                              onClick={() => downloadReceiptAsJson(proof)}
+                              onClick={() => handleExport(() => downloadReceiptAsJson(proof))}
                               style={{ fontSize: '0.75rem', padding: '0.35rem 0.65rem' }}
                             >
                               <Download size={12} /> JSON Receipt
@@ -696,6 +783,6 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

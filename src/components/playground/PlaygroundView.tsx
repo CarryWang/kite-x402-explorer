@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
 import { decodePaymentRequiredHeader } from '../../lib/x402-decoder.js';
 import type { X402ChallengePayload } from '../../types/x402.js';
 import { WalletConnector, type WalletSigner } from './WalletConnector.js';
 import { ProtocolVisualizer } from './ProtocolVisualizer.js';
 import { createSignedEIP3009Payload } from '../../lib/eip3009.js';
+import { buildDemoChallenge } from '../../lib/demo-challenge.js';
 import { CheckCircle2, RefreshCw, AlertTriangle, ShieldCheck, History, ShieldAlert } from 'lucide-react';
 import { saveProof } from '../../services/proof-logger.js';
 import { auditX402ChallengeTarget, assertSafeSigningTarget, type SecurityAuditVerdict } from '../../lib/target-guard.js';
@@ -16,6 +17,16 @@ interface PlaygroundViewProps {
   selectedEndpoint: ServiceEndpoint | null;
   onSelectService: (srv: ServiceManifest) => void;
   onOpenProofLogs?: () => void;
+}
+
+function endpointKey(endpoint: ServiceEndpoint): string {
+  return endpoint.method + ' ' + endpoint.path;
+}
+
+function targetKey(service: ServiceManifest | null, endpoint: ServiceEndpoint | null): string {
+  return JSON.stringify([service?.name, service?.network, service?.pay_to, service?.base_url,
+    service?.endpoints.map(item => [item.method, item.path, item.price_usd]),
+    endpoint?.method, endpoint?.path, endpoint?.price_usd]);
 }
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
@@ -30,6 +41,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     initialEndpoint || currentService?.endpoints[0] || services[0].endpoints[0]
   );
   const [activeSigner, setActiveSigner] = useState<WalletSigner | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(false);
+  const beginOperation = () => {
+    const current = ++generation.current;
+    return () => mounted.current && generation.current === current;
+  };
 
   const tracker = React.useMemo(() => new ProtocolPerformanceTracker(), []);
   const [latencyTimers, setLatencyTimers] = useState<{
@@ -39,13 +56,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     totalMs?: number;
   }>({});
 
-  useEffect(() => {
-    if (initialService) {
-      setCurrentService(initialService);
-      setCurrentEndpoint(initialEndpoint || initialService.endpoints[0]);
-    }
-  }, [initialService, initialEndpoint]);
-
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loading, setLoading] = useState(false);
   const [challengePayload, setChallengePayload] = useState<X402ChallengePayload | null>(null);
@@ -53,7 +63,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [simulatedSignature, setSimulatedSignature] = useState<string>('');
   const [responseStatus, setResponseStatus] = useState<number | null>(null);
   const [responseBody, setResponseBody] = useState<string>('');
-  const [txHash, setTxHash] = useState<string>('');
   const [errorMode, setErrorMode] = useState<'none' | 'upstream-502' | 'expired-sig'>('none');
   const [auditVerdict, setAuditVerdict] = useState<SecurityAuditVerdict | null>(null);
   const [challengeSource, setChallengeSource] = useState<'server' | 'fallback' | null>(null);
@@ -69,27 +78,53 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   };
 
   const handleEndpointChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const found = currentService.endpoints.find((ep) => ep.path === e.target.value);
+    const found = currentService.endpoints.find((ep) => endpointKey(ep) === e.target.value);
     if (found) {
       setCurrentEndpoint(found);
       resetPlayground();
     }
   };
 
-  const resetPlayground = () => {
+  const resetPlayground = useCallback(() => {
+    // 失效的是旧流程的页面写入，已发出请求的对账记录仍须保留。
+    generation.current++;
     setStep(1);
+    setLoading(false);
+    setLatencyTimers({});
     setChallengePayload(null);
     setRaw402Header('');
     setSimulatedSignature('');
     setResponseStatus(null);
     setResponseBody('');
-    setTxHash('');
     setAuditVerdict(null);
     setChallengeSource(null);
-  };
+  }, []);
+
+  const selectedTarget = targetKey(initialService, initialEndpoint);
+  const previousTarget = useRef(selectedTarget);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; generation.current++; };
+  }, []);
+
+  useEffect(() => {
+    if (!initialService) return;
+    setCurrentService(initialService);
+    if (previousTarget.current !== selectedTarget) {
+      previousTarget.current = selectedTarget;
+      setCurrentEndpoint(initialEndpoint || initialService.endpoints[0]);
+      resetPlayground();
+    } else {
+      // 相同清单的定期刷新不能打断流程或把用户所选端点退回第一项。
+      setCurrentEndpoint(previous => initialService.endpoints.find(item =>
+        item.method === previous.method && item.path === previous.path)
+        || initialEndpoint || initialService.endpoints[0]);
+    }
+  }, [initialService, initialEndpoint, selectedTarget, resetPlayground]);
 
   // Step 1: Initial Request returning 402
   const handleTriggerInitialRequest = async () => {
+    const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
     try {
@@ -98,6 +133,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         method: currentEndpoint.method,
         headers: { Accept: 'application/json' },
       });
+      if (!isCurrent()) return;
 
       const header402 = res.headers.get('payment-required') || res.headers.get('PAYMENT-REQUIRED');
       if (header402) {
@@ -111,33 +147,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         }
         setResponseStatus(res.status);
         const body = await res.json().catch(() => ({}));
-        setResponseBody(JSON.stringify(body, null, 2));
+        if (isCurrent()) setResponseBody(JSON.stringify(body, null, 2));
       } else {
         throw new Error('No payment-required header received');
       }
     } catch {
+      if (!isCurrent()) return;
       // Offline fallback: generate conforming 402 challenge
       setChallengeSource('fallback');
-      const isTestnet = currentService.network === 'eip155:2368';
-      const fallbackChallenge: X402ChallengePayload = {
-        x402Version: 2,
-        accepts: [
-          {
-            scheme: 'exact',
-            network: currentService.network,
-            asset: isTestnet
-              ? '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A'
-              : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
-            amount: isTestnet ? '1000000000000000' : '1000',
-            payTo: currentService.pay_to,
-            maxTimeoutSeconds: 60,
-            extra: {
-              name: isTestnet ? 'pieUSD' : 'Bridged USDC (Kite AI)',
-              version: isTestnet ? '1' : '2',
-            },
-          },
-        ],
-      };
+      // Same endpoint-priced challenge the server simulator issues.
+      const fallbackChallenge: X402ChallengePayload = buildDemoChallenge(currentService, currentEndpoint);
       const base64Header = btoa(JSON.stringify(fallbackChallenge));
       setRaw402Header(base64Header);
       setChallengePayload(fallbackChallenge);
@@ -155,10 +174,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )
       );
     } finally {
-      const probeElapsed = Math.round(performance.now() - t0);
-      setLatencyTimers((prev) => ({ ...prev, probeMs: probeElapsed }));
-      setStep(2);
-      setLoading(false);
+      if (isCurrent()) {
+        const probeElapsed = Math.round(performance.now() - t0);
+        setLatencyTimers((prev) => ({ ...prev, probeMs: probeElapsed }));
+        setStep(2);
+        setLoading(false);
+      }
     }
   };
 
@@ -169,6 +190,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       return;
     }
 
+    const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
     try {
@@ -188,16 +210,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         tokenVersion: accept.extra?.version,
         signTypedDataFn: activeSigner.signTypedData,
       });
+      if (!isCurrent()) return;
 
       setSimulatedSignature(result.base64Header);
       setStep(3);
     } catch (err) {
       console.error('Signing failed:', err);
-      alert('Signing failed or rejected: ' + String(err));
+      if (isCurrent()) alert('Signing failed or rejected: ' + String(err));
     } finally {
-      const signElapsed = Math.round(performance.now() - t0);
-      setLatencyTimers((prev) => ({ ...prev, signMs: signElapsed }));
-      setLoading(false);
+      if (isCurrent()) {
+        const signElapsed = Math.round(performance.now() - t0);
+        setLatencyTimers((prev) => ({ ...prev, signMs: signElapsed }));
+        setLoading(false);
+      }
     }
   };
 
@@ -214,6 +239,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   // Step 3: Settle with PAYMENT-SIGNATURE and retrieve 200 OK (with failure protection handling)
   const handleSendPaidRequest = async () => {
     if (!simulatedSignature) return;
+    const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
     const auth = extractAuthFromSig();
@@ -221,20 +247,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     // 1. Simulate Edge Case: Upstream 502 Failure
     if (errorMode === 'upstream-502') {
       setTimeout(() => {
-        setResponseStatus(502);
-        setTxHash('');
         const errorDetail = {
           error: 'upstream_unreachable',
           status: 502,
-          detail: 'Upstream server returned HTTP 502. Facilitator settlement aborted.',
-          safety_guarantee:
-            'Kite x402 Protocol Rule: Settle only after upstream succeeds. Zero funds were deducted from buyer wallet.',
+          detail: 'Simulated upstream HTTP 502.',
+          source: 'simulation',
           settlement: {
             settled: false,
             reason: 'upstream_status_ge_400',
           },
         };
-        setResponseBody(JSON.stringify(errorDetail, null, 2));
+        if (isCurrent()) {
+          setResponseStatus(502);
+          setResponseBody(JSON.stringify(errorDetail, null, 2));
+        }
 
         saveProof({
           serviceName: currentService.name,
@@ -252,6 +278,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
           payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
           payToAddress: currentService.pay_to,
+          source: 'simulation',
           status: 'aborted_502',
           signedAuthorizationPayload: simulatedSignature,
           eip3009Details: auth,
@@ -259,7 +286,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           responseBodySnippet: JSON.stringify(errorDetail),
         });
 
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }, 600);
       return;
     }
@@ -267,18 +294,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     // 2. Simulate Edge Case: Signature Expired
     if (errorMode === 'expired-sig') {
       setTimeout(() => {
-        setResponseStatus(400);
-        setTxHash('');
         const expiredDetail = {
           error: 'facilitator_rejected',
           status: 400,
           detail: 'Signature validBefore deadline has passed.',
+          source: 'simulation',
           settlement: {
             settled: false,
             reason: 'signature_expired',
           },
         };
-        setResponseBody(JSON.stringify(expiredDetail, null, 2));
+        if (isCurrent()) {
+          setResponseStatus(400);
+          setResponseBody(JSON.stringify(expiredDetail, null, 2));
+        }
 
         saveProof({
           serviceName: currentService.name,
@@ -296,6 +325,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
           payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
           payToAddress: currentService.pay_to,
+          source: 'simulation',
           status: 'expired_sig',
           signedAuthorizationPayload: simulatedSignature,
           eip3009Details: auth,
@@ -303,7 +333,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           responseBodySnippet: JSON.stringify(expiredDetail),
         });
 
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }, 600);
       return;
     }
@@ -319,27 +349,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         },
       });
 
-      const respHeader = res.headers.get('payment-response') || res.headers.get('PAYMENT-RESPONSE');
-      let extractedTx = '';
-      if (respHeader) {
-        try {
-          const parsedResp = JSON.parse(atob(respHeader));
-          extractedTx = parsedResp.txHash;
-        } catch (e) {
-          console.warn('Failed to parse PAYMENT-RESPONSE header', e);
-        }
-      }
-
       const body = await res.json().catch(() => ({}));
-      setResponseStatus(res.status);
-      setResponseBody(JSON.stringify(body, null, 2));
 
-      const isSettledOnChain = body.settlement?.settledOnChain === true;
-      const settledTx = isSettledOnChain ? (extractedTx || body.settlement?.txHash || '') : '';
-      if (settledTx) {
-        setTxHash(settledTx);
+      if (isCurrent()) {
+        setResponseStatus(res.status);
+        setResponseBody(JSON.stringify(body, null, 2));
       }
-
       saveProof({
         serviceName: currentService.name,
         serviceDisplayName: currentService.display_name,
@@ -356,8 +371,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
         payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
         payToAddress: currentService.pay_to,
-        status: isSettledOnChain && settledTx ? 'settled' : 'simulated',
-        txHash: settledTx || undefined,
+        source: 'simulation',
+        status: res.ok ? 'simulated' : 'failed',
         signedAuthorizationPayload: simulatedSignature,
         eip3009Details: auth,
         responseStatus: res.status,
@@ -365,8 +380,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       });
     } catch {
       // Fallback response simulation
-      setTxHash('');
-      setResponseStatus(200);
       const fallbackData = {
         success: true,
         service: currentService.name,
@@ -377,7 +390,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           simulated: true,
         },
       };
-      setResponseBody(JSON.stringify(fallbackData, null, 2));
+      if (isCurrent()) {
+        setResponseStatus(200);
+        setResponseBody(JSON.stringify(fallbackData, null, 2));
+      }
 
       saveProof({
         serviceName: currentService.name,
@@ -395,6 +411,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
         payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
         payToAddress: currentService.pay_to,
+        source: 'simulation',
         status: 'simulated',
         signedAuthorizationPayload: simulatedSignature,
         eip3009Details: auth,
@@ -407,11 +424,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       const signMs = latencyTimers.signMs || 0;
       const totalMs = probeMs + signMs + settleElapsed;
 
-      setLatencyTimers((prev) => ({
-        ...prev,
-        settleMs: settleElapsed,
-        totalMs,
-      }));
+      if (isCurrent()) {
+        setLatencyTimers((prev) => ({ ...prev, settleMs: settleElapsed, totalMs }));
+      }
 
       tracker.recordMetric({
         serviceName: currentService.name,
@@ -424,7 +439,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         success: true,
       });
 
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
@@ -492,7 +507,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             SELECT ENDPOINT
           </label>
           <select
-            value={currentEndpoint.path}
+            value={endpointKey(currentEndpoint)}
             onChange={handleEndpointChange}
             style={{
               width: '100%',
@@ -505,7 +520,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             }}
           >
             {currentService.endpoints.map((ep) => (
-              <option key={ep.path} value={ep.path}>
+              <option key={endpointKey(ep)} value={endpointKey(ep)}>
                 {ep.method} {ep.path} (${ep.price_usd})
               </option>
             ))}
@@ -565,10 +580,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
       )}
 
-      {/* Wallet Connector Integration */}
+      {/* 保持回调引用稳定，避免子组件发布 signer 后再次触发同一个 effect。 */}
       <WalletConnector
         targetNetwork={currentService.network}
-        onSignerReady={(signer) => setActiveSigner(signer)}
+        onSignerReady={setActiveSigner}
         allowInjected={false}
       />
 
@@ -693,19 +708,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             )}
           </div>
 
-          {txHash && (
-            <div style={{ fontSize: '0.78rem', color: 'var(--accent-emerald)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span>Settlement Tx:</span>
-              <a
-                href={`${currentService.network === 'eip155:2368' ? 'https://testnet.kitescan.ai' : 'https://kitescan.ai'}/tx/${txHash}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontFamily: 'var(--font-mono)' }}
-              >
-                {txHash.slice(0, 10)}...{txHash.slice(-8)} ↗
-              </a>
-            </div>
-          )}
         </div>
 
         {/* Breakdown of 402 Challenge if available */}
@@ -831,7 +833,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         challengePayload={challengePayload}
         rawSignaturePayload={simulatedSignature}
         responseStatus={responseStatus}
-        txHash={txHash}
+        txHash=""
         network={currentService.network}
         serviceName={currentService.name}
         serviceDisplayName={currentService.display_name}

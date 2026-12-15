@@ -52,11 +52,33 @@ test('official snapshots pin sources, validate manifests and coalesce concurrent
   assert.equal(a.registry.errors.length,1);assert.match(a.registry.sources[0].url,new RegExp('/'+sha+'/'));
   await registry.get();assert.equal(f.calls(),4);
 });
+test('readiness stays false while a first official snapshot is loading', async () => {
+  let release: () => void = () => {};
+  const loading = new Promise<void>((resolve) => { release = resolve; });
+  const registry = new OfficialRegistry({
+    commit: sha,
+    fetcher: async () => {
+      await loading;
+      return Response.json({tree: []});
+    },
+  });
+  assert.equal(registry.isReady(), false);
+  const refresh = registry.get();
+  try {
+    assert.equal(registry.isReady(), false);
+  } finally {
+    release();
+    await refresh;
+  }
+  assert.equal(registry.isReady(), true, 'a valid empty official directory is ready');
+});
+
 test('refresh keeps the last good snapshot during backoff and replaces it when the source recovers', async () => {
   let clock = 1_000_000;
   const f = fixture();
   const registry = new OfficialRegistry({fetcher:f.fetcher, now:() => clock, ttlMs:1000});
   const first = await registry.get();
+  assert.equal(registry.isReady(), true);
 
   f.fail();
   clock += 999;
@@ -65,6 +87,7 @@ test('refresh keeps the last good snapshot during backoff and replaces it when t
 
   clock += 1;
   const stale = await registry.get();
+  assert.equal(registry.isReady(), false);
   assert.deepEqual(stale.services, first.services);
   assert.deepEqual(stale.registry, {
     ...first.registry, stale:true, error:'Official registry returned HTTP 503',
@@ -79,6 +102,7 @@ test('refresh keeps the last good snapshot during backoff and replaces it when t
 
   clock += 1;
   const recovered = await registry.get();
+  assert.equal(registry.isReady(), true);
   assert.equal(recovered.registry.commit, recoveredCommit);
   assert.equal(recovered.registry.fetchedAt, new Date(clock).toISOString());
   assert.equal(recovered.registry.stale, false);
@@ -97,6 +121,7 @@ test('a pinned directory recovers from a failed first fetch without resolving ma
   f.fail();
   const registry = new OfficialRegistry({fetcher:f.fetcher, now:() => clock, commit:sha});
   const unavailable = await registry.get();
+  assert.equal(registry.isReady(), false);
   assert.deepEqual(unavailable.services, []);
   assert.equal(unavailable.registry.commit, null);
   assert.equal(unavailable.registry.stale, true);
@@ -119,11 +144,31 @@ test('invalid first snapshot never falls back to demo and an empty official regi
 test('client requires explicit provenance and preserves unavailable directory errors',async()=>{
   const good=await loadDirectory((async()=>Response.json({services:[],registry:{source:'official',commit:sha,fetchedAt:'2026-10-28',stale:true,error:'offline'}})) as typeof fetch);
   assert.equal(good.services.length,0);assert.match(good.note,/stale: offline/);
-  assert.equal(good.stale,true);
+  assert.equal(good.registry.stale,true);
   const fresh=await loadDirectory((async()=>Response.json({services:[],registry:{source:'official',commit:sha,fetchedAt:'2026-10-28',stale:false}})) as typeof fetch);
-  assert.equal(fresh.stale,false);
+  assert.equal(fresh.registry.stale,false);
   await assert.rejects(loadDirectory((async()=>Response.json({services:[]})) as typeof fetch));
   await assert.rejects(loadDirectory((async()=>new Response('',{status:503})) as typeof fetch));
+});
+
+test('directory client preserves snapshot metadata and errors for the details panel', async () => {
+  const fetchedAt = '2026-11-22T02:01:02.000Z';
+  const registry = {
+    source: 'official',
+    commit: sha,
+    fetchedAt,
+    stale: true,
+    error: 'Upstream returned HTTP 503',
+    errors: [{path:'services/broken/service.yaml', error:'Invalid manifest'}],
+  };
+  const result = await loadDirectory(async () => Response.json({services:[], registry}));
+  assert.deepEqual(result.registry, registry);
+
+  const unavailable = {...registry, commit:null, fetchedAt:null, errors:[]};
+  await assert.rejects(
+    loadDirectory(async () => Response.json({services:[], registry:unavailable}, {status:503})),
+    {registry:unavailable},
+  );
 });
 
 test('a manifest transport failure retains the whole previous catalog',async()=>{
@@ -151,11 +196,6 @@ for (const {label, tree, error} of [
     label:'duplicate service names',
     tree:[manifestFile, {...manifestFile}],
     error:/Duplicate official registry service/,
-  },
-  {
-    label:'a manifest at the wrong directory depth',
-    tree:[{...manifestFile, path:'services/open-meteo-weather/nested/service.yaml'}],
-    error:/Invalid official registry manifest path/,
   },
   {
     label:'a manifest with a noncanonical service name',

@@ -263,7 +263,9 @@ export function createSettlementBundle(params: {
   /** Trusted EIP-3009 verifier supplied by the settlement integration. */
   verifyReceiptAuthorization: (receipt: BundledReceipt) => boolean;
 }): SettlementBundle {
-  const { bundleId, receipts, tokenAddress, baseTxGas, perTransferGas, verifyReceiptAuthorization } = params;
+  const { bundleId, receipts: suppliedReceipts, tokenAddress, baseTxGas, perTransferGas, verifyReceiptAuthorization } = params;
+  // 在执行回调前固定批次成员及每条授权，哈希、金额和返回值始终使用同一快照。
+  const receipts = suppliedReceipts?.map((receipt) => ({ ...receipt }));
 
   if (!bundleId || bundleId.trim().length === 0) {
     throw new Error('Bundle ID must be a non-empty string');
@@ -296,7 +298,7 @@ export function createSettlementBundle(params: {
     seenNonces.add(nonceKey);
 
     const hash = hashReceipt(receipt);
-    if (!verifyReceiptAuthorization(receipt)) {
+    if (!verifyReceiptAuthorization({ ...receipt })) {
       throw new Error(`Receipt authorization rejected: ${receipt.receiptId}`);
     }
     receiptHashes.push(hash);
@@ -388,23 +390,25 @@ export function verifyReceiptInclusionProof(
   proof: ReceiptInclusionProof,
   expectedRoot: `0x${string}`
 ): boolean {
-  if (!/^0x[0-9a-f]{64}$/i.test(expectedRoot) || proof.merkleRoot.toLowerCase() !== expectedRoot.toLowerCase()) {
-    return false;
-  }
   try {
+    // 导入的数据不受静态类型约束；整个验证边界统一拒绝畸形数据，不能向调用方抛异常。
+    const isHash = (value: unknown): value is `0x${string}` => typeof value === 'string' && /^0x[0-9a-f]{64}$/i.test(value);
+    if (!proof || typeof proof !== 'object' || !isHash(expectedRoot) || !isHash(proof.merkleRoot) ||
+      !isHash(proof.receiptHash) || proof.merkleRoot.toLowerCase() !== expectedRoot.toLowerCase() ||
+      !Array.isArray(proof.auditPath) || !proof.auditPath.every(isHash)) {
+      return false;
+    }
     if (proof.receipt.receiptId !== proof.receiptId || hashReceipt(proof.receipt).toLowerCase() !== proof.receiptHash.toLowerCase()) {
       return false;
     }
+    let current = proof.receiptHash;
+    for (const sibling of proof.auditPath) {
+      current = combineMerklePair(current, sibling);
+    }
+    return current.toLowerCase() === expectedRoot.toLowerCase();
   } catch {
     return false;
   }
-  let current = proof.receiptHash;
-
-  for (const sibling of proof.auditPath) {
-    current = combineMerklePair(current, sibling);
-  }
-
-  return current.toLowerCase() === expectedRoot.toLowerCase();
 }
 
 /**

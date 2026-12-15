@@ -53,6 +53,9 @@ export interface CreateInvoiceParams {
 
 export class AgentInvoiceGenerator {
   private invoices: Map<string, MicroInvoice> = new Map();
+  // 验证回调可能重入：临时预留发票和链内交易标识，失败时释放。
+  private settlingInvoices = new Set<string>();
+  private verifyingTxHashes = new Set<string>();
   private settledTxHashes: Set<string> = new Set();
 
   /**
@@ -66,6 +69,10 @@ export class AgentInvoiceGenerator {
     const now = Date.now();
     const ttlMs = (params.ttlSeconds ?? 3600) * 1000;
     const expiresAt = now + ttlMs;
+    // 保留有限的历史 TTL 用于已过期记录，但拒绝永不过期的 NaN/Infinity 和失真时间戳。
+    if (!Number.isFinite(ttlMs) || !Number.isSafeInteger(expiresAt)) {
+      throw new Error('Invalid invoice lifetime');
+    }
 
     let subtotalAtomic = 0n;
     const lineItems: InvoiceLineItem[] = params.items.map((item) => {
@@ -128,11 +135,14 @@ export class AgentInvoiceGenerator {
       throw new Error(`Invoice ${invoiceId} not found`);
     }
 
+    if (this.settlingInvoices.has(invoiceId)) {
+      throw new Error('Invoice settlement verification already in progress');
+    }
     if (invoice.status !== 'ISSUED') {
       throw new Error(`Cannot settle an invoice with status ${invoice.status}`);
     }
 
-    if (Date.now() > invoice.expiresAt) {
+    if (Date.now() >= invoice.expiresAt) {
       invoice.status = 'EXPIRED';
       throw new Error(`Invoice ${invoiceId} has expired`);
     }
@@ -143,15 +153,24 @@ export class AgentInvoiceGenerator {
     if (!txHash || this.settledTxHashes.has(txKey)) {
       throw new Error('Settlement transaction already used or missing');
     }
-    if (!verifyPayment || !verifyPayment(this.copyInvoice(invoice), txHash)) {
-      throw new Error('Settlement payment verification failed');
+    if (this.verifyingTxHashes.has(txKey)) {
+      throw new Error('Settlement transaction verification already in progress');
     }
-
-    invoice.status = 'SETTLED';
-    invoice.settledAt = Date.now();
-    invoice.settlementTxHash = txHash;
-    this.settledTxHashes.add(txKey);
-    return this.copyInvoice(invoice);
+    this.settlingInvoices.add(invoiceId);
+    this.verifyingTxHashes.add(txKey);
+    try {
+      if (!verifyPayment || !verifyPayment(this.copyInvoice(invoice), txHash)) {
+        throw new Error('Settlement payment verification failed');
+      }
+      invoice.status = 'SETTLED';
+      invoice.settledAt = Date.now();
+      invoice.settlementTxHash = txHash;
+      this.settledTxHashes.add(txKey);
+      return this.copyInvoice(invoice);
+    } finally {
+      this.settlingInvoices.delete(invoiceId);
+      this.verifyingTxHashes.delete(txKey);
+    }
   }
 
   /**
@@ -159,7 +178,7 @@ export class AgentInvoiceGenerator {
    */
   public getInvoice(invoiceId: string): MicroInvoice | undefined {
     const invoice = this.invoices.get(invoiceId);
-    if (invoice && invoice.status === 'ISSUED' && Date.now() > invoice.expiresAt) {
+    if (invoice && invoice.status === 'ISSUED' && Date.now() >= invoice.expiresAt) {
       invoice.status = 'EXPIRED';
     }
     return invoice && this.copyInvoice(invoice);
@@ -170,9 +189,14 @@ export class AgentInvoiceGenerator {
    */
   public listByAgent(agentAddress: string): MicroInvoice[] {
     const addr = agentAddress.toLowerCase();
+    const now = Date.now();
     return Array.from(this.invoices.values()).filter(
       (inv) => inv.issuerAgent === addr || inv.payerAgent === addr
-    ).map((inv) => this.copyInvoice(inv));
+    ).map((inv) => {
+      // 列表和单条查询采用相同的到期边界，避免继续展示为可结算的 ISSUED。
+      if (inv.status === 'ISSUED' && now >= inv.expiresAt) inv.status = 'EXPIRED';
+      return this.copyInvoice(inv);
+    });
   }
 
   private copyInvoice(invoice: MicroInvoice): MicroInvoice {

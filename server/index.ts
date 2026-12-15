@@ -3,22 +3,31 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { INITIAL_SERVICES } from '../src/services/sample-services.js';
+import { buildDemoChallenge, findDemoEndpoint } from '../src/lib/demo-challenge.js';
 import { parseAndValidateManifest } from '../src/services/manifest-loader.js';
 import { buildMockSettlement } from './mock-settlement.js';
 import { OfficialRegistry } from './official-registry.js';
-import { FACILITATOR_URL, parseServerConfig } from './config.js';
-import type { ObservedProbeResult, UnavailableProbeResult } from '../src/types/probe.js';
+import { parseServerConfig } from './config.js';
+import { probeRegisteredService } from './service-probe.js';
+import { createOperationalMetrics } from './operational-metrics.js';
 
 dotenv.config();
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
-const facilitator = FACILITATOR_URL;
-const { registrySource, registryCommit, allowedOrigins } = parseServerConfig(process.env);
+const config = parseServerConfig(process.env);
+const { registrySource, registryCommit, allowedOrigins } = config;
+const metrics = createOperationalMetrics();
 
 app.use(cors({
   exposedHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'payment-required', 'payment-response'],
 }));
+app.get('/api/metrics', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(metrics.snapshot());
+});
+app.use('/api', metrics.track);
+
 app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
   if (!['GET', 'HEAD', 'POST'].includes(req.method)) {
     res.setHeader('Allow', 'GET, HEAD, POST');
@@ -50,13 +59,23 @@ app.use('/api/mock-x402', (_req, res, next) => {
   next();
 });
 
-// Health status
 app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     status: 'online',
     service: 'kite-x402-explorer-proxy',
     version: '0.2.0',
     timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/ready', (_req, res) => {
+  if (registrySource === 'official') void officialRegistry.get();
+  const ready = registrySource === 'demo' || officialRegistry.isReady();
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    registrySource,
   });
 });
 
@@ -90,45 +109,19 @@ app.post('/api/validate-manifest', (req, res) => {
 app.get('/api/probe/:serviceName', async (req: Request, res: Response) => {
   const serviceName = Array.isArray(req.params.serviceName)
     ? req.params.serviceName[0] ?? '' : req.params.serviceName;
-  const unavailable = (reason: UnavailableProbeResult['reason']): UnavailableProbeResult => ({
-    kind: 'unavailable', source: 'none', serviceName,
-    checkedAt: new Date().toISOString(), reason,
-  });
-  if (registrySource === 'official') {
-    res.status(503).json(unavailable('official_disabled')); return;
-  }
-  const srv = INITIAL_SERVICES.find(service => service.name === serviceName);
-  if (!srv?.base_url) { res.status(404).json(unavailable('target_missing')); return; }
-  try {
-    const [health, supported] = await Promise.all([
-      requestPublic(new URL('/healthz', srv.base_url).href, {allowedOrigins}),
-      requestPublic(facilitator + '/supported', {allowedOrigins}),
-    ]);
-    const data = JSON.parse(health.body.toString());
-    const capabilities = JSON.parse(supported.body.toString());
-    const expectedAsset = srv.network === 'eip155:2368'
-      ? '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A' : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e';
-    const networkMatched = data.network === srv.network;
-    const assetMatched = typeof data.asset === 'string' && data.asset.toLowerCase() === expectedAsset.toLowerCase();
-    const facilitatorReachable = supported.status === 200 && Array.isArray(capabilities.kinds) && capabilities.kinds.some(
-      (kind: {network?:string; scheme?:string; x402Version?:number}) => kind.network === srv.network && kind.scheme === 'exact' && kind.x402Version === 2);
-    const result: ObservedProbeResult = {
-      kind:'observed', source:'live', serviceName:srv.name, checkedAt:new Date().toISOString(),
-      endpoint:new URL('/healthz',srv.base_url).href, httpStatus:health.status,
-      network:typeof data.network === 'string' ? data.network : null,
-      asset:typeof data.asset === 'string' ? data.asset : null,
-      networkMatched, assetMatched, facilitatorReachable,
-    };
-    res.status(health.status >= 200 && health.status < 300 ? 200 : 502).json(result);
-  } catch {
-    res.status(502).json(unavailable('upstream_error'));
-  }
+  res.setHeader('Cache-Control', 'no-store');
+  const {status, result} = await probeRegisteredService(serviceName, config, () => officialRegistry.get());
+  res.status(status).json(result);
 });
 
 // Local mock x402 simulator endpoint for end-to-end sandbox testing
 app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: Request, res: Response) => {
   const { serviceName } = req.params;
-  const srv = INITIAL_SERVICES.find((s) => s.name === serviceName) || INITIAL_SERVICES[0];
+  const srv = INITIAL_SERVICES.find((s) => s.name === serviceName);
+  if (!srv) {
+    res.status(404).json({error: 'Unknown demo service'});
+    return;
+  }
   const isTestnet = srv.network === 'eip155:2368';
 
   // Health checks (/healthz) on x402 services are free and not monetized
@@ -147,29 +140,18 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
     return;
   }
 
+  // Only listed endpoints are priced; the challenge asks for that endpoint's price_usd.
+  const endpoint = findDemoEndpoint(srv, req.method, pathParam);
+  if (!endpoint) {
+    res.status(404).json({error: `No ${req.method} /${pathParam} endpoint is listed for ${srv.name}`});
+    return;
+  }
+
   const paymentSignature = req.headers['payment-signature'];
 
   // If no payment signature is supplied, answer with HTTP 402 + PAYMENT-REQUIRED header
   if (!paymentSignature) {
-    const challenge = {
-      x402Version: 2,
-      accepts: [
-        {
-          scheme: 'exact',
-          network: srv.network,
-          asset: isTestnet
-            ? '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A'
-            : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
-          amount: isTestnet ? '1000000000000000' : '1000',
-          payTo: srv.pay_to,
-          maxTimeoutSeconds: 60,
-          extra: {
-            name: isTestnet ? 'pieUSD' : 'Bridged USDC (Kite AI)',
-            version: isTestnet ? '1' : '2',
-          },
-        },
-      ],
-    };
+    const challenge = buildDemoChallenge(srv, endpoint);
 
     const base64Challenge = Buffer.from(JSON.stringify(challenge)).toString('base64');
     res.setHeader('PAYMENT-REQUIRED', base64Challenge);

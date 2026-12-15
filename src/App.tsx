@@ -1,18 +1,18 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { Navbar, type NavTab } from './components/common/Navbar.js';
 import { DirectoryView } from './components/directory/DirectoryView.js';
+import { DirectoryProvenanceDetails } from './components/directory/DirectoryProvenanceDetails.js';
 import { ServiceDetailModal } from './components/directory/ServiceDetailModal.js';
 import { PlaygroundView } from './components/playground/PlaygroundView.js';
 import { ManifestBuilderView } from './components/builder/ManifestBuilderView.js';
 import { TestnetE2ESuite } from './components/e2e/TestnetE2ESuite.js';
 import { DocsView } from './components/docs/DocsView.js';
 import { ProofLogDrawer } from './components/common/ProofLogDrawer.js';
-import { loadDirectory } from './services/directory-client.js';
+import { DirectoryLoadError, loadDirectory, type DirectoryProvenance } from './services/directory-client.js';
 import type { ServiceManifest, ServiceEndpoint } from './types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval } from './types/health.js';
 import {
-  batchProbeServices,
-  probeServiceHealth,
+  createHealthRefreshController,
   getCachedHealthMap,
 } from './services/health-prober.js';
 import { getStoredProofs, subscribeToProofs } from './services/proof-logger.js';
@@ -38,13 +38,22 @@ export const DirectoryFeedback: React.FC<{state: DirectoryFeedbackState}> = ({st
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('directory');
+  const previousTab = useRef(activeTab);
+  useLayoutEffect(() => {
+    // 仅实际切换视图时回到开头；首次加载、同页筛选和抽屉状态保留当前阅读位置。
+    if (previousTab.current === activeTab) return;
+    previousTab.current = activeTab;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [activeTab]);
   const [selectedNetwork, setSelectedNetwork] = useState<'all' | 'testnet' | 'mainnet'>('all');
   const [services, setServices] = useState<ServiceManifest[]>([]);
   const [directoryState, setDirectoryState] = useState<DirectoryFeedbackState>({
     kind:'loading',message:'',
   });
-  const [directorySource, setDirectorySource] = useState<'demo'|'official'|null>(null);
+  const [registry, setRegistry] = useState<DirectoryProvenance | null>(null);
+  const directorySource = registry?.source ?? null;
   const localServices = useRef(new Map<string,ServiceManifest>());
+  // 详情实例按服务或关闭态分开标识，避免沿用上次端点；同次打开保留用户选择。
   const [selectedService, setSelectedService] = useState<ServiceManifest | null>(null);
   const [playgroundTarget, setPlaygroundTarget] = useState<{
     service: ServiceManifest;
@@ -55,6 +64,20 @@ export const App: React.FC = () => {
   const [healthMap, setHealthMap] = useState<Record<string, ServiceHealthStatus>>(getCachedHealthMap);
   const [isProbing, setIsProbing] = useState<boolean>(false);
   const [autoRefreshInterval, setAutoRefreshInterval] = useState<HealthAutoRefreshInterval>(30);
+  const initialHealth = useRef(healthMap);
+  const healthRefresh = useRef<ReturnType<typeof createHealthRefreshController> | null>(null);
+
+  useLayoutEffect(() => {
+    const controller = createHealthRefreshController(initialHealth.current, (health, probing) => {
+      setHealthMap(health);
+      setIsProbing(probing);
+    });
+    healthRefresh.current = controller;
+    return () => {
+      controller.dispose();
+      if (healthRefresh.current === controller) healthRefresh.current = null;
+    };
+  }, []);
 
   // Proof logs drawer state
   const [proofCount, setProofCount] = useState<number>(() => getStoredProofs().length);
@@ -62,6 +85,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    let snapshotSource: DirectoryProvenance['source'] | null = null;
     let hasSnapshot = false;
     let lastSnapshotCount = 0;
     const refresh = async () => {
@@ -70,22 +94,43 @@ export const App: React.FC = () => {
         if (active) {
           const merged = new Map(directory.services.map(service => [service.name,service]));
           for (const [name,service] of localServices.current) merged.set(name,service);
+          if (snapshotSource !== directory.registry.source) {
+            setSelectedService(null);
+            setPlaygroundTarget(null);
+          } else {
+            setSelectedService(previous => previous ? merged.get(previous.name) ?? null : null);
+          }
+          snapshotSource = directory.registry.source;
           hasSnapshot = true;
           lastSnapshotCount = merged.size;
           setServices([...merged.values()]);
-          setDirectorySource(directory.source);
+          setRegistry(directory.registry);
           setDirectoryState({
-            kind:directory.stale ? 'stale' : merged.size === 0 ? 'empty' : 'ready',
+            kind:directory.registry.stale ? 'stale' : merged.size === 0 ? 'empty' : 'ready',
             message:directory.note,
           });
         }
       } catch (error) {
-        if (active) setDirectoryState({
-          kind:hasSnapshot ? 'stale' : 'failed',
-          message:(hasSnapshot
-            ? lastSnapshotCount > 0 ? 'Showing previously loaded entries. ' : 'The last directory was empty. '
-            : '') + String(error),
-        });
+        if (active) {
+          const failedRegistry = error instanceof DirectoryLoadError ? error.registry : null;
+          const message = error instanceof Error ? error.message : String(error);
+          if (failedRegistry && snapshotSource !== failedRegistry.source) {
+            snapshotSource = failedRegistry.source;
+            hasSnapshot = false;
+            setServices([...localServices.current.values()]);
+            setSelectedService(null);
+            setPlaygroundTarget(null);
+          }
+          setRegistry(previous => previous && (!failedRegistry || previous.source === failedRegistry.source)
+            ? {...previous, stale:true, error:failedRegistry?.error ?? message}
+            : failedRegistry);
+          setDirectoryState({
+            kind:hasSnapshot ? 'stale' : 'failed',
+            message:(hasSnapshot
+              ? lastSnapshotCount > 0 ? 'Showing previously loaded entries. ' : 'The last directory was empty. '
+              : '') + message,
+          });
+        }
       }
     };
     void refresh();
@@ -95,36 +140,31 @@ export const App: React.FC = () => {
 
   // Run batch probe across all services
   const handleRunBatchProbe = useCallback(async () => {
-    setIsProbing(true);
     try {
-      const results = await batchProbeServices(services);
-      setHealthMap(results);
+      if (directorySource === null && services.length === 0) return;
+      await healthRefresh.current?.refreshAll(services, {source: directorySource, coalesce: true});
     } catch (err) {
       console.error('Batch probing error:', err);
-    } finally {
-      setIsProbing(false);
     }
-  }, [services]);
+  }, [services, directorySource]);
 
   // Re-check an individual service
   const handleProbeSingle = useCallback(async (service: ServiceManifest) => {
     try {
-      const result = await probeServiceHealth(service);
-      setHealthMap((prev) => ({
-        ...prev,
-        [service.name]: result,
-      }));
+      await healthRefresh.current?.refreshOne(service);
     } catch (err) {
       console.error(`Error probing service ${service.name}:`, err);
     }
   }, []);
 
-  // Initial probe and real-time proof count subscription
+  useLayoutEffect(() => {
+    void handleRunBatchProbe();
+  }, [handleRunBatchProbe]);
+
   useEffect(() => {
-    handleRunBatchProbe();
     const unsubscribeProofs = subscribeToProofs((updated) => setProofCount(updated.length));
     return unsubscribeProofs;
-  }, [handleRunBatchProbe]);
+  }, []);
 
   // Auto-refresh interval effect
   useEffect(() => {
@@ -179,6 +219,7 @@ export const App: React.FC = () => {
 
       <main className="main-content">
         {activeTab === 'directory' && <DirectoryFeedback state={directoryDisplayState} />}
+        {activeTab === 'directory' && registry && <DirectoryProvenanceDetails registry={registry} />}
         {activeTab === 'directory' && <div aria-busy={directoryDisplayState.kind === 'loading'}>
           {services.length > 0 && (
             <DirectoryView
@@ -189,6 +230,7 @@ export const App: React.FC = () => {
               autoRefreshInterval={autoRefreshInterval}
               onChangeAutoRefresh={setAutoRefreshInterval}
               selectedNetwork={selectedNetwork}
+              onClearNetworkFilter={() => setSelectedNetwork('all')}
               onSelectService={(srv) => setSelectedService(srv)}
               onOpenPlayground={(srv) => handleOpenPlayground(srv)}
             />
@@ -219,13 +261,18 @@ export const App: React.FC = () => {
         {activeTab === 'docs' && <DocsView />}
       </main>
 
-      {/* Detail Modal with health probe integration */}
+      {/* 详情只接收该服务的自有观测，缺少记录时保持未探测状态。 */}
       <ServiceDetailModal
         service={selectedService}
-        health={selectedService ? healthMap[selectedService.name] : null}
+        health={
+          selectedService && Object.hasOwn(healthMap, selectedService.name)
+            ? healthMap[selectedService.name]
+            : null
+        }
         onClose={() => setSelectedService(null)}
         onOpenPlayground={(srv, ep) => handleOpenPlayground(srv, ep)}
         onRecheckHealth={handleProbeSingle}
+        key={selectedService ? `service:${selectedService.name}` : 'closed'}
       />
 
       {/* Persistent Proof Logs Slide-out Drawer */}

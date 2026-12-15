@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
+import { ExampleRequestDetails } from './ExampleRequestDetails.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { CodeSnippetGenerator } from '../common/CodeSnippetGenerator.js';
 import { StatusBadge } from '../common/StatusBadge.js';
+import { KITE_CHAINS } from '../../types/kite.js';
+import { usdToAtomicUnits } from '../../lib/price-units.js';
 
 interface ServiceDetailModalProps {
   service: ServiceManifest | null;
@@ -23,22 +26,39 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   const [selectedEndpointIndex, setSelectedEndpointIndex] = useState<number>(0);
   const [probing, setProbing] = useState(false);
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const isOpen = service !== null;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    // 原生模态隔离背景并管理Tab焦点；清理也覆盖StrictMode重挂载。
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
+
+  const handleClose = () => {
+    // 先关闭仍在文档中的dialog，浏览器才能把焦点还给实际调用按钮。
+    dialogRef.current?.close();
+    onClose();
+  };
+
   if (!service) return null;
 
   const currentEp = service.endpoints[selectedEndpointIndex] || service.endpoints[0];
   const isTestnet = service.network === 'eip155:2368';
+  // 未探测的占位值不是观测证据；部分通过时两个检查项分别展示。
+  const observed = Boolean(health && health.status !== 'unprobed');
+  const networkVerified = observed && health?.networkMatched === true;
+  const facilitatorVerified = observed && health?.facilitatorReachable === true;
+  const unverifiedColor = observed ? 'var(--accent-amber)' : 'var(--text-muted)';
 
-  // Convert USD price to integer token units
+  // Convert the USD price to the settlement token's integer units with exact string math,
+  // using the token decimals from the chain config (pieUSD 18, USDC.e 6).
   const calculateTokenUnits = (usdStr: string) => {
-    const usd = parseFloat(usdStr);
-    if (isNaN(usd)) return '0';
-    if (isTestnet) {
-      // 1 pieUSD = 10^18 units ($1). $0.001 = 10^15 units
-      return (BigInt(Math.round(usd * 1e6)) * BigInt(1e12)).toString();
-    } else {
-      // 1 USDC.e = 10^6 units ($1). $0.001 = 1000 units
-      return Math.round(usd * 1e6).toString();
-    }
+    const chain = KITE_CHAINS[service.network];
+    return (chain && usdToAtomicUnits(usdStr, chain.assetDecimals)) ?? 'unavailable';
   };
 
   const handleRecheck = async () => {
@@ -53,19 +73,34 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   };
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      className="service-detail-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.75)',
         backdropFilter: 'blur(8px)',
         zIndex: 200,
-        display: 'flex',
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 0,
+        border: 0,
+        color: 'inherit',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '1.5rem',
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="glass-card"
@@ -81,7 +116,9 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
       >
         {/* Close button */}
         <button
-          onClick={onClose}
+          type="button"
+          aria-label="Close service details"
+          onClick={handleClose}
           style={{
             position: 'absolute',
             top: '1.5rem',
@@ -104,7 +141,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
         {/* Modal Title */}
         <div style={{ marginBottom: '1.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 700 }}>{service.display_name}</h2>
+            <h2 id={titleId} style={{ fontSize: '1.5rem', fontWeight: 700 }}>{service.display_name}</h2>
             <span className={`badge ${service.status === 'live' ? 'badge-purple' : 'badge-cyan'}`}>
               {service.status}
             </span>
@@ -233,17 +270,17 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
             <div style={{ background: 'var(--bg-secondary)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>NETWORK INTEGRITY</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: (health?.networkMatched ?? true) ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
-                <CheckCircle2 size={13} />
-                <span>{service.network}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: networkVerified ? 'var(--accent-emerald)' : unverifiedColor }}>
+                {networkVerified ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                <span>{service.network} · {networkVerified ? 'Verified' : 'Not verified'}</span>
               </div>
             </div>
 
             <div style={{ background: 'var(--bg-secondary)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>FACILITATOR LINK</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: 'var(--accent-cyan)' }}>
-                <ShieldCheck size={13} />
-                <span>Reachable</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: facilitatorVerified ? 'var(--accent-cyan)' : unverifiedColor }}>
+                {facilitatorVerified ? <ShieldCheck size={13} /> : <AlertTriangle size={13} />}
+                <span>{facilitatorVerified ? 'Reachable' : 'Not verified'}</span>
               </div>
             </div>
 
@@ -382,44 +419,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             </div>
           )}
 
-          {/* Query Parameters Table */}
-          {Boolean(currentEp.example_request?.query) && currentEp.example_request?.query && (
-            <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.35rem' }}>
-                QUERY PARAMETERS
-              </div>
-              <div style={{ background: '#07090e', borderRadius: '4px', border: '1px solid var(--border-glass)', overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--border-glass)', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '6px 12px' }}>Param</th>
-                      <th style={{ padding: '6px 12px' }}>Example Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(currentEp.example_request.query).map(([k, v]) => (
-                      <tr key={k} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
-                        <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>{k}</td>
-                        <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--text-code)' }}>{String(v)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Request Body Example */}
-          {Boolean(currentEp.example_request?.body) && (
-            <div style={{ marginBottom: '1rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '0.35rem' }}>
-                REQUEST BODY (JSON)
-              </div>
-              <pre className="code-block" style={{ margin: 0, fontSize: '0.8rem' }}>
-                {JSON.stringify(currentEp.example_request?.body, null, 2)}
-              </pre>
-            </div>
-          )}
+          <ExampleRequestDetails example={currentEp.example_request} />
 
           {/* Interactive Code Generator Component */}
           <div style={{ marginTop: '1.25rem' }}>
@@ -430,6 +430,6 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };
