@@ -44,6 +44,8 @@ export function createMilestoneTask(
   durationSeconds: number = 86400 * 7 // 7 days default
 ): TaskEscrowVault {
   if (totalDepositWei <= 0n) throw new Error('Escrow deposit must be positive');
+  // 无效时限会使模型的到期比较失效；保持所有既有有限时限和严格到期边界。
+  if (!Number.isFinite(durationSeconds)) throw new Error('Milestone duration must be finite');
   if (milestonesConfig.some((m) => !Number.isInteger(m.percentageBps) || m.percentageBps <= 0 || m.percentageBps > 10000)) {
     throw new Error('Each milestone allocation must be an integer from 1 to 10000 basis points');
   }
