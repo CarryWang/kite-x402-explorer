@@ -57,7 +57,8 @@ export class AgentSubscriptionManager {
     interval: SubscriptionInterval,
     maxCallsPerInterval: number = 1000
   ): SubscriptionPlan {
-    if (priceAtomic <= 0n || !Number.isSafeInteger(maxCallsPerInterval) || maxCallsPerInterval <= 0 || !INTERVAL_MS[interval]) {
+    // 周期必须是表内的字符串自有键；原型属性或对象转换不能生成有效到期时间。
+    if (priceAtomic <= 0n || !Number.isSafeInteger(maxCallsPerInterval) || maxCallsPerInterval <= 0 || typeof interval !== 'string' || !Object.hasOwn(INTERVAL_MS, interval)) {
       throw new Error('Invalid subscription plan');
     }
     const plan: SubscriptionPlan = {
