@@ -48,6 +48,8 @@ export class CrossChainReceiptProver {
     maxAgeSeconds: number = 86400,
     nowSeconds?: number
   ): Promise<VerificationResult> {
+    // await 前固定声明，防止回查时把旧重放 ID 与被改写的付款内容混用。
+    receipt = { ...receipt };
     const receiptId = this.generateReceiptId(receipt);
     const now = nowSeconds ?? Math.floor(Date.now() / 1000);
 
@@ -96,7 +98,7 @@ export class CrossChainReceiptProver {
 
     let confirmed: PaymentReceipt | null = null;
     try {
-      confirmed = await this.reader?.readConfirmedReceipt(receipt);
+      confirmed = await this.reader?.readConfirmedReceipt({ ...receipt });
     } catch {
       // A failed chain query cannot establish settlement.
     }
