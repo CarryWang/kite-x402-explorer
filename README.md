@@ -78,6 +78,8 @@ probing. This list is separate from the general relay allowlist.
 
 Run `npm test` for payment safety regression tests and `npm run build` before deploying changes.
 
+Run `npx playwright install --only-shell chromium` once, then run `npm run test:e2e` after the production build to test the Demo and diagnostics in Chromium. The tests start the local Demo server and block external API requests.
+
 The current 28-day development schedule and daily completion record are in [the implementation plan](docs/superpowers/plans/2026-11-13-four-week-explorer.md).
 
 ### Standalone contributed components
@@ -86,7 +88,17 @@ The components introduced in PRs #44–55 and #57–63 are reusable source modul
 
 ### Diagnostic evidence
 
-The testnet suite performs read-only RPC and facilitator capability checks, compares DOMAIN_SEPARATOR on chain, and separately signs/recovers an ephemeral authorization offline. RPC/CORS failures never generate block heights or successful checks. Reports include the evidence scope and `settlementVerified:false`; the zero-deduction check is blocked until an instrumented seller and balance evidence are available. No payment is submitted by this suite.
+The testnet suite performs read-only RPC and facilitator capability checks, compares DOMAIN_SEPARATOR on chain, and separately signs/recovers an ephemeral authorization offline. RPC/CORS failures never generate block heights or successful checks. Reports include the evidence scope and `settlementVerified: false`. Live zero-deduction verification requires observations from the seller and facilitator and on-chain balance evidence. No payment is submitted by this suite.
+
+The in-process seller test compares buyer and seller balances and the transfer log before and after a simulated upstream HTTP 502. A successful control uses the same settlement hook and updates the local ledger. The fixture labels its evidence `scope: "test-fixture"` and `settlementVerified: false`.
+
+### Operational metrics
+
+`GET /api/metrics` returns aggregate API counts and whole-millisecond durations for the current server process. `requests` counts each finished or interrupted request once. `clientErrors` and `serverErrors` count HTTP 4xx and 5xx responses, and `abortedRequests` counts early disconnects. The Demo payment challenge is an expected HTTP 402. `durationMs` reports the total and maximum over the same requests. Collection starts after CORS preflight handling. Scrapes leave the counters unchanged, and each server restart resets the totals.
+
+### Health checks
+
+`GET /api/health` returns HTTP 200 as soon as the process can answer requests. Use `GET /api/ready` to check directory readiness. Demo mode starts ready. Official mode returns HTTP 503 until it loads a valid snapshot and after any failed refresh. Readiness checks start a refresh when one is due and return the current snapshot status immediately. The registry shares in-flight refreshes and backs off after a failure.
 
 ### Prerequisites
 - Node.js >= 20

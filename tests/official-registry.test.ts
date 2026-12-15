@@ -52,11 +52,33 @@ test('official snapshots pin sources, validate manifests and coalesce concurrent
   assert.equal(a.registry.errors.length,1);assert.match(a.registry.sources[0].url,new RegExp('/'+sha+'/'));
   await registry.get();assert.equal(f.calls(),4);
 });
+test('readiness stays false while a first official snapshot is loading', async () => {
+  let release: () => void = () => {};
+  const loading = new Promise<void>((resolve) => { release = resolve; });
+  const registry = new OfficialRegistry({
+    commit: sha,
+    fetcher: async () => {
+      await loading;
+      return Response.json({tree: []});
+    },
+  });
+  assert.equal(registry.isReady(), false);
+  const refresh = registry.get();
+  try {
+    assert.equal(registry.isReady(), false);
+  } finally {
+    release();
+    await refresh;
+  }
+  assert.equal(registry.isReady(), true, 'a valid empty official directory is ready');
+});
+
 test('refresh keeps the last good snapshot during backoff and replaces it when the source recovers', async () => {
   let clock = 1_000_000;
   const f = fixture();
   const registry = new OfficialRegistry({fetcher:f.fetcher, now:() => clock, ttlMs:1000});
   const first = await registry.get();
+  assert.equal(registry.isReady(), true);
 
   f.fail();
   clock += 999;
@@ -65,6 +87,7 @@ test('refresh keeps the last good snapshot during backoff and replaces it when t
 
   clock += 1;
   const stale = await registry.get();
+  assert.equal(registry.isReady(), false);
   assert.deepEqual(stale.services, first.services);
   assert.deepEqual(stale.registry, {
     ...first.registry, stale:true, error:'Official registry returned HTTP 503',
@@ -79,6 +102,7 @@ test('refresh keeps the last good snapshot during backoff and replaces it when t
 
   clock += 1;
   const recovered = await registry.get();
+  assert.equal(registry.isReady(), true);
   assert.equal(recovered.registry.commit, recoveredCommit);
   assert.equal(recovered.registry.fetchedAt, new Date(clock).toISOString());
   assert.equal(recovered.registry.stale, false);
@@ -97,6 +121,7 @@ test('a pinned directory recovers from a failed first fetch without resolving ma
   f.fail();
   const registry = new OfficialRegistry({fetcher:f.fetcher, now:() => clock, commit:sha});
   const unavailable = await registry.get();
+  assert.equal(registry.isReady(), false);
   assert.deepEqual(unavailable.services, []);
   assert.equal(unavailable.registry.commit, null);
   assert.equal(unavailable.registry.stale, true);

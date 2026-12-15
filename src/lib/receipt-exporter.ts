@@ -1,14 +1,55 @@
-import type { PaymentProofRecord, VerifiablePaymentReceipt } from '../types/proof.js';
+import type { PaymentProofRecord, ProofSource, VerifiablePaymentReceipt } from '../types/proof.js';
 import { KITE_CHAINS } from '../types/kite.js';
 import { keccak256, toHex } from 'viem';
 import { proofRecordErrors } from './proof-schema.js';
+
+function receiptSource(proof: PaymentProofRecord): ProofSource {
+  return proof.source ?? (proof.status === 'simulated' ? 'simulation' : 'reported');
+}
+
+function receiptEvidenceErrors(value: unknown): string[] {
+  const errors = proofRecordErrors(value);
+  if (errors.length > 0) return errors;
+  const proof = value as PaymentProofRecord;
+  if (proof.source !== undefined && proof.source !== 'simulation' && proof.source !== 'reported') {
+    errors.push('Unknown receipt source');
+  }
+  const source = receiptSource(proof);
+  if (proof.status === 'simulated' && source !== 'simulation') {
+    errors.push('A simulated status requires a simulation source');
+  }
+  if (proof.status === 'settled') {
+    if (source === 'simulation') errors.push('A simulation cannot report settlement');
+    if (proof.responseStatus < 200 || proof.responseStatus >= 300) {
+      errors.push('A reported settlement requires a successful HTTP response');
+    }
+  }
+  if (proof.status === 'aborted_502') {
+    // Older receipt imports stored a generic error status for an upstream abort.
+    const validResponse = source === 'simulation' ? proof.responseStatus === 502 : proof.responseStatus >= 400;
+    if (!validResponse) errors.push('The HTTP response does not match the reported 502 abort');
+  }
+  if (proof.txHash) {
+    if (source === 'simulation' || proof.status === 'expired_sig') {
+      errors.push('This receipt source or status cannot include a transaction hash');
+    }
+    if (/^0x0{64}$/.test(proof.txHash)) errors.push('A transaction hash must be nonzero');
+  }
+  return errors;
+}
+
+export function validateReceiptEvidence(proof: PaymentProofRecord): ProofSource {
+  const errors = receiptEvidenceErrors(proof);
+  if (errors.length > 0) throw new Error(errors.join('. '));
+  return receiptSource(proof);
+}
 
 /**
  * Builds a standardized, verifiable JSON receipt for an x402 payment proof record.
  */
 export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePaymentReceipt {
-  const chainConfig = KITE_CHAINS[proof.network] || KITE_CHAINS['eip155:2368'];
-  const isSettled = proof.status === 'settled' && Boolean(proof.txHash);
+  const source = validateReceiptEvidence(proof);
+  const chainConfig = KITE_CHAINS[proof.network];
 
   return {
     $schema: 'https://gokite.ai/schemas/x402-receipt-v1.json',
@@ -24,6 +65,7 @@ export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePay
       displayName: proof.serviceDisplayName,
       endpoint: proof.endpointPath,
       method: proof.httpMethod,
+      responseStatus: proof.responseStatus,
     },
     payment: {
       network: proof.network,
@@ -43,7 +85,7 @@ export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePay
         s: proof.eip3009Details?.s,
       },
       settlement: {
-        settled: isSettled,
+        settled: proof.status === 'settled',
         status: proof.status,
         txHash: proof.txHash,
         explorerUrl: proof.txHash ? `${chainConfig.explorerUrl}/tx/${proof.txHash}` : undefined,
@@ -51,21 +93,18 @@ export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePay
       },
     },
     verification: {
+      source,
       clientVerified: false,
       guaranteeNote:
-        proof.status === 'simulated'
-          ? 'Simulated local payment only. No facilitator or on-chain settlement was verified.'
+        source === 'simulation'
+          ? 'This record describes a local simulation.'
           : proof.status === 'settled'
-          ? 'Settlement is reported by this record; verify the transaction independently on-chain.'
+          ? 'This record reports settlement. Verify the transaction independently on-chain.'
           : 'This record does not verify an on-chain settlement or final token balance.',
       // Content fingerprint for comparison, not an authenticated settlement proof.
       receiptDigest: keccak256(toHex(
         `${proof.id}:${proof.network}:${proof.payerAddress}:${proof.payToAddress}:${proof.amountRaw}:${proof.txHash || 'none'}`
       )),
-      securityAudit: {
-        targetGuardPassed: false,
-        riskScore: proof.status === 'settled' ? 0 : 25,
-      },
     },
   };
 }
@@ -155,12 +194,15 @@ export function parseAndValidateReceipt(rawJson: unknown): ReceiptValidationResu
     if (settlement.settled !== (settlement.status === 'settled' && Boolean(settlement.txHash)))
       return { valid: false, errors: ['Inconsistent reported settlement status'] };
     const auth = p.authorization;
+    const legacyResponseStatus = settlement.status === 'aborted_502' ? 502
+      : settlement.settled || settlement.status === 'simulated' ? 200 : 400;
     candidate = {
       id: r.receiptId, timestamp: r.timestamp, serviceName: s.name, serviceDisplayName: s.displayName,
       endpointPath: s.endpoint, httpMethod: s.method, network: p.network, tokenSymbol: p.tokenSymbol,
       tokenAddress: p.assetContract, amountFormatted: p.amountFormatted, amountRaw: p.amountRaw,
       payerAddress: p.payer, payToAddress: p.payTo, status: settlement.status, txHash: settlement.txHash,
-      responseStatus: settlement.settled || settlement.status === 'simulated' ? 200 : 400,
+      source: r.verification?.source,
+      responseStatus: s.responseStatus === undefined ? legacyResponseStatus : s.responseStatus,
       ...(auth.nonce !== '0x0' ? { eip3009Details: {
         from: p.payer, to: p.payTo, value: p.amountRaw, nonce: auth.nonce,
         validAfter: auth.validAfter, validBefore: auth.validBefore,
@@ -168,7 +210,7 @@ export function parseAndValidateReceipt(rawJson: unknown): ReceiptValidationResu
       } } : {}),
     };
   }
-  const errors = proofRecordErrors(candidate);
+  const errors = receiptEvidenceErrors(candidate);
   return errors.length ? { valid: false, errors } : {
     valid: true, errors: [], proofRecord: candidate as PaymentProofRecord,
   };

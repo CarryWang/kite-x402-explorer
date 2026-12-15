@@ -18,6 +18,7 @@ async function waitForServer() {
     try {
       const response = await request('/api/health');
       assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
       const health = await response.json();
       assert.equal(health.status, 'online');
       assert.equal(health.service, 'kite-x402-explorer-proxy');
@@ -31,6 +32,22 @@ async function waitForServer() {
 }
 
 await waitForServer();
+
+const readiness = await request('/api/ready');
+assert.equal(readiness.status, 200);
+assert.equal(readiness.headers.get('cache-control'), 'no-store');
+assert.deepEqual(await readiness.json(), { status: 'ready', registrySource: 'demo' });
+
+async function readMetrics() {
+  const response = await request('/api/metrics');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  return response.json();
+}
+
+const baselineMetrics = await readMetrics();
+const afterScrape = await readMetrics();
+assert.deepEqual(afterScrape, baselineMetrics, 'Metrics scrapes do not count as API requests');
 
 const methodResponse = await request('/api/proxy', { method: 'DELETE' });
 assert.equal(methodResponse.status, 405);
@@ -79,6 +96,20 @@ assert.equal(challengeResponse.status, 402);
 assert.ok(challengeResponse.headers.get('payment-required'));
 await challengeResponse.text();
 
+const metrics = await readMetrics();
+assert.deepEqual(Object.keys(metrics).sort(), ['abortedRequests', 'clientErrors', 'durationMs', 'requests', 'serverErrors']);
+assert.deepEqual(Object.keys(metrics.durationMs).sort(), ['max', 'total']);
+for (const value of [metrics.requests, metrics.clientErrors, metrics.serverErrors, metrics.abortedRequests,
+  metrics.durationMs.total, metrics.durationMs.max]) {
+  assert.ok(Number.isSafeInteger(value) && value >= 0);
+}
+assert.equal(metrics.requests - baselineMetrics.requests, 7);
+assert.equal(metrics.clientErrors - baselineMetrics.clientErrors, 5);
+assert.equal(metrics.serverErrors, baselineMetrics.serverErrors);
+assert.equal(metrics.abortedRequests, baselineMetrics.abortedRequests);
+assert.ok(metrics.durationMs.total >= baselineMetrics.durationMs.total);
+assert.ok(metrics.durationMs.max <= metrics.durationMs.total);
+
 const pageResponse = await request('/');
 assert.equal(pageResponse.status, 200);
 assert.match(pageResponse.headers.get('content-type') || '', /text\/html/);
@@ -91,4 +122,4 @@ assert.equal(scriptResponse.status, 200);
 assert.match(scriptResponse.headers.get('content-type') || '', /javascript/);
 assert.ok((await scriptResponse.text()).length > 0);
 
-console.log('Production smoke checks passed: proxy boundaries, health, registry, manifest validation, x402 challenge, and SPA assets.');
+console.log('Production smoke checks passed: proxy boundaries, liveness, readiness, registry, manifest validation, x402 challenge, API metrics, and SPA assets.');
