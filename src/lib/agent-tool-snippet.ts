@@ -25,26 +25,38 @@ function argumentShape(endpoint: ServiceEndpoint): { keys: string[]; inBody: boo
  * generated snippets it never signs or pays.
  */
 export function buildAgentToolSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
-  const { fullUrl, tokenSymbol } = snippetContext(service, endpoint);
+  const { fullUrl, queryParams, tokenSymbol } = snippetContext(service, endpoint);
   const { keys, inBody } = argumentShape(endpoint);
   const method = endpoint.method.toUpperCase();
+  // 清单示例只补充请求元数据，不能携带任何预置付款授权发出探测。
+  const headers = Object.entries(endpoint.example_request?.headers ?? {}).filter(
+    ([name]) => !['payment-signature', 'x-payment'].includes(name.toLowerCase()),
+  );
+  // 自定义媒体类型按大小写不敏感保留，仅对象请求体缺省时补JSON类型。
+  if (inBody && !headers.some(([name]) => name.toLowerCase() === 'content-type')) {
+    headers.push(['Content-Type', 'application/json']);
+  }
+  const headerInit = headers.length ? `\n    headers: ${JSON.stringify(headers)},` : '';
   const properties = keys.length
     ? `{\n${keys.map((k) => `      ${JSON.stringify(k)}: { type: "string" },`).join('\n')}\n    }`
     : '{}';
   const request = inBody
-    ? `  const res = await fetch(${JSON.stringify(fullUrl)}, {
-    method: "${method}",
-    headers: { "Content-Type": "application/json" },
+    ? `  const res = await fetch(${JSON.stringify(fullUrl + queryParams)}, {
+    method: "${method}",${headerInit}
     body: JSON.stringify(args),
     redirect: "error",
   });`
     : `  const url = new URL(${JSON.stringify(fullUrl)});
   for (const [key, value] of Object.entries(args)) url.searchParams.set(key, String(value));
-  const res = await fetch(url, { method: "${method}", redirect: "error" });`;
+  const res = await fetch(url, {
+    method: "${method}",${headerInit}
+    redirect: "error",
+  });`;
 
   return `// Agent tool definition (OpenAI / LangChain function-calling shape).
 // execute() does not sign or pay. On HTTP 402 it returns the decoded x402 terms;
 // approve them in your own wallet code, then retry with a PAYMENT-SIGNATURE header.
+// 清单中的 PAYMENT-SIGNATURE / X-PAYMENT 示例不会被复制到未付款请求。
 function decodePaymentRequired(header: string): unknown {
   const bytes = Uint8Array.from(atob(header.trim()), (c) => c.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes));
