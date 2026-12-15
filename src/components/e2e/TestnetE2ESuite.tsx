@@ -244,9 +244,9 @@ export const TestnetE2ESuite: React.FC = () => {
 
       {/* Main Grid: Test Cases on Left, Console on Right */}
       <div
+        className="testnet-diagnostic-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: '1.2fr 0.8fr',
           gap: '1.5rem',
           alignItems: 'start',
         }}

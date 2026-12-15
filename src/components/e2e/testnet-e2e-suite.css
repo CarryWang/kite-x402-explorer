@@ -1,0 +1,10 @@
+/* 仅调整诊断页的两列；小屏把日志放在场景之后，完整保留结果与操作。 */
+.testnet-diagnostic-grid {
+  grid-template-columns: 1.2fr 0.8fr;
+}
+
+@media (max-width: 640px) {
+  .testnet-diagnostic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
