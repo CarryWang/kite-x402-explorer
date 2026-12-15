@@ -20,6 +20,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   proofCount = 0,
   onOpenProofLogs,
 }) => {
+  // 窄屏只改变现有分组的换行，保留导航、网络选择和日志回调。
   return (
     <header className="navbar">
       <div className="navbar-inner">
@@ -76,8 +77,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '2px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
+        <div className="navbar-controls" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div className="navbar-network-filter" style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '2px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
             <button
               onClick={() => onSelectNetwork('all')}
               style={{
