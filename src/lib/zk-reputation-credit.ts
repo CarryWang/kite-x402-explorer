@@ -39,12 +39,14 @@ export function evaluateAgentCreditLine(
   proof: ZKReputationProof,
   options: CreditEvaluationOptions = {}
 ): CreditLineProfile {
+  // 信用额度必须对应本次校验的固定证明；验证回调只接收独立副本。
+  proof = { ...proof };
   const currentTimestamp = options.currentTimestamp ?? Math.floor(Date.now() / 1000);
   const validScore = Number.isInteger(proof.reputationScore) && proof.reputationScore >= 0 && proof.reputationScore <= 1000;
   const validWindow = Number.isSafeInteger(proof.issuedAtTimestamp) && Number.isSafeInteger(proof.expiresAtTimestamp)
     && proof.issuedAtTimestamp <= proof.expiresAtTimestamp
     && currentTimestamp >= proof.issuedAtTimestamp && currentTimestamp <= proof.expiresAtTimestamp;
-  if (!validScore || !validWindow || !options.verifyAttestation?.(proof)) {
+  if (!validScore || !validWindow || options.verifyAttestation?.({ ...proof }) !== true) {
     return {
       agentAddress: proof.agentAddress,
       tier: 'unverified',
