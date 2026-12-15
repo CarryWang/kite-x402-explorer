@@ -27,6 +27,7 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
 }) => {
 
   const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   const titleId = React.useId();
 
   React.useEffect(() => {
@@ -34,6 +35,7 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
     if (!isOpen || !dialog) return;
     // 原生模态约束Tab并隔离背景；清理覆盖关闭和StrictMode重挂载。
     dialog.showModal();
+    closeButtonRef.current?.focus({ preventScroll: true });
     return () => dialog.close();
   }, [isOpen]);
 
@@ -163,6 +165,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
         {/* Close Button */}
         <button
           type="button"
+          ref={closeButtonRef}
           aria-label="Close submission guide"
           onClick={handleClose}
           style={{
@@ -339,13 +342,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
                 <FileText size={16} color="var(--accent-emerald)" />
                 <strong style={{ fontSize: '0.9rem' }}>services/{manifest.name}/README.md (required)</strong>
               </div>
-              <button
-                className="btn btn-secondary"
-                onClick={() => void navigator.clipboard.writeText(readmeContent)}
-                style={{ fontSize: '0.72rem', padding: '2px 8px' }}
-              >
-                Copy README
-              </button>
+              <ClipboardCopyButton text={readmeContent} label="Copy README" style={{ fontSize: '0.72rem', padding: '2px 8px' }} />
             </div>
             <pre
               className="code-block"

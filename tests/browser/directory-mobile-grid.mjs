@@ -16,7 +16,7 @@ async (page) => {
     network: 'eip155:2368',
     pay_to: `0x${'1'.repeat(40)}`,
     upstream: { name: 'Offline fixture', url: 'https://upstream.example' },
-    endpoints: [{ method: 'GET', path: '/v1/data', summary: 'Read fixture data', price_usd: '0.001' }],
+    endpoints: [{ method: 'GET', path: '/v1/data', summary: 'Read fixture data', example_request: {}, price_usd: '0.001' }],
     categories: ['data'],
     tags: ['layout'],
   }));

@@ -2,7 +2,7 @@
 async(page)=>{
   const origin='http://127.0.0.1:5224',results=[],pageErrors=[];
   let initialYamlSHA256;
-  const service={schema:1,name:'alpha-data',display_name:'Alpha Data',status:'testnet',description:'Synthetic offline responsive builder fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://alpha-data.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline fixture',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read fixture data',price_usd:'0.003'}],categories:['data'],tags:['fixture']};
+  const service={schema:1,name:'alpha-data',display_name:'Alpha Data',status:'testnet',description:'Synthetic offline responsive builder fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://alpha-data.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline fixture',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read fixture data',example_request:{},price_usd:'0.003'}],categories:['data'],tags:['fixture']};
   page.setDefaultTimeout(5000);page.on('pageerror',e=>pageErrors.push(String(e)));
   await page.context().route('**/*',route=>{
     const url=new URL(route.request().url());

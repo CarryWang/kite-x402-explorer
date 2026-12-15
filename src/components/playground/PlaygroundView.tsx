@@ -259,7 +259,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         };
         if (isCurrent()) {
           setResponseStatus(502);
-          setTxHash('');
           setResponseBody(JSON.stringify(errorDetail, null, 2));
         }
 
@@ -307,7 +306,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         };
         if (isCurrent()) {
           setResponseStatus(400);
-          setTxHash('');
           setResponseBody(JSON.stringify(expiredDetail, null, 2));
         }
 
@@ -393,7 +391,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         },
       };
       if (isCurrent()) {
-        setTxHash('');
         setResponseStatus(200);
         setResponseBody(JSON.stringify(fallbackData, null, 2));
       }

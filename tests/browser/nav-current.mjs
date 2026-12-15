@@ -2,7 +2,7 @@
 async(page)=>{
   const origin='http://127.0.0.1:5234',results=[],pageErrors=[];
   let forbiddenCalls=0;
-  const base={schema:1,status:'testnet',description:'Synthetic offline navigation fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://offline.example',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read offline fixture data',price_usd:'0.003'}],categories:['data'],tags:['fixture']};
+  const base={schema:1,status:'testnet',description:'Synthetic offline navigation fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://offline.example',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read offline fixture data',example_request:{},price_usd:'0.003'}],categories:['data'],tags:['fixture']};
   const services=[{...base,name:'alpha-testnet',display_name:'Alpha Testnet',network:'eip155:2368'},{...base,name:'beta-mainnet',display_name:'Beta Mainnet',status:'live',network:'eip155:2366'}];
   page.setDefaultTimeout(5000);
   page.on('pageerror',error=>pageErrors.push(String(error)));

@@ -20,7 +20,10 @@ test('raw and exported records reject malformed optional signature components', 
     const candidate = { ...proof, eip3009Details: { ...proof.eip3009Details!, ...fields } } as unknown as PaymentProofRecord;
     assert.equal(isProofRecord(candidate), false, JSON.stringify(fields));
     assert.equal(parseAndValidateReceipt(candidate).valid, false);
-    assert.equal(parseAndValidateReceipt(buildVerifiableReceipt(candidate)).valid, false);
+    assert.throws(() => buildVerifiableReceipt(candidate), /Invalid EIP-3009/);
+    const receipt = buildVerifiableReceipt(proof);
+    Object.assign(receipt.payment.authorization, fields);
+    assert.equal(parseAndValidateReceipt(receipt).valid, false);
   }
 });
 
@@ -42,5 +45,5 @@ test('storage reads and imports exclude malformed components through the same ga
     getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; },
   } });
   assert.deepEqual(getStoredProofs(), [proof]);
-  assert.deepEqual(importProofs([{ ...invalid, id: 'incoming' }]), { added: 0, total: 1 });
+  assert.deepEqual(importProofs([{ ...invalid, id: 'incoming' }]), { added: 0, skipped: 0, total: 1 });
 });

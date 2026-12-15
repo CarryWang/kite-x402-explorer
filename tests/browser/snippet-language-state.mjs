@@ -3,7 +3,7 @@ async(page)=>{
   const origin='http://127.0.0.1:5236',results=[],pageErrors=[];
   const tabs=['cURL','TypeScript','Python','Go','Rust','Agent Tool','Swarm DAG','State Channel'];
   let forbiddenCalls=0;
-  const service={schema:1,name:'alpha-data',display_name:'Alpha Data',status:'testnet',description:'Synthetic offline snippet selector fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://alpha-data.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline fixture',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read fixture data',price_usd:'0.003'}],categories:['data'],tags:['fixture']};
+  const service={schema:1,name:'alpha-data',display_name:'Alpha Data',status:'testnet',description:'Synthetic offline snippet selector fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://alpha-data.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline fixture',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read fixture data',example_request:{},price_usd:'0.003'}],categories:['data'],tags:['fixture']};
   page.setDefaultTimeout(5000);page.on('pageerror',error=>pageErrors.push(String(error)));
   await page.context().route('**/*',route=>{
     const url=new URL(route.request().url());

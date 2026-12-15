@@ -3,7 +3,7 @@ async (page) => {
   const origin='http://127.0.0.1:5227';
   const results=[],pageErrors=[],snapshots=[];
   let forbiddenCalls=0;
-  const service={schema:1,name:'alpha-data',display_name:'Alpha Data',status:'testnet',description:'Synthetic offline submission dialog fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://alpha-data.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline fixture',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read fixture data',price_usd:'0.003'}],categories:['data'],tags:['fixture']};
+  const service={schema:1,name:'alpha-data',display_name:'Alpha Data',status:'testnet',description:'Synthetic offline submission dialog fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://alpha-data.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline fixture',url:'https://upstream.example'},endpoints:[{method:'GET',path:'/v1/data',summary:'Read fixture data',example_request:{},price_usd:'0.003'}],categories:['data'],tags:['fixture']};
   page.setDefaultTimeout(5000);await page.setViewportSize({width:1440,height:1100});
   page.on('pageerror',error=>pageErrors.push(String(error)));
   await page.context().route('**/*',route=>{
@@ -89,7 +89,9 @@ async (page) => {
       });
       const texts=await card().locator('pre').allTextContents();
       const href=await card().getByRole('link',{name:'Open Direct GitHub PR',exact:true}).getAttribute('href');
-      check(texts.length===2&&texts[0].includes('git clone https://github.com/gokite-ai/kite-x402-services.git')&&texts[1].includes('New x402 Service Registration'),'Generated submission content missing');
+      check(texts.length===3&&texts[0].includes('gh repo fork gokite-ai/kite-x402-services --clone')&&
+        texts[0].includes('README.md')&&texts[1].includes('Autonomous Reasoning & Decision Engine')&&
+        texts[2].includes('New x402 Service Registration'),'Generated submission content missing');
       const payloadSHA256=await page.evaluate(async value=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join(''),JSON.stringify({texts,href}));
       const geometry=await card().evaluate(element=>{const b=element.getBoundingClientRect();return {width:b.width,height:b.height,left:b.left,top:b.top,fontSize:getComputedStyle(element).fontSize};});
       snapshots.push({width,payloadSHA256,geometry});

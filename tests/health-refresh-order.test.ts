@@ -168,3 +168,26 @@ test('storage denial keeps the current observed result usable', async t => {
   assert.equal(h.probing(), false);
   assert.equal(h.cache(), undefined);
 });
+
+test('equivalent directory refreshes keep the current batch and a source switch drops its evidence', async t => {
+  const h = setup(t);
+  const demo = {source: 'demo', coalesce: true} as const;
+  const service = services[0];
+  const current = h.controller.refreshAll([service], demo);
+  const refresh = h.controller.refreshAll([{...service, description: 'Updated'}], demo);
+  assert.equal(h.pending.length, 1);
+  h.respond(0, service);
+  await Promise.all([current, refresh]);
+  assert.equal(h.state()[service.name].status, 'healthy');
+
+  const manual = h.controller.refreshOne(service);
+  const official = h.controller.refreshAll([service], {source: 'official', coalesce: true});
+  assert.equal(h.state()[service.name], undefined);
+  h.respond(1, service);
+  await manual;
+  assert.equal(h.state()[service.name], undefined);
+  h.respond(2, service, 503);
+  await official;
+  assert.equal(h.state()[service.name].status, 'down');
+  assert.equal(h.cache()[service.name].status, 'down');
+});

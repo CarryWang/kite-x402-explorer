@@ -6,7 +6,8 @@ const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v1';
 const MAX_CONCURRENT_PROBES = 4;
 const waitingForSlot: (() => void)[] = [];
 let activeProbes = 0;
-type HealthMap = Record<string, ServiceHealthStatus>;
+type HealthMap = Record<string, ServiceHealthStatus & { targetKey?: string }>;
+type DirectorySource = 'demo' | 'official' | null;
 const EXPECTED_ASSETS: Record<string,string> = {
   'eip155:2368':'0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A',
   'eip155:2366':'0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
@@ -157,30 +158,38 @@ export function createHealthRefreshController(
 ) {
   let health = {...initial};
   let active = true;
-  let batch: symbol | null = null;
+  let batch: AbortController | null = null;
+  let source: DirectorySource = null;
   let targets: Map<string, string> | null = null;
   const requests = new Map<string, symbol>();
   const targetKey = (service: ServiceManifest) =>
-    JSON.stringify([service.name, service.base_url ?? '', service.network]);
+    JSON.stringify([source, service.name, service.base_url ?? '', service.network]);
   const publish = () => onChange(health, batch !== null);
   const accept = (service: ServiceManifest, token: symbol, result: ServiceHealthStatus) => {
     if (!active || requests.get(service.name) !== token ||
         targets?.get(service.name) !== targetKey(service) || result.serviceName !== service.name) return false;
-    health = {...health, [service.name]: result};
+    health = {...health, [service.name]: {...result, targetKey: targetKey(service)}};
     return true;
   };
 
   return {
-    async refreshAll(services: ServiceManifest[]): Promise<void> {
+    async refreshAll(
+      services: ServiceManifest[],
+      options: {source: DirectorySource; coalesce?: boolean} = {source: 'demo'},
+    ): Promise<void> {
       if (!active) return;
+      source = options.source;
       const snapshot = services.map(service => ({...service}));
       const nextTargets = new Map(snapshot.map(service => [service.name, targetKey(service)]));
-      // 目录更新后移除旧目标的状态；同一目标的既有观测在刷新期间仍可显示。
-      health = Object.fromEntries(Object.entries(health).filter(([name]) =>
-        nextTargets.has(name) && (targets === null || targets.get(name) === nextTargets.get(name))));
+      // A metadata-only directory refresh must let an in-flight batch finish.
+      if (options.coalesce && batch && targets?.size === nextTargets.size &&
+          snapshot.every(service => targets?.get(service.name) === nextTargets.get(service.name))) return;
+      batch?.abort();
+      health = Object.fromEntries(Object.entries(health).filter(([name, result]) =>
+        nextTargets.has(name) && result.targetKey === nextTargets.get(name)));
       targets = nextTargets;
       requests.clear();
-      const token = Symbol('health batch');
+      const token = new AbortController();
       batch = token;
       const work = snapshot.map(service => {
         const request = Symbol(service.name);
@@ -190,10 +199,12 @@ export function createHealthRefreshController(
       publish();
       try {
         const observations = await Promise.all(work.map(async item =>
-          ({...item, result: await probeServiceHealth(item.service)})));
+          ({...item, result: await probeServiceHealth(item.service, token.signal)})));
         if (!active || batch !== token) return;
         for (const item of observations) accept(item.service, item.request, item.result);
         cacheHealthMap(health);
+      } catch (error) {
+        if (!token.signal.aborted) throw error;
       } finally {
         // 较早批次结束不能撤销较新批次的忙碌状态，也不能在卸载后更新页面。
         if (active && batch === token) {
@@ -215,6 +226,7 @@ export function createHealthRefreshController(
     },
     dispose(): void {
       active = false;
+      batch?.abort();
       batch = null;
       requests.clear();
     },

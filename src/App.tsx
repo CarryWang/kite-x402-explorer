@@ -63,12 +63,11 @@ export const App: React.FC = () => {
   // Health prober state
   const [healthMap, setHealthMap] = useState<Record<string, ServiceHealthStatus>>(getCachedHealthMap);
   const [isProbing, setIsProbing] = useState<boolean>(false);
-  const activeBatch = useRef<{services: ServiceManifest[]; controller: AbortController} | null>(null);
   const [autoRefreshInterval, setAutoRefreshInterval] = useState<HealthAutoRefreshInterval>(30);
   const initialHealth = useRef(healthMap);
   const healthRefresh = useRef<ReturnType<typeof createHealthRefreshController> | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = createHealthRefreshController(initialHealth.current, (health, probing) => {
       setHealthMap(health);
       setIsProbing(probing);
@@ -86,6 +85,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    let snapshotSource: DirectoryProvenance['source'] | null = null;
     let hasSnapshot = false;
     let lastSnapshotCount = 0;
     const refresh = async () => {
@@ -94,6 +94,13 @@ export const App: React.FC = () => {
         if (active) {
           const merged = new Map(directory.services.map(service => [service.name,service]));
           for (const [name,service] of localServices.current) merged.set(name,service);
+          if (snapshotSource !== directory.registry.source) {
+            setSelectedService(null);
+            setPlaygroundTarget(null);
+          } else {
+            setSelectedService(previous => previous ? merged.get(previous.name) ?? null : null);
+          }
+          snapshotSource = directory.registry.source;
           hasSnapshot = true;
           lastSnapshotCount = merged.size;
           setServices([...merged.values()]);
@@ -107,7 +114,14 @@ export const App: React.FC = () => {
         if (active) {
           const failedRegistry = error instanceof DirectoryLoadError ? error.registry : null;
           const message = error instanceof Error ? error.message : String(error);
-          setRegistry(previous => previous
+          if (failedRegistry && snapshotSource !== failedRegistry.source) {
+            snapshotSource = failedRegistry.source;
+            hasSnapshot = false;
+            setServices([...localServices.current.values()]);
+            setSelectedService(null);
+            setPlaygroundTarget(null);
+          }
+          setRegistry(previous => previous && (!failedRegistry || previous.source === failedRegistry.source)
             ? {...previous, stale:true, error:failedRegistry?.error ?? message}
             : failedRegistry);
           setDirectoryState({
@@ -127,11 +141,12 @@ export const App: React.FC = () => {
   // Run batch probe across all services
   const handleRunBatchProbe = useCallback(async () => {
     try {
-      await healthRefresh.current?.refreshAll(services);
+      if (directorySource === null && services.length === 0) return;
+      await healthRefresh.current?.refreshAll(services, {source: directorySource, coalesce: true});
     } catch (err) {
       console.error('Batch probing error:', err);
     }
-  }, [services]);
+  }, [services, directorySource]);
 
   // Re-check an individual service
   const handleProbeSingle = useCallback(async (service: ServiceManifest) => {
@@ -142,17 +157,13 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void handleRunBatchProbe();
   }, [handleRunBatchProbe]);
 
   useEffect(() => {
     const unsubscribeProofs = subscribeToProofs((updated) => setProofCount(updated.length));
-    return () => {
-      unsubscribeProofs();
-      activeBatch.current?.controller.abort();
-      activeBatch.current = null;
-    };
+    return unsubscribeProofs;
   }, []);
 
   // Auto-refresh interval effect

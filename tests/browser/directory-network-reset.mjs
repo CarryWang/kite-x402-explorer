@@ -2,7 +2,7 @@
 async(page)=>{
   const origin='http://127.0.0.1:5248',results=[],pageErrors=[];
   let forbiddenCalls=0;
-  const base={schema:1,status:'testnet',description:'Synthetic offline directory filter fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://offline.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline',url:'https://upstream.example'},tags:['fixture'],endpoints:[{method:'GET',path:'/v1/offline',summary:'Offline directory example',price_usd:'0.001'}]};
+  const base={schema:1,status:'testnet',description:'Synthetic offline directory filter fixture.',maintainer:{github:'fixture-maintainer'},base_url:'https://offline.example',network:'eip155:2368',pay_to:`0x${'1'.repeat(40)}`,upstream:{name:'Offline',url:'https://upstream.example'},tags:['fixture'],endpoints:[{method:'GET',path:'/v1/offline',summary:'Offline directory example',example_request:{},price_usd:'0.001'}]};
   const services=[{...base,name:'alpha-data',display_name:'Alpha Data',categories:['data']},{...base,name:'beta-finance',display_name:'Beta Finance',categories:['finance']}];
   page.setDefaultTimeout(5000);page.on('pageerror',error=>pageErrors.push(String(error)));
   await page.context().route('**/*',route=>{

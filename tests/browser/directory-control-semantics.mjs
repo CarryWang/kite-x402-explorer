@@ -16,7 +16,7 @@ async (page) => {
     base_url: `https://${name}.example`, network: 'eip155:2368',
     pay_to: `0x${'1'.repeat(40)}`,
     upstream: { name: 'Offline fixture', url: 'https://upstream.example' },
-    endpoints: [{ method: 'GET', path: '/v1/data', summary: 'Read synthetic fixture data', price_usd: price }],
+    endpoints: [{ method: 'GET', path: '/v1/data', summary: 'Read synthetic fixture data', example_request: {}, price_usd: price }],
     categories: [category], tags: ['controls'],
   }));
   page.setDefaultTimeout(6000);

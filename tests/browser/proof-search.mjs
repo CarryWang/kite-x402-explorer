@@ -29,7 +29,7 @@ async (page) => {
     maintainer: { github: 'fixture-maintainer' }, base_url: 'https://offline.example',
     network: 'eip155:2368', pay_to: address('1'),
     upstream: { name: 'Offline', url: 'https://upstream.example' },
-    endpoints: [{ method: 'GET', path: '/v1/data', summary: 'Read offline fixture data', price_usd: '0.003' }],
+    endpoints: [{ method: 'GET', path: '/v1/data', summary: 'Read offline fixture data', example_request: {}, price_usd: '0.003' }],
     categories: ['data'], tags: ['fixture'],
   };
   const results = [];

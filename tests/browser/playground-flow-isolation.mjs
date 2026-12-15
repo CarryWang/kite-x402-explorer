@@ -41,7 +41,7 @@ async (page) => {
       method: 'GET',
       path: '/v1/' + path,
       summary: 'Fixture endpoint ' + path,
-      price_usd: '0.001',
+      example_request: {}, price_usd: '0.001',
     })),
   });
   const makeGate = () => {
@@ -291,7 +291,7 @@ async (page) => {
             .nth(0)
             .selectOption('flow-fixture-b');
         else if (mode === 'quote_endpoint')
-          await page.getByRole('combobox').nth(1).selectOption('/v1/b');
+          await page.getByRole('combobox').nth(1).selectOption('GET /v1/b');
         else if (mode === 'catalog_changed_quote') {
           state.services[0] = {
             ...state.services[0],
@@ -409,12 +409,12 @@ async (page) => {
             (mode === 'timer_upstream-502' ? 'aborted_502' : 'expired_sig');
         observed.savedOriginalAttempt = saved.length === 1;
       } else if (mode === 'catalog_same') {
-        await page.getByRole('combobox').nth(1).selectOption('/v1/b');
+        await page.getByRole('combobox').nth(1).selectOption('GET /v1/b');
         await quoteReady();
         await refreshDirectory();
         observed = await read();
         passed =
-          observed.endpoint === '/v1/b' &&
+          observed.endpoint === 'GET /v1/b' &&
           observed.signEnabled &&
           observed.quoteShown;
       } else {
