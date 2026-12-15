@@ -83,6 +83,8 @@ export function evaluateDataAttestation(
   baseFeeUnits: bigint = 500_000_000_000_000n, // 0.0005 pieUSD
   verifyTrustedAttestation?: (record: DataAttestationRecord) => boolean
 ): AttestationVerificationResult {
+  // 定价与可信验证绑定同一记录，验证器修改参数不改变费用或数据集归属。
+  record = { ...record };
   if (!record.datasetId || record.datasetId.trim().length === 0) {
     return {
       isValid: false,
@@ -157,7 +159,7 @@ export function evaluateDataAttestation(
   // must check an authenticated provider attestation and a trusted anchor.
   let verified = false;
   try {
-    verified = verifyTrustedAttestation?.(record) === true;
+    verified = verifyTrustedAttestation?.({ ...record }) === true;
   } catch {
     verified = false;
   }
