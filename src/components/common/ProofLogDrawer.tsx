@@ -131,6 +131,37 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
     [auditReport],
   );
 
+  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    // 原生模态隔离背景焦点；清理同时覆盖关闭和StrictMode重挂载，不改日志状态。
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
+
+  const handleClose = () => {
+    // 元素移除前关闭，浏览器才会把焦点还给本次实际打开抽屉的按钮。
+    dialogRef.current?.close();
+    onClose();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+    )).filter((element) => element.getClientRects().length > 0);
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    // 只循环可见控件，隐藏的文件选择器不参与；保留浏览器的组合键导航。
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
+
   if (!isOpen) return null;
 
   const filteredProofs = proofs.filter((p) => {
@@ -179,17 +210,33 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   };
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
+      className="proof-log-dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={handleKeyDown}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         backgroundColor: 'rgba(0, 0, 0, 0.75)',
         backdropFilter: 'blur(8px)',
         zIndex: 300,
-        display: 'flex',
+        width: '100%',
+        height: '100%',
+        maxWidth: 'none',
+        maxHeight: 'none',
+        margin: 0,
+        padding: 0,
+        border: 0,
+        color: 'inherit',
         justifyContent: 'flex-end',
       }}
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         style={{
@@ -220,7 +267,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             <ShieldCheck size={20} color="var(--accent-cyan)" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>Persistent Proof Logs</h3>
+                <h3 id={titleId} style={{ fontSize: '1.1rem', fontWeight: 700 }}>Persistent Proof Logs</h3>
                 <span
                   style={{
                     fontSize: '0.75rem',
@@ -291,7 +338,9 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               </>
             )}
             <button
-              onClick={onClose}
+              type="button"
+              aria-label="Close proof logs"
+              onClick={handleClose}
               style={{
                 background: 'var(--bg-tertiary)',
                 border: '1px solid var(--border-glass)',
@@ -734,6 +783,6 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };
