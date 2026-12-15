@@ -10,6 +10,8 @@ import { OfficialRegistry } from './official-registry.js';
 import { parseServerConfig } from './config.js';
 import { probeRegisteredService } from './service-probe.js';
 import { createOperationalMetrics } from './operational-metrics.js';
+import { createRequestRateLimiter } from './rate-limit.js';
+import { apiContentPolicy, browserSecurityHeaders } from './browser-security.js';
 
 dotenv.config();
 
@@ -19,14 +21,23 @@ const config = parseServerConfig(process.env);
 const { registrySource, registryCommit, allowedOrigins } = config;
 const metrics = createOperationalMetrics();
 
-app.use(cors({
-  exposedHeaders: ['PAYMENT-REQUIRED', 'PAYMENT-RESPONSE', 'payment-required', 'payment-response'],
+app.disable('x-powered-by');
+app.use(browserSecurityHeaders);
+app.use('/api', apiContentPolicy);
+app.use('/api', cors({
+  origin: config.corsAllowedOrigins,
+  methods: ['GET', 'HEAD', 'POST'],
+  allowedHeaders: ['Accept', 'Content-Type', 'Payment-Signature'],
+  exposedHeaders: ['Payment-Required', 'Payment-Response', 'Retry-After'],
 }));
 app.get('/api/metrics', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(metrics.snapshot());
 });
 app.use('/api', metrics.track);
+
+app.use('/api/proxy', createRequestRateLimiter({ peerLimit: 120, processLimit: 600 }));
+app.use('/api/probe', createRequestRateLimiter({ peerLimit: 600, processLimit: 3000 }));
 
 app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
   if (!['GET', 'HEAD', 'POST'].includes(req.method)) {

@@ -7,6 +7,7 @@ export type ServerConfig = {
   registryCommit: string | undefined;
   allowedOrigins: string[];
   officialProbeAllowedOrigins: string[];
+  corsAllowedOrigins: string[];
 };
 
 function parseOrigin(value: string, setting: string): string {
@@ -44,6 +45,7 @@ export function parseServerConfig(
     registrySource: source,
     registryCommit: commit,
     officialProbeAllowedOrigins: readOrigins(env, 'OFFICIAL_PROBE_ALLOWED_ORIGINS'),
+    corsAllowedOrigins: readOrigins(env, 'CORS_ALLOWED_ORIGINS'),
     allowedOrigins: [...new Set([
       ...registeredUrls.map(value => new URL(value).origin),
       new URL(FACILITATOR_URL).origin,

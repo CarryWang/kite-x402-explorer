@@ -8,6 +8,7 @@ test('server config supplies demo defaults and unique registered origins', () =>
   const config = parseServerConfig({}, registeredUrls);
   assert.equal(config.registrySource, 'demo');
   assert.equal(config.registryCommit, undefined);
+  assert.deepEqual(config.corsAllowedOrigins, []);
   assert.deepEqual(config.allowedOrigins, [
     'https://service.example',
     'https://facilitator.pieverse.io',
@@ -71,4 +72,16 @@ test('official probes require a dedicated allowlist and do not grant generic rel
     () => parseServerConfig({...env, OFFICIAL_PROBE_ALLOWED_ORIGINS:'https://probe.example/healthz'}),
     /OFFICIAL_PROBE_ALLOWED_ORIGINS/,
   );
+});
+
+test('browser CORS uses an independent allowlist of exact HTTPS origins', () => {
+  const env = {
+    CORS_ALLOWED_ORIGINS: ' https://ui.example:8443,https://dashboard.example,https://dashboard.example:443 ',
+  };
+  const config = parseServerConfig(env, registeredUrls);
+  assert.deepEqual(config.corsAllowedOrigins, ['https://ui.example:8443', 'https://dashboard.example']);
+  assert.equal(config.allowedOrigins.includes('https://dashboard.example'), false);
+  for (const origin of ['*', 'null', 'http://ui.example', 'https://ui.example/page']) {
+    assert.throws(() => parseServerConfig({CORS_ALLOWED_ORIGINS: origin}), /CORS_ALLOWED_ORIGINS/);
+  }
 });

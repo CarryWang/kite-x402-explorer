@@ -110,6 +110,12 @@ The in-process seller test compares buyer and seller balances and the transfer l
 
 `GET /api/health` returns HTTP 200 as soon as the process can answer requests. Use `GET /api/ready` to check directory readiness. Demo mode starts ready. Official mode returns HTTP 503 until it loads a valid snapshot and after any failed refresh. Readiness checks start a refresh when one is due and return the current snapshot status immediately. The registry shares in-flight refreshes and backs off after a failure.
 
+### Browser access
+
+The bundled app uses the same origin as the API in production, and Vite proxies API requests during development. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact HTTPS origins for separate browser clients. Those clients can use GET, HEAD, and POST with Accept, Content-Type, and Payment-Signature headers. The API exposes Payment-Required, Payment-Response, and Retry-After to allowed origins.
+
+The document content security policy permits the configured testnet RPC and facilitator for diagnostics and the Google Fonts assets used by the UI. The manifest validator requires `unsafe-eval` for its browser-side Ajv compilation. API responses carry a sandbox policy when opened as documents.
+
 ### Prerequisites
 - Node.js >= 20
 - npm >= 10
@@ -159,8 +165,19 @@ After starting the container, run `npm run test:production` to verify the health
 endpoint, service registry, manifest validation, mock x402 challenge, and built SPA
 assets. Set `SMOKE_BASE_URL` if the server uses a different address or port.
 
-CI runs the tests and build, then runs these smoke checks inside the production
-Docker image with external networking disabled.
+Run `npm run report:bundle` after a build to measure JavaScript and CSS asset
+sizes. The gzip totals sum the compressed size of each file.
+
+CI runs the smoke checks and reports the packaged bundle sizes inside the
+production Docker container with networking disabled. To reproduce that check
+after building the image, run:
+
+```bash
+docker run --rm --detach --network none --name kite-packaging-check kite-x402-explorer
+docker exec -i kite-packaging-check node --input-type=module < scripts/smoke-production.mjs
+docker exec -i kite-packaging-check node --input-type=module < scripts/report-bundle-size.mjs
+docker stop kite-packaging-check
+```
 
 Directory health refreshes share a page-scoped request order: only the latest
 request for each service can update the displayed observation and session cache.
@@ -284,9 +301,10 @@ holds its slot until both upstream requests finish, and excess requests receive
 HTTP 503 with reason `probe_busy`.
 
 The service detail panel shows network and facilitator evidence independently.
-Missing or unprobed observations show `Not verified`; a false check also remains
-`Not verified`, rather than claiming the facilitator is reachable or unreachable.
+Missing or unprobed observations and false checks show `Not verified`.
 Positive indicators require an observed result with that specific check set to true.
+
+The public relay and probe each use a fixed 60-second window. `/api/proxy` allows 120 requests per TCP peer and 600 per process. `/api/probe` allows 600 requests per TCP peer and 3,000 per process. Excess requests return HTTP 429 with `Retry-After` in seconds. Through a reverse proxy, callers share the quota for that proxy's connection address.
 
 Health checks request the registered service `/healthz` and the facilitator `/supported`. Missing evidence, network errors and non-success responses do not fall back to simulated health. Demo settlement remains separate. The relay permits registered service origins and operator-configured `OUTBOUND_ALLOWED_ORIGINS` only (comma-separated HTTPS origins). It accepts GET, HEAD, and POST, limits JSON request bodies to 64 KiB, and forwards only Accept, JSON Content-Type, and a bounded PAYMENT-SIGNATURE header. DNS results must all be public and are pinned to the outbound socket. Redirects are refused. Each request has a three-second deadline covering DNS, headers and body, and a 1 MiB response cap. These probes verify advertised readiness, not a funded settlement.
 
