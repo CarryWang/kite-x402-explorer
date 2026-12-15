@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
 import { decodePaymentRequiredHeader } from '../../lib/x402-decoder.js';
 import type { X402ChallengePayload } from '../../types/x402.js';
@@ -23,6 +23,12 @@ function endpointKey(endpoint: ServiceEndpoint): string {
   return endpoint.method + ' ' + endpoint.path;
 }
 
+function targetKey(service: ServiceManifest | null, endpoint: ServiceEndpoint | null): string {
+  return JSON.stringify([service?.name, service?.network, service?.pay_to, service?.base_url,
+    service?.endpoints.map(item => [item.method, item.path, item.price_usd]),
+    endpoint?.method, endpoint?.path, endpoint?.price_usd]);
+}
+
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   services,
   selectedService: initialService,
@@ -35,6 +41,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     initialEndpoint || currentService?.endpoints[0] || services[0].endpoints[0]
   );
   const [activeSigner, setActiveSigner] = useState<WalletSigner | null>(null);
+  const generation = useRef(0);
+  const mounted = useRef(false);
+  const beginOperation = () => {
+    const current = ++generation.current;
+    return () => mounted.current && generation.current === current;
+  };
 
   const tracker = React.useMemo(() => new ProtocolPerformanceTracker(), []);
   const [latencyTimers, setLatencyTimers] = useState<{
@@ -43,13 +55,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     settleMs?: number;
     totalMs?: number;
   }>({});
-
-  useEffect(() => {
-    if (initialService) {
-      setCurrentService(initialService);
-      setCurrentEndpoint(initialEndpoint || initialService.endpoints[0]);
-    }
-  }, [initialService, initialEndpoint]);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loading, setLoading] = useState(false);
@@ -80,8 +85,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
   };
 
-  const resetPlayground = () => {
+  const resetPlayground = useCallback(() => {
+    // 失效的是旧流程的页面写入，已发出请求的对账记录仍须保留。
+    generation.current++;
     setStep(1);
+    setLoading(false);
+    setLatencyTimers({});
     setChallengePayload(null);
     setRaw402Header('');
     setSimulatedSignature('');
@@ -89,10 +98,33 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setResponseBody('');
     setAuditVerdict(null);
     setChallengeSource(null);
-  };
+  }, []);
+
+  const selectedTarget = targetKey(initialService, initialEndpoint);
+  const previousTarget = useRef(selectedTarget);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; generation.current++; };
+  }, []);
+
+  useEffect(() => {
+    if (!initialService) return;
+    setCurrentService(initialService);
+    if (previousTarget.current !== selectedTarget) {
+      previousTarget.current = selectedTarget;
+      setCurrentEndpoint(initialEndpoint || initialService.endpoints[0]);
+      resetPlayground();
+    } else {
+      // 相同清单的定期刷新不能打断流程或把用户所选端点退回第一项。
+      setCurrentEndpoint(previous => initialService.endpoints.find(item =>
+        item.method === previous.method && item.path === previous.path)
+        || initialEndpoint || initialService.endpoints[0]);
+    }
+  }, [initialService, initialEndpoint, selectedTarget, resetPlayground]);
 
   // Step 1: Initial Request returning 402
   const handleTriggerInitialRequest = async () => {
+    const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
     try {
@@ -101,6 +133,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         method: currentEndpoint.method,
         headers: { Accept: 'application/json' },
       });
+      if (!isCurrent()) return;
 
       const header402 = res.headers.get('payment-required') || res.headers.get('PAYMENT-REQUIRED');
       if (header402) {
@@ -114,11 +147,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         }
         setResponseStatus(res.status);
         const body = await res.json().catch(() => ({}));
-        setResponseBody(JSON.stringify(body, null, 2));
+        if (isCurrent()) setResponseBody(JSON.stringify(body, null, 2));
       } else {
         throw new Error('No payment-required header received');
       }
     } catch {
+      if (!isCurrent()) return;
       // Offline fallback: generate conforming 402 challenge
       setChallengeSource('fallback');
       // Same endpoint-priced challenge the server simulator issues.
@@ -140,10 +174,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )
       );
     } finally {
-      const probeElapsed = Math.round(performance.now() - t0);
-      setLatencyTimers((prev) => ({ ...prev, probeMs: probeElapsed }));
-      setStep(2);
-      setLoading(false);
+      if (isCurrent()) {
+        const probeElapsed = Math.round(performance.now() - t0);
+        setLatencyTimers((prev) => ({ ...prev, probeMs: probeElapsed }));
+        setStep(2);
+        setLoading(false);
+      }
     }
   };
 
@@ -154,6 +190,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       return;
     }
 
+    const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
     try {
@@ -173,16 +210,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         tokenVersion: accept.extra?.version,
         signTypedDataFn: activeSigner.signTypedData,
       });
+      if (!isCurrent()) return;
 
       setSimulatedSignature(result.base64Header);
       setStep(3);
     } catch (err) {
       console.error('Signing failed:', err);
-      alert('Signing failed or rejected: ' + String(err));
+      if (isCurrent()) alert('Signing failed or rejected: ' + String(err));
     } finally {
-      const signElapsed = Math.round(performance.now() - t0);
-      setLatencyTimers((prev) => ({ ...prev, signMs: signElapsed }));
-      setLoading(false);
+      if (isCurrent()) {
+        const signElapsed = Math.round(performance.now() - t0);
+        setLatencyTimers((prev) => ({ ...prev, signMs: signElapsed }));
+        setLoading(false);
+      }
     }
   };
 
@@ -199,6 +239,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   // Step 3: Settle with PAYMENT-SIGNATURE and retrieve 200 OK (with failure protection handling)
   const handleSendPaidRequest = async () => {
     if (!simulatedSignature) return;
+    const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
     const auth = extractAuthFromSig();
@@ -206,7 +247,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     // 1. Simulate Edge Case: Upstream 502 Failure
     if (errorMode === 'upstream-502') {
       setTimeout(() => {
-        setResponseStatus(502);
         const errorDetail = {
           error: 'upstream_unreachable',
           status: 502,
@@ -217,7 +257,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             reason: 'upstream_status_ge_400',
           },
         };
-        setResponseBody(JSON.stringify(errorDetail, null, 2));
+        if (isCurrent()) {
+          setResponseStatus(502);
+          setTxHash('');
+          setResponseBody(JSON.stringify(errorDetail, null, 2));
+        }
 
         saveProof({
           serviceName: currentService.name,
@@ -243,7 +287,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           responseBodySnippet: JSON.stringify(errorDetail),
         });
 
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }, 600);
       return;
     }
@@ -251,7 +295,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     // 2. Simulate Edge Case: Signature Expired
     if (errorMode === 'expired-sig') {
       setTimeout(() => {
-        setResponseStatus(400);
         const expiredDetail = {
           error: 'facilitator_rejected',
           status: 400,
@@ -262,7 +305,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             reason: 'signature_expired',
           },
         };
-        setResponseBody(JSON.stringify(expiredDetail, null, 2));
+        if (isCurrent()) {
+          setResponseStatus(400);
+          setTxHash('');
+          setResponseBody(JSON.stringify(expiredDetail, null, 2));
+        }
 
         saveProof({
           serviceName: currentService.name,
@@ -288,7 +335,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           responseBodySnippet: JSON.stringify(expiredDetail),
         });
 
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }, 600);
       return;
     }
@@ -305,9 +352,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       });
 
       const body = await res.json().catch(() => ({}));
-      setResponseStatus(res.status);
-      setResponseBody(JSON.stringify(body, null, 2));
 
+      if (isCurrent()) {
+        setResponseStatus(res.status);
+        setResponseBody(JSON.stringify(body, null, 2));
+      }
       saveProof({
         serviceName: currentService.name,
         serviceDisplayName: currentService.display_name,
@@ -333,7 +382,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       });
     } catch {
       // Fallback response simulation
-      setResponseStatus(200);
       const fallbackData = {
         success: true,
         service: currentService.name,
@@ -344,7 +392,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           simulated: true,
         },
       };
-      setResponseBody(JSON.stringify(fallbackData, null, 2));
+      if (isCurrent()) {
+        setTxHash('');
+        setResponseStatus(200);
+        setResponseBody(JSON.stringify(fallbackData, null, 2));
+      }
 
       saveProof({
         serviceName: currentService.name,
@@ -375,11 +427,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       const signMs = latencyTimers.signMs || 0;
       const totalMs = probeMs + signMs + settleElapsed;
 
-      setLatencyTimers((prev) => ({
-        ...prev,
-        settleMs: settleElapsed,
-        totalMs,
-      }));
+      if (isCurrent()) {
+        setLatencyTimers((prev) => ({ ...prev, settleMs: settleElapsed, totalMs }));
+      }
 
       tracker.recordMetric({
         serviceName: currentService.name,
@@ -392,7 +442,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         success: true,
       });
 
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
