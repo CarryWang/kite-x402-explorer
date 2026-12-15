@@ -300,3 +300,7 @@ details content does not dismiss it. The dialog is named by the service title.
 Offline browser checks use schema-valid directory fixtures and deny external
 requests and wallet calls; they do not establish service availability or payment
 verification. The Node regression suite checks the dialog naming and closed state.
+
+### Directory category filters
+
+The directory offers all eleven manifest categories, including Geography, Media, Messaging, Shopping and Other. Weather and Geography are separate filters; a service with both categories appears under either. Category selection combines with the existing network, status, health and search filters, and Clear filters restores all categories. This changes directory browsing only; schema validation and payment execution are unchanged.
