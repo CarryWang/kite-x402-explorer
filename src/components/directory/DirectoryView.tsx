@@ -72,7 +72,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
         else if (h.status === 'degraded') degraded++;
         else if (h.status === 'down') down++;
 
-        if (h.latencyMs > 0) {
+        // A failed probe's latency is how long it took to fail, not a response time.
+        if (h.status !== 'down' && h.latencyMs > 0) {
           totalLatency += h.latencyMs;
           countWithLatency++;
         }
