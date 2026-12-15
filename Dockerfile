@@ -28,6 +28,8 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/src/services ./src/services
 COPY --from=builder /app/src/types ./src/types
+# The demo x402 route prices its challenge with these two helpers.
+COPY --from=builder /app/src/lib/demo-challenge.ts /app/src/lib/price-units.ts ./src/lib/
 COPY --from=builder /app/tsconfig.json ./
 
 EXPOSE 3001
