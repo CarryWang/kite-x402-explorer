@@ -16,6 +16,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   service,
   endpoint,
 }) => {
+  // 仅向辅助技术声明当前示例语言；不改变代码生成、布局或复制状态。
   const [activeTab, setActiveTab] = useState<LangTab>('curl');
   const [copyResult, setCopyResult] = useState<{ text: string; status: 'pending' | 'copied' | 'failed' }>();
 
@@ -136,6 +137,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', maxWidth: '100%', gap: '0.35rem' }}>
           <button
+            aria-pressed={activeTab === 'curl'}
             onClick={() => setActiveTab('curl')}
             style={{
               padding: '3px 10px',
@@ -154,6 +156,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <Terminal size={12} /> cURL
           </button>
           <button
+            aria-pressed={activeTab === 'ts'}
             onClick={() => setActiveTab('ts')}
             style={{
               padding: '3px 10px',
@@ -172,6 +175,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> TypeScript
           </button>
           <button
+            aria-pressed={activeTab === 'python'}
             onClick={() => setActiveTab('python')}
             style={{
               padding: '3px 10px',
@@ -190,6 +194,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> Python
           </button>
           <button
+            aria-pressed={activeTab === 'go'}
             onClick={() => setActiveTab('go')}
             style={{
               padding: '3px 10px',
@@ -208,6 +213,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> Go
           </button>
           <button
+            aria-pressed={activeTab === 'rust'}
             onClick={() => setActiveTab('rust')}
             style={{
               padding: '3px 10px',
@@ -226,6 +232,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <FileCode size={12} /> Rust
           </button>
           <button
+            aria-pressed={activeTab === 'agent'}
             onClick={() => setActiveTab('agent')}
             style={{
               padding: '3px 10px',
@@ -244,6 +251,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <Bot size={12} /> Agent Tool
           </button>
           <button
+            aria-pressed={activeTab === 'swarm'}
             onClick={() => setActiveTab('swarm')}
             style={{
               padding: '3px 10px',
@@ -262,6 +270,7 @@ console.log(\`Issued ticket nonce \${ticket.sequenceNonce}, cumulative: \${ticke
             <Bot size={12} /> Swarm DAG
           </button>
           <button
+            aria-pressed={activeTab === 'channel'}
             onClick={() => setActiveTab('channel')}
             style={{
               padding: '3px 10px',
