@@ -48,6 +48,11 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
   const currentEp = service.endpoints[selectedEndpointIndex] || service.endpoints[0];
   const isTestnet = service.network === 'eip155:2368';
+  // 未探测的占位值不是观测证据；部分通过时两个检查项分别展示。
+  const observed = Boolean(health && health.status !== 'unprobed');
+  const networkVerified = observed && health?.networkMatched === true;
+  const facilitatorVerified = observed && health?.facilitatorReachable === true;
+  const unverifiedColor = observed ? 'var(--accent-amber)' : 'var(--text-muted)';
 
   // Convert the USD price to the settlement token's integer units with exact string math,
   // using the token decimals from the chain config (pieUSD 18, USDC.e 6).
@@ -265,17 +270,17 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
             <div style={{ background: 'var(--bg-secondary)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>NETWORK INTEGRITY</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: (health?.networkMatched ?? true) ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
-                <CheckCircle2 size={13} />
-                <span>{service.network}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: networkVerified ? 'var(--accent-emerald)' : unverifiedColor }}>
+                {networkVerified ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                <span>{service.network} · {networkVerified ? 'Verified' : 'Not verified'}</span>
               </div>
             </div>
 
             <div style={{ background: 'var(--bg-secondary)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>FACILITATOR LINK</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: 'var(--accent-cyan)' }}>
-                <ShieldCheck size={13} />
-                <span>Reachable</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', color: facilitatorVerified ? 'var(--accent-cyan)' : unverifiedColor }}>
+                {facilitatorVerified ? <ShieldCheck size={13} /> : <AlertTriangle size={13} />}
+                <span>{facilitatorVerified ? 'Reachable' : 'Not verified'}</span>
               </div>
             </div>
 
