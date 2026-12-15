@@ -41,6 +41,11 @@ current official snapshot and sends GET requests to the service's `/healthz`
 and the facilitator's `/v2/supported`. A missing or stale snapshot prevents
 probing. This list is separate from the general relay allowlist.
 
+Same-source Demo directory refreshes also rebind an active Playground target to
+the refreshed service and explicit endpoint. Removed selections fall back to
+current directory defaults; equivalent snapshots preserve endpoint choice. See
+[the real-App refresh regression](tests/browser/playground-directory-refresh.md).
+
 ### Key Capabilities
 
 1. **Service Directory & Inspection**:
