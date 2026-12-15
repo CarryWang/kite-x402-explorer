@@ -126,15 +126,25 @@ export function authorizeSessionSpend(
   spend: SessionSpendRequest,
   policy?: SessionAuthorizationPolicy
 ): SessionVerificationResult {
+  // 只给验证器副本；成功后仍消费原始共享授权，避免顺序调用重复使用额度。
+  const liveAllowance = allowance;
+  allowance = { ...allowance, allowedRecipients: allowance.allowedRecipients && [...allowance.allowedRecipients] };
+  spend = { ...spend };
+  const grantCopy = () => ({ ...allowance, allowedRecipients: allowance.allowedRecipients && [...allowance.allowedRecipients] });
   const now = policy?.currentTimestamp ?? Math.floor(Date.now() / 1000);
   let trusted = false;
   try {
     trusted = policy !== undefined && Number.isSafeInteger(now) &&
-      policy.verifyGrant(allowance) === true && policy.verifySpend(allowance, spend) === true;
+      policy.verifyGrant(grantCopy()) === true && policy.verifySpend(grantCopy(), { ...spend }) === true;
   } catch {
     trusted = false;
   }
-  if (!trusted) {
+  // 若回调通过闭包或重入改了共享授权，旧快照不能继续批准消费。
+  const unchanged = (Object.keys(allowance) as (keyof DelegatedAllowanceConfig)[]).every((key) =>
+    key === 'allowedRecipients'
+      ? JSON.stringify(liveAllowance.allowedRecipients) === JSON.stringify(allowance.allowedRecipients)
+      : liveAllowance[key] === allowance[key]);
+  if (!trusted || !unchanged) {
     return {
       isAuthorized: false,
       sessionId: allowance.sessionId,
@@ -241,7 +251,7 @@ export function authorizeSessionSpend(
   // Synchronously consume the shared record so sequential approvals cannot
   // reuse the same remaining balance. Distributed callers must persist this
   // update atomically; this local helper does not grant on-chain authority.
-  allowance.spentUnits += spend.amountUnits;
+  liveAllowance.spentUnits = allowance.spentUnits + spend.amountUnits;
 
   return {
     isAuthorized: true,
