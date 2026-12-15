@@ -81,6 +81,10 @@ export class AgentGasStationOracle {
     speed: GasSpeedTier = 'STANDARD',
     nativeTokenPriceUsd: number = 2.5 // e.g. Kite / native token USD price
   ): SettlementCostEstimate {
+    // 零成本估算仍合法；负数和非有限价格不能产生貌似可用的付款报价。
+    if (typeof gasLimit !== 'bigint' || gasLimit < 0n || !Number.isFinite(nativeTokenPriceUsd) || nativeTokenPriceUsd < 0) {
+      throw new RangeError('Gas limit and native price must be nonnegative finite inputs');
+    }
     const recs = this.getRecommendations(network);
     const tier = recs.find((r) => r.speed === speed) ?? recs[1];
 
@@ -90,6 +94,9 @@ export class AgentGasStationOracle {
     // Convert wei to ETH/native unit decimal string
     const etherValue = Number(totalGasWei) / 1e18;
     const costUsd = etherValue * nativeTokenPriceUsd;
+    if (!Number.isFinite(etherValue) || !Number.isFinite(costUsd)) {
+      throw new RangeError('Settlement cost exceeds the supported numeric range');
+    }
 
     return {
       network,
