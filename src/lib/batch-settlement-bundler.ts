@@ -263,7 +263,9 @@ export function createSettlementBundle(params: {
   /** Trusted EIP-3009 verifier supplied by the settlement integration. */
   verifyReceiptAuthorization: (receipt: BundledReceipt) => boolean;
 }): SettlementBundle {
-  const { bundleId, receipts, tokenAddress, baseTxGas, perTransferGas, verifyReceiptAuthorization } = params;
+  const { bundleId, receipts: suppliedReceipts, tokenAddress, baseTxGas, perTransferGas, verifyReceiptAuthorization } = params;
+  // 在执行回调前固定批次成员及每条授权，哈希、金额和返回值始终使用同一快照。
+  const receipts = suppliedReceipts?.map((receipt) => ({ ...receipt }));
 
   if (!bundleId || bundleId.trim().length === 0) {
     throw new Error('Bundle ID must be a non-empty string');
@@ -296,7 +298,7 @@ export function createSettlementBundle(params: {
     seenNonces.add(nonceKey);
 
     const hash = hashReceipt(receipt);
-    if (!verifyReceiptAuthorization(receipt)) {
+    if (!verifyReceiptAuthorization({ ...receipt })) {
       throw new Error(`Receipt authorization rejected: ${receipt.receiptId}`);
     }
     receiptHashes.push(hash);
