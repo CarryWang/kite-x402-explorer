@@ -68,3 +68,4 @@ The first two weeks address the outstanding probe, registry, challenge, and proo
 | Day | Actual date | Commit subject | Verification and notes |
 | --- | --- | --- | --- |
 | 1 | 2026-12-15 | `fix: update viem and ws in the production lockfile` | Locked viem 2.58.13 and ws 8.23.1. Clean install passed. Production audit went from two high-severity entries to zero findings. All 321 tests, the build, three Chromium checks, and the offline Docker Demo smoke check passed. Packaged JS and CSS total 739,851 bytes, or 222,855 bytes with per-file gzip. |
+| 2 | 2026-12-16 | `fix: keep health probe timing independent of directory polls` | Metadata updates now preserve active and queued probes and the selected timer. With auto-refresh off, unchanged targets stay idle until a manual check. A six-service queue and a Chromium fixture covered repeated directory polls and a pending manual check. All 656 tests, the production build, and four Chromium tests passed. |

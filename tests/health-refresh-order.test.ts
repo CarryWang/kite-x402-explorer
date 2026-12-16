@@ -191,3 +191,38 @@ test('equivalent directory refreshes keep the current batch and a source switch 
   assert.equal(h.state()[service.name].status, 'down');
   assert.equal(h.cache()[service.name].status, 'down');
 });
+
+test('repeated directory polls preserve queued probes and do not start an idle batch', async t => {
+  const h = setup(t);
+  const targets = Array.from({length: 6}, (_, i) => ({...services[0], name: 'weather-' + i}));
+  const directory = {source: 'demo', onlyIfChanged: true} as const;
+  const batch = h.controller.refreshAll(targets, directory);
+  assert.equal(h.pending.length, 4);
+
+  // A changed title or order must not reset the queue behind the four active requests.
+  const reordered = targets.map(s => ({...s, display_name: 'Updated ' + s.name})).reverse();
+  await h.controller.refreshAll(reordered, directory);
+  h.respond(0, targets[0]);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(h.pending.length, 5);
+  await h.controller.refreshAll([...targets], directory);
+  h.respond(1, targets[1]);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(h.pending.length, 6);
+  for (let i = 2; i < targets.length; i++) h.respond(i, targets[i]);
+  await batch;
+  assert.equal(h.probing(), false);
+  assert.deepEqual(Object.keys(h.state()).sort(), targets.map(s => s.name));
+  assert.deepEqual(h.cache(), h.state());
+
+  const publishes = h.publishes();
+  await h.controller.refreshAll(reordered, directory);
+  assert.equal(h.publishes(), publishes);
+  assert.equal(h.pending.length, targets.length);
+
+  const next = {...targets[0], base_url: 'https://new.example'};
+  const replacement = h.controller.refreshAll([next], directory);
+  h.respond(6, next);
+  await replacement;
+  assert.equal(h.state()[next.name].endpointChecked, 'https://new.example/healthz');
+});

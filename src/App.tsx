@@ -138,11 +138,14 @@ export const App: React.FC = () => {
     return () => {active = false;clearInterval(timer);};
   }, []);
 
-  // Run batch probe across all services
-  const handleRunBatchProbe = useCallback(async () => {
+  const runBatchProbe = useCallback(async (trigger: 'directory' | 'refresh') => {
     try {
       if (directorySource === null && services.length === 0) return;
-      await healthRefresh.current?.refreshAll(services, {source: directorySource, coalesce: true});
+      await healthRefresh.current?.refreshAll(services, {
+        source: directorySource,
+        coalesce: true,
+        onlyIfChanged: trigger === 'directory',
+      });
     } catch (err) {
       console.error('Batch probing error:', err);
     }
@@ -157,23 +160,26 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  // Keep the timer's cadence while giving it the latest committed directory.
+  const latestProbe = useRef(runBatchProbe);
   useLayoutEffect(() => {
-    void handleRunBatchProbe();
-  }, [handleRunBatchProbe]);
+    latestProbe.current = runBatchProbe;
+    void runBatchProbe('directory');
+  }, [runBatchProbe]);
 
   useEffect(() => {
     const unsubscribeProofs = subscribeToProofs((updated) => setProofCount(updated.length));
     return unsubscribeProofs;
   }, []);
 
-  // Auto-refresh interval effect
+  const hasServices = services.length > 0;
   useEffect(() => {
-    if (autoRefreshInterval === 0) return;
+    if (!hasServices || autoRefreshInterval === 0) return;
     const timerId = setInterval(() => {
-      handleRunBatchProbe();
+      void latestProbe.current('refresh');
     }, autoRefreshInterval * 1000);
     return () => clearInterval(timerId);
-  }, [autoRefreshInterval, handleRunBatchProbe]);
+  }, [autoRefreshInterval, hasServices]);
 
   const handleOpenPlayground = (service: ServiceManifest, endpoint?: ServiceEndpoint) => {
     setPlaygroundTarget({ service, endpoint });
@@ -226,7 +232,7 @@ export const App: React.FC = () => {
               services={services}
               healthMap={healthMap}
               isProbing={isProbing}
-              onRunBatchProbe={handleRunBatchProbe}
+              onRunBatchProbe={() => runBatchProbe('refresh')}
               autoRefreshInterval={autoRefreshInterval}
               onChangeAutoRefresh={setAutoRefreshInterval}
               selectedNetwork={selectedNetwork}

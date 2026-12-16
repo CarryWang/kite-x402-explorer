@@ -175,14 +175,16 @@ export function createHealthRefreshController(
   return {
     async refreshAll(
       services: ServiceManifest[],
-      options: {source: DirectorySource; coalesce?: boolean} = {source: 'demo'},
+      options: {source: DirectorySource; coalesce?: boolean; onlyIfChanged?: boolean} = {source: 'demo'},
     ): Promise<void> {
       if (!active) return;
       source = options.source;
       const snapshot = services.map(service => ({...service}));
       const nextTargets = new Map(snapshot.map(service => [service.name, targetKey(service)]));
-      // A metadata-only directory refresh must let an in-flight batch finish.
-      if (options.coalesce && batch && targets?.size === nextTargets.size &&
+      // Directory polls update metadata independently. Timed and manual runs can
+      // recheck the same targets once the previous batch has finished.
+      const skipUnchanged = options.onlyIfChanged || (options.coalesce && batch !== null);
+      if (skipUnchanged && targets?.size === nextTargets.size &&
           snapshot.every(service => targets?.get(service.name) === nextTargets.get(service.name))) return;
       batch?.abort();
       health = Object.fromEntries(Object.entries(health).filter(([name, result]) =>
