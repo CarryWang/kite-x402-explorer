@@ -1,4 +1,5 @@
 import type { PaymentProofRecord } from '../types/proof.js';
+import { KITE_CHAINS } from '../types/kite.js';
 
 export interface AuditAnomalyResult {
   hasAnomaly: boolean;
@@ -37,7 +38,9 @@ export class ReceiptAnomalyAuditor {
     // 1. Check Replay Attack / Nonce Duplication
     const nonce = proof.eip3009Details?.nonce;
     if (validTime && nonce && nonce !== '0x0') {
-      const nonceScope = [proof.network, proof.tokenAddress, proof.eip3009Details?.from || proof.payerAddress, nonce]
+      // "testnet" and "eip155:2368" name the same chain, so they share one scope.
+      const chainId = Object.hasOwn(KITE_CHAINS, proof.network) ? KITE_CHAINS[proof.network].network : proof.network;
+      const nonceScope = [chainId, proof.tokenAddress, proof.eip3009Details?.from || proof.payerAddress, nonce]
         .map((part) => part.toLowerCase()).join(':');
       const existingProofId = this.seenNonces.get(nonceScope);
       if (existingProofId && existingProofId !== proof.id) {
