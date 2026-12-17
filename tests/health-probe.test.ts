@@ -4,15 +4,20 @@ import {batchProbeServices, getCachedHealthMap, probeServiceHealth} from '../src
 import {INITIAL_SERVICES} from '../src/services/sample-services.ts';
 import {isProbeResult} from '../src/types/probe.ts';
 
-test('invalid session cache starts empty and a live probe can refill it', async (t) => {
+test('only consistent cache records for the current directory and service can be restored', async (t) => {
   let raw = '';
+  let full = false;
   t.mock.method(globalThis, 'fetch', async () => new Response('', {status: 503}));
   const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
   Object.defineProperty(globalThis, 'sessionStorage', {
     configurable: true,
     value: {
       getItem: () => raw,
-      setItem: (_key: string, value: string) => {raw = value;},
+      setItem: (_key: string, value: string) => {
+        if (full) throw new Error('Storage quota exceeded');
+        raw = value;
+      },
+      removeItem: () => {raw = '';},
     },
   });
   t.after(() => {
@@ -22,18 +27,39 @@ test('invalid session cache starts empty and a live probe can refill it', async 
   const service = INITIAL_SERVICES[0];
   for (const invalid of ['{', 'null', '[]', '42']) {
     raw = invalid;
-    assert.deepEqual(getCachedHealthMap(), {}, invalid);
+    assert.deepEqual(getCachedHealthMap([service], 'demo'), {}, invalid);
   }
-  const results = await batchProbeServices([service]);
-  assert.deepEqual(getCachedHealthMap(), results);
-  raw = JSON.stringify({
-    ...results,
-    broken: null,
-    mismatched: results[service.name],
-    badStatus: {...results[service.name], serviceName: 'badStatus', status: 'unknown'},
-    badLatency: {...results[service.name], serviceName: 'badLatency', latencyMs: 'slow'},
-  });
-  assert.deepEqual(getCachedHealthMap(), results);
+  const results = await batchProbeServices([service], undefined, 'demo');
+  assert.deepEqual(getCachedHealthMap([service], 'demo'), results);
+  assert.deepEqual(getCachedHealthMap([service], 'official'), {});
+  assert.deepEqual(getCachedHealthMap([{...service, network: 'eip155:2366'}], 'demo'), {});
+  assert.deepEqual(getCachedHealthMap([{...service, base_url: service.base_url + '/v2'}], 'demo'), {});
+  assert.deepEqual(getCachedHealthMap([], 'demo'), {});
+  assert.deepEqual(getCachedHealthMap([service], null), {});
+  await batchProbeServices([]);
+  assert.deepEqual(getCachedHealthMap([service], 'demo'), results);
+
+  const result = results[service.name];
+  for (const corrupt of [
+    {targetKey: undefined}, {targetKey: {}}, {targetKey: 'invalid'},
+    {endpointChecked: 'https://other.example/healthz'}, {serviceName: 'different'},
+    {lastCheckedAt: 'invalid'}, {httpStatus: 700}, {latencyMs: -1}, {latencyMs: 'slow'}, {status: 'unknown'},
+    {status: 'healthy', httpStatus: 200, networkMatched: true, assetMatched: true, facilitatorReachable: true, latencyMs: 800},
+    {status: 'healthy', httpStatus: 200}, {status: 'degraded', httpStatus: 503},
+  ]) {
+    raw = JSON.stringify({[service.name]: {...result, ...corrupt}});
+    assert.deepEqual(getCachedHealthMap([service], 'demo'), {}, JSON.stringify(corrupt));
+  }
+  const other = {...service, name: 'constructor'};
+  const both = await batchProbeServices([service, other], undefined, 'demo');
+  assert.deepEqual(getCachedHealthMap([service, other], 'demo'), both);
+  raw = JSON.stringify({...both, [other.name]: {...both[other.name], latencyMs: 'slow'}});
+  assert.deepEqual(getCachedHealthMap([service, other], 'demo'), {[service.name]: both[service.name]});
+
+  full = true;
+  const next = await batchProbeServices([service], undefined, 'official');
+  assert.equal(next[service.name].httpStatus, 503);
+  assert.equal(raw, '');
 });
 
 test('health probe never substitutes simulated success for failed evidence', async () => {

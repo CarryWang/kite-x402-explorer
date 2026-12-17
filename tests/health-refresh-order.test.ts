@@ -26,7 +26,7 @@ function setup(t: TestContext, blockedStorage = false) {
     const name = decodeURIComponent(String(input).split('/').pop()!);
     pending.push({name, resolve});
   }));
-  const controller = createHealthRefreshController({}, (next, busy) => {
+  const controller = createHealthRefreshController((next, busy) => {
     state = next;
     probing = busy;
     publishes++;
@@ -183,6 +183,7 @@ test('equivalent directory refreshes keep the current batch and a source switch 
   const manual = h.controller.refreshOne(service);
   const official = h.controller.refreshAll([service], {source: 'official', coalesce: true});
   assert.equal(h.state()[service.name], undefined);
+  assert.deepEqual(h.cache(), {});
   h.respond(1, service);
   await manual;
   assert.equal(h.state()[service.name], undefined);
@@ -225,4 +226,33 @@ test('repeated directory polls preserve queued probes and do not start an idle b
   h.respond(6, next);
   await replacement;
   assert.equal(h.state()[next.name].endpointChecked, 'https://new.example/healthz');
+});
+
+test('removed and replaced targets leave storage before the next request finishes', async t => {
+  const h = setup(t);
+  const [stable, changed] = services;
+  const removed = {...stable, name: 'removed'};
+  const seed = h.controller.refreshAll([stable, changed, removed]);
+  h.respond(0, stable);
+  h.respond(1, changed);
+  h.respond(2, removed);
+  await seed;
+
+  const expected = {[stable.name]: h.state()[stable.name]};
+  const replacement = {...changed, base_url: 'https://new.example'};
+  const next = h.controller.refreshAll([replacement, {...stable, description: 'New metadata'}]);
+  assert.deepEqual(h.state(), expected);
+  assert.deepEqual(h.cache(), expected);
+  h.respond(3, replacement);
+  h.respond(4, stable);
+  await next;
+
+  const switched = {...stable, network: 'eip155:2366'} as const;
+  const pending = h.controller.refreshAll([switched]);
+  assert.deepEqual(h.state(), {});
+  assert.deepEqual(h.cache(), {});
+  h.respond(5, switched, 503);
+  await pending;
+  await h.controller.refreshAll([]);
+  assert.deepEqual(h.cache(), {});
 });

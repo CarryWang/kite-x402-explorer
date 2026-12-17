@@ -70,3 +70,55 @@ test('directory polling preserves the probe schedule and respects Off', async ({
   await expect(manual).toBeEnabled();
   expect(probes).toBe(3);
 });
+
+test('reload only restores health for the same directory source', async ({ page, baseURL }) => {
+  const service = INITIAL_SERVICES[0];
+  let source = 'demo';
+  let gate = Promise.resolve();
+  const now = new Date('2026-12-17T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await page.route('**/*', async route => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (origin !== baseURL) return route.abort();
+    if (pathname === '/api/services') {
+      return route.fulfill({ json: { services: [service], registry: { source } } });
+    }
+    if (pathname === '/api/probe/' + service.name) {
+      await gate;
+      return route.fulfill({ json: {
+        kind: 'observed', source: 'live', serviceName: service.name,
+        checkedAt: now.toISOString(), endpoint: new URL('/healthz', service.base_url!).href,
+        httpStatus: 200, network: service.network, asset: '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A',
+        networkMatched: true, assetMatched: true, facilitatorReachable: true,
+      } });
+    }
+    if (pathname.startsWith('/api/')) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto('/');
+  const healthy = page.getByText('1 Healthy', { exact: true });
+  await expect(healthy).toBeVisible();
+
+  for (source of ['demo', 'official']) {
+    let release!: () => void;
+    gate = new Promise<void>(resolve => { release = resolve; });
+    try {
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Probing Endpoints...' })).toBeDisabled();
+      if (source === 'demo') {
+        await expect(healthy).toBeVisible();
+      } else {
+        await expect(page.getByText('Unchecked', { exact: true })).toBeVisible();
+        await expect(page.getByText('0 Healthy', { exact: true })).toBeVisible();
+        const stored = await page.evaluate(() => sessionStorage.getItem('kite_x402_health_cache_v1'));
+        expect(JSON.parse(stored ?? '{}')).toEqual({});
+      }
+    } finally {
+      release();
+    }
+    await expect(page.getByRole('button', { name: 'Probe All Healthz' })).toBeEnabled();
+    await expect(healthy).toBeVisible();
+  }
+});

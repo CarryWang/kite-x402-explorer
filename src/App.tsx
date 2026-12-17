@@ -11,10 +11,7 @@ import { ProofLogDrawer } from './components/common/ProofLogDrawer.js';
 import { DirectoryLoadError, loadDirectory, type DirectoryProvenance } from './services/directory-client.js';
 import type { ServiceManifest, ServiceEndpoint } from './types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval } from './types/health.js';
-import {
-  createHealthRefreshController,
-  getCachedHealthMap,
-} from './services/health-prober.js';
+import { createHealthRefreshController } from './services/health-prober.js';
 import { getStoredProofs, subscribeToProofs } from './services/proof-logger.js';
 
 export type DirectoryFeedbackState = {
@@ -61,14 +58,13 @@ export const App: React.FC = () => {
   } | null>(null);
 
   // Health prober state
-  const [healthMap, setHealthMap] = useState<Record<string, ServiceHealthStatus>>(getCachedHealthMap);
+  const [healthMap, setHealthMap] = useState<Record<string, ServiceHealthStatus>>({});
   const [isProbing, setIsProbing] = useState<boolean>(false);
   const [autoRefreshInterval, setAutoRefreshInterval] = useState<HealthAutoRefreshInterval>(30);
-  const initialHealth = useRef(healthMap);
   const healthRefresh = useRef<ReturnType<typeof createHealthRefreshController> | null>(null);
 
   useLayoutEffect(() => {
-    const controller = createHealthRefreshController(initialHealth.current, (health, probing) => {
+    const controller = createHealthRefreshController((health, probing) => {
       setHealthMap(health);
       setIsProbing(probing);
     });

@@ -152,7 +152,7 @@ test('a cancelled demo batch cannot replace official cached evidence for the sam
   const service = demo.services.find(service => service.name === demoService.name);
   assert.ok(service);
   const controller = new AbortController();
-  const previousBatch = batchProbeServices([service], controller.signal);
+  const previousBatch = batchProbeServices([service], controller.signal, demo.registry.source);
   const cancelled = assert.rejects(previousBatch, {name: 'AbortError'});
   // Attach both failure paths immediately so a broken fixture fails instead of waiting for its gate.
   const finishedEarly = previousBatch.then(() => assert.fail('Demo probe finished before its response was released'));
@@ -162,12 +162,13 @@ test('a cancelled demo batch cannot replace official cached evidence for the sam
     const official = await loadDirectory();
     assert.equal(official.registry.source, 'official');
     controller.abort();
-    const current = await batchProbeServices(official.services);
+    const current = await batchProbeServices(official.services, undefined, official.registry.source);
     assert.equal(current[demoService.name].endpointChecked, firstOrigin + '/healthz');
     assert.equal(current[demoService.name].networkMatched, true);
     releaseDemo();
     await cancelled;
-    assert.deepEqual(getCachedHealthMap(), current);
+    assert.deepEqual(getCachedHealthMap(official.services, 'official'), current);
+    assert.deepEqual(getCachedHealthMap(official.services, 'demo'), {});
   } finally {
     controller.abort();
     releaseDemo();

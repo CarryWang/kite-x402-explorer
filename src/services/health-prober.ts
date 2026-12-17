@@ -6,12 +6,25 @@ const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v1';
 const MAX_CONCURRENT_PROBES = 4;
 const waitingForSlot: (() => void)[] = [];
 let activeProbes = 0;
-type HealthMap = Record<string, ServiceHealthStatus & { targetKey?: string }>;
+type CachedHealth = ServiceHealthStatus & {targetKey: string};
+type HealthMap = Record<string, CachedHealth>;
 type DirectorySource = 'demo' | 'official' | null;
 const EXPECTED_ASSETS: Record<string,string> = {
   'eip155:2368':'0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A',
   'eip155:2366':'0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
 };
+
+function targetKey(service: ServiceManifest, source: DirectorySource): string {
+  return JSON.stringify([source, service.name, service.base_url ?? '', service.network]);
+}
+
+function probeEndpoint(service: ServiceManifest): string {
+  return service.base_url ? new URL('/healthz', service.base_url).href : '/healthz';
+}
+
+function observedStatus(verified: boolean, latencyMs: number): 'healthy' | 'degraded' {
+  return verified && latencyMs < 750 ? 'healthy' : 'degraded';
+}
 
 /** Failed or unverified probes never become successful simulated observations. */
 export async function probeServiceHealth(service: ServiceManifest, signal?: AbortSignal): Promise<ServiceHealthStatus> {
@@ -42,7 +55,7 @@ async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Pro
     endpointChecked:'/healthz'};
   let failedHttpStatus: number | null = null;
   try {
-    if (service.base_url) base.endpointChecked = new URL('/healthz', service.base_url).href;
+    base.endpointChecked = probeEndpoint(service);
     const response = await fetch('/api/probe/' + encodeURIComponent(service.name), {
       headers:{Accept:'application/json'}, signal:controller.signal,
     });
@@ -75,9 +88,10 @@ async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Pro
       data.asset.toLowerCase() === EXPECTED_ASSETS[service.network]?.toLowerCase() && data.assetMatched === true;
     const facilitatorReachable = data.facilitatorReachable === true;
     const healthy = networkMatched && assetMatched && facilitatorReachable;
-    return {...base,status:healthy && latencyMs < 750 ? 'healthy' : 'degraded',latencyMs,
+    const status = observedStatus(healthy, latencyMs);
+    return {...base,status,latencyMs,
       httpStatus:data.httpStatus,lastCheckedAt:data.checkedAt,networkMatched,assetMatched,facilitatorReachable,
-      details:healthy ? (latencyMs < 750 ? 'Live service and facilitator checks passed' : 'Live checks passed with high latency')
+      details:healthy ? (status === 'healthy' ? 'Live service and facilitator checks passed' : 'Live checks passed with high latency')
         : 'Live network, asset or facilitator verification is missing or failed'};
   } catch {
     return {...base,status:'down',httpStatus:failedHttpStatus,latencyMs:Math.max(1,Math.round(performance.now()-started)),
@@ -90,85 +104,97 @@ async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Pro
 
 /**
  * Shares the browser limit with individual probes and only schedules one item per worker.
- * Stores results in sessionStorage cache for fast rendering.
+ * Only batches with a known directory source can populate the session cache.
  */
 export async function batchProbeServices(
   services: ServiceManifest[],
   signal?: AbortSignal,
+  source: DirectorySource = null,
 ): Promise<Record<string, ServiceHealthStatus>> {
-  const entries = services.entries();
-  const results: ServiceHealthStatus[] = [];
-  const workers = Array.from({length:Math.min(MAX_CONCURRENT_PROBES, services.length)}, async () => {
+  signal?.throwIfAborted();
+  const snapshot = services.map(service => ({...service}));
+  if (source) cacheHealthMap(getCachedHealthMap(snapshot, source));
+  const entries = snapshot.entries();
+  const results: CachedHealth[] = [];
+  const workers = Array.from({length:Math.min(MAX_CONCURRENT_PROBES, snapshot.length)}, async () => {
     for (const [index, service] of entries) {
-      results[index] = await probeServiceHealth(service, signal);
+      const result = await probeServiceHealth(service, signal);
+      results[index] = {...result, targetKey: targetKey(service, source)};
     }
   });
   await Promise.all(workers);
   signal?.throwIfAborted();
-  const healthMap: Record<string, ServiceHealthStatus> = {};
-
-  for (const item of results) {
-    healthMap[item.serviceName] = item;
-  }
-
-  cacheHealthMap(healthMap);
+  const healthMap = Object.fromEntries(results.map(item => [item.serviceName, item]));
+  if (source) cacheHealthMap(healthMap);
   return healthMap;
 }
 
-function isCachedHealthStatus(name: string, value: unknown): value is ServiceHealthStatus {
+function isCachedHealthStatus(service: ServiceManifest, source: DirectorySource, value: unknown): value is CachedHealth {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
-  return entry.serviceName === name &&
-    (entry.status === 'healthy' || entry.status === 'degraded' ||
-      entry.status === 'down' || entry.status === 'unprobed') &&
-    typeof entry.latencyMs === 'number' && Number.isFinite(entry.latencyMs) && entry.latencyMs >= 0 &&
-    (entry.httpStatus === null || Number.isInteger(entry.httpStatus)) &&
-    typeof entry.networkMatched === 'boolean' && typeof entry.assetMatched === 'boolean' &&
-    typeof entry.facilitatorReachable === 'boolean' &&
-    typeof entry.lastCheckedAt === 'string' && Number.isFinite(Date.parse(entry.lastCheckedAt)) &&
-    typeof entry.endpointChecked === 'string' &&
-    (entry.details === undefined || typeof entry.details === 'string');
+  if (entry.serviceName !== service.name || entry.targetKey !== targetKey(service, source)) return false;
+  try {
+    if (entry.endpointChecked !== probeEndpoint(service)) return false;
+  } catch {
+    return false;
+  }
+  const code = entry.httpStatus;
+  if (code !== null && (typeof code !== 'number' || !Number.isInteger(code) || code < 100 || code > 599)) return false;
+  if (typeof entry.latencyMs !== 'number' || !Number.isSafeInteger(entry.latencyMs) || entry.latencyMs < 1 ||
+      typeof entry.networkMatched !== 'boolean' || typeof entry.assetMatched !== 'boolean' ||
+      typeof entry.facilitatorReachable !== 'boolean' ||
+      typeof entry.lastCheckedAt !== 'string' || !Number.isFinite(Date.parse(entry.lastCheckedAt)) ||
+      (entry.details !== undefined && typeof entry.details !== 'string')) return false;
+  if (entry.status === 'down') return !entry.networkMatched && !entry.assetMatched && !entry.facilitatorReachable;
+  const verified = entry.networkMatched && entry.assetMatched && entry.facilitatorReachable;
+  return code !== null && code >= 200 && code < 300 && entry.status === observedStatus(verified, entry.latencyMs);
 }
 
 function cacheHealthMap(healthMap: HealthMap): void {
-  try { sessionStorage.setItem(HEALTH_CACHE_KEY, JSON.stringify(healthMap)); }
-  catch { /* 存储被禁用时仍可展示本次观测。 */ }
+  try {
+    sessionStorage.setItem(HEALTH_CACHE_KEY, JSON.stringify(healthMap));
+  } catch {
+    // A full storage quota can prevent a rewrite while still allowing eviction.
+    try { sessionStorage.removeItem(HEALTH_CACHE_KEY); } catch { /* Storage disabled. */ }
+  }
 }
 
-/**
- * Retrieves valid cached health probe results from sessionStorage.
- */
-export function getCachedHealthMap(): Record<string, ServiceHealthStatus> {
+/* Never expose a stored observation until its directory and probe target are known. */
+export function getCachedHealthMap(services: readonly ServiceManifest[], source: DirectorySource): HealthMap {
+  if (!source) return {};
   try {
     const raw = sessionStorage.getItem(HEALTH_CACHE_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-    return Object.fromEntries(Object.entries(parsed).filter(([name, value]) => isCachedHealthStatus(name, value)));
+    const entries: [string, CachedHealth][] = [];
+    for (const service of services) {
+      if (!Object.hasOwn(parsed, service.name)) continue;
+      const entry = (parsed as Record<string, unknown>)[service.name];
+      if (isCachedHealthStatus(service, source, entry)) entries.push([service.name, entry]);
+    }
+    return Object.fromEntries(entries);
   } catch {
-    // ignore
+    return {};
   }
-  return {};
 }
 
 /** 页面内共享刷新顺序，批次和单项重查不能各自覆盖更新的观测。 */
 export function createHealthRefreshController(
-  initial: HealthMap,
   onChange: (health: HealthMap, probing: boolean) => void,
 ) {
-  let health = {...initial};
+  let health: HealthMap = {};
   let active = true;
   let batch: AbortController | null = null;
   let source: DirectorySource = null;
   let targets: Map<string, string> | null = null;
   const requests = new Map<string, symbol>();
-  const targetKey = (service: ServiceManifest) =>
-    JSON.stringify([source, service.name, service.base_url ?? '', service.network]);
   const publish = () => onChange(health, batch !== null);
   const accept = (service: ServiceManifest, token: symbol, result: ServiceHealthStatus) => {
+    const key = targetKey(service, source);
     if (!active || requests.get(service.name) !== token ||
-        targets?.get(service.name) !== targetKey(service) || result.serviceName !== service.name) return false;
-    health = {...health, [service.name]: {...result, targetKey: targetKey(service)}};
+        targets?.get(service.name) !== key || result.serviceName !== service.name) return false;
+    health = {...health, [service.name]: {...result, targetKey: key}};
     return true;
   };
 
@@ -180,16 +206,21 @@ export function createHealthRefreshController(
       if (!active) return;
       source = options.source;
       const snapshot = services.map(service => ({...service}));
-      const nextTargets = new Map(snapshot.map(service => [service.name, targetKey(service)]));
+      const nextTargets = new Map(snapshot.map(service => [service.name, targetKey(service, source)]));
       // Directory polls update metadata independently. Timed and manual runs can
       // recheck the same targets once the previous batch has finished.
       const skipUnchanged = options.onlyIfChanged || (options.coalesce && batch !== null);
-      if (skipUnchanged && targets?.size === nextTargets.size &&
-          snapshot.every(service => targets?.get(service.name) === nextTargets.get(service.name))) return;
+      const unchanged = targets?.size === nextTargets.size &&
+        snapshot.every(service => targets?.get(service.name) === nextTargets.get(service.name));
+      if (skipUnchanged && unchanged) return;
       batch?.abort();
-      health = Object.fromEntries(Object.entries(health).filter(([name, result]) =>
-        nextTargets.has(name) && result.targetKey === nextTargets.get(name)));
-      targets = nextTargets;
+      if (!unchanged) {
+        // Hydrate once. A reload during a slow replacement must not revive removed observations.
+        health = targets === null ? getCachedHealthMap(snapshot, source) :
+          Object.fromEntries(Object.entries(health).filter(([name, result]) => result.targetKey === nextTargets.get(name)));
+        cacheHealthMap(source ? health : {});
+        targets = nextTargets;
+      }
       requests.clear();
       const token = new AbortController();
       batch = token;
@@ -204,7 +235,7 @@ export function createHealthRefreshController(
           ({...item, result: await probeServiceHealth(item.service, token.signal)})));
         if (!active || batch !== token) return;
         for (const item of observations) accept(item.service, item.request, item.result);
-        cacheHealthMap(health);
+        if (source) cacheHealthMap(health);
       } catch (error) {
         if (!token.signal.aborted) throw error;
       } finally {
@@ -217,12 +248,12 @@ export function createHealthRefreshController(
     },
     async refreshOne(service: ServiceManifest): Promise<void> {
       const snapshot = {...service};
-      if (!active || targets?.get(snapshot.name) !== targetKey(snapshot)) return;
+      if (!active || targets?.get(snapshot.name) !== targetKey(snapshot, source)) return;
       const request = Symbol(snapshot.name);
       requests.set(snapshot.name, request);
       const result = await probeServiceHealth(snapshot);
       if (accept(snapshot, request, result)) {
-        cacheHealthMap(health);
+        if (source) cacheHealthMap(health);
         publish();
       }
     },
