@@ -75,7 +75,7 @@ export function createPaymasterPool(params: {
   if (params.initialDepositWei <= 0n) {
     throw new Error('initialDepositWei must be strictly positive');
   }
-  if (!verifyFunding?.(structuredClone(params))) {
+  if (verifyFunding?.(structuredClone(params)) !== true) {
     throw new Error('Verified sponsor funding required');
   }
   if (params.policy.maxGasLimitPerTx <= 0n) {
@@ -107,7 +107,7 @@ export function depositGasToPool(pool: SponsorshipPool, amountWei: bigint, verif
   if (amountWei <= 0n) {
     throw new Error('deposit amount must be positive');
   }
-  if (!verifyDeposit?.(structuredClone(pool), amountWei)) {
+  if (verifyDeposit?.(structuredClone(pool), amountWei) !== true) {
     throw new Error('Verified gas deposit required');
   }
   return {
@@ -186,7 +186,7 @@ export function executeSponsoredRelay(
   if (!check.eligible) {
     throw new Error(`Sponsorship rejected: ${check.reason}`);
   }
-  if (!verifyRequest?.(structuredClone(pool), { ...request })) {
+  if (verifyRequest?.(structuredClone(pool), { ...request }) !== true) {
     throw new Error('Verified signed relay request required');
   }
 
