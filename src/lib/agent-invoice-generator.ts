@@ -159,7 +159,9 @@ export class AgentInvoiceGenerator {
     this.settlingInvoices.add(invoiceId);
     this.verifyingTxHashes.add(txKey);
     try {
-      if (!verifyPayment || !verifyPayment(this.copyInvoice(invoice), txHash)) {
+      // 付款验证必须同步明确返回 true；Promise 等真值不能提前完成结算。
+      const verified = verifyPayment?.(this.copyInvoice(invoice), txHash);
+      if (verified !== true) {
         throw new Error('Settlement payment verification failed');
       }
       invoice.status = 'SETTLED';
