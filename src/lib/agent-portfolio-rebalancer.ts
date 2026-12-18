@@ -83,8 +83,9 @@ export class AgentPortfolioRebalancer {
       if (allocation && allocation.tokenAddress.toLowerCase() !== asset.tokenAddress.toLowerCase()) {
         throw new Error(`Token address mismatch for ${symbol}`);
       }
-      if (asset.balance < 0n || asset.priceUsdAtomic <= 0n || !Number.isInteger(asset.decimals) || asset.decimals < 0) {
-        throw new Error(`Invalid balance or price for ${symbol}`);
+      if (asset.balance < 0n || asset.priceUsdAtomic <= 0n || !Number.isInteger(asset.decimals) ||
+          asset.decimals < 0 || asset.decimals > 255) {
+        throw new Error(`Invalid balance, price, or decimals for ${symbol}`);
       }
     }
     for (const symbol of this.allocations.keys()) {
