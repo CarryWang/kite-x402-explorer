@@ -117,8 +117,8 @@ export class AgentSLAOracle {
 
     const latencies = pings.map((p) => p.latencyMs).sort((a, b) => a - b);
     const avgLatencyMs = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
-    const p95Idx = Math.floor(latencies.length * 0.95);
-    const p95LatencyMs = latencies[Math.min(p95Idx, latencies.length - 1)];
+    const p95Idx = Math.min(Math.ceil(latencies.length * 0.95) - 1, latencies.length - 1);
+    const p95LatencyMs = latencies[p95Idx];
 
     let isCompliant = true;
     if (spec) {
