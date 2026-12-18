@@ -7,7 +7,8 @@ import type {
   HttpMethod,
   ServiceEndpoint,
 } from '../../types/service.js';
-import { validateServiceManifest, type ValidationResult } from '../../services/schema-validator.js';
+import { validateSubmission } from '../../lib/registry-submission.js';
+import type { ValidationResult } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
 import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
 import { BaseUrlField } from './BaseUrlField.js';
@@ -203,7 +204,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   // Live schema validation
   const validationResult = useMemo(() => {
-    return validateServiceManifest(formData);
+    return validateSubmission(formData);
   }, [formData]);
 
   // 实例前缀让可见标签始终关联本表单字段；增删端点后不能指向另一行。
