@@ -92,6 +92,10 @@ export function createSessionAllowance(
   if (totalAllowanceUnits <= 0n) {
     throw new Error('Total allowance must be strictly positive');
   }
+  if (!Number.isSafeInteger(validAfter) || validAfter < 0 ||
+      !Number.isSafeInteger(validBefore) || validBefore < 0) {
+    throw new Error('Validity window timestamps must be nonnegative safe integers');
+  }
   if (validBefore <= validAfter) {
     throw new Error('Expiration (validBefore) must be strictly greater than validAfter');
   }
@@ -178,6 +182,17 @@ export function authorizeSessionSpend(
       sessionId: allowance.sessionId,
       remainingUnits: allowance.totalAllowanceUnits - allowance.spentUnits,
       rejectionReason: 'Session allowance has been revoked by the granter',
+    };
+  }
+
+  if (!Number.isSafeInteger(allowance.validAfter) || allowance.validAfter < 0 ||
+      !Number.isSafeInteger(allowance.validBefore) || allowance.validBefore < 0 ||
+      allowance.validBefore <= allowance.validAfter) {
+    return {
+      isAuthorized: false,
+      sessionId: allowance.sessionId,
+      remainingUnits: allowance.totalAllowanceUnits - allowance.spentUnits,
+      rejectionReason: 'Session allowance validity window is invalid',
     };
   }
 
