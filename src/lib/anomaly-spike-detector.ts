@@ -46,7 +46,8 @@ export class AnomalySpikeDetector {
       zScore: 0,
     };
 
-    if (this.history.length >= 5) {
+    // 小窗口容量小于 5 时仍需在填满窗口后评估，否则成交量异常检测会被静默禁用。
+    if (this.history.length >= Math.min(5, this.windowSize)) {
       const volumes = this.history.map((h) => h.volumeUsd);
       const mean = volumes.reduce((a, b) => a + b, 0) / volumes.length;
       const variance = volumes.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / volumes.length;
