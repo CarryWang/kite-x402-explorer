@@ -88,8 +88,17 @@ export function createEscrowContract(params: {
   }
 
   const createdAt = params.timestamp ?? Date.now();
+  if (!Number.isSafeInteger(createdAt) || createdAt < 0) {
+    throw new RangeError('Escrow creation timestamp must be a non-negative safe integer');
+  }
   const timeout = params.timeoutSeconds ?? 86400 * 3; // 3 days default
+  if (!Number.isSafeInteger(timeout) || timeout <= 0) {
+    throw new RangeError('Escrow timeout must be a positive safe integer of seconds');
+  }
   const timeoutDeadline = createdAt + timeout * 1000;
+  if (!Number.isSafeInteger(timeoutDeadline)) {
+    throw new RangeError('Escrow timeout deadline must be a safe integer');
+  }
   const escrowId = deriveEscrowId(params.buyer, params.provider, params.taskSpecHash, createdAt);
 
   return {
@@ -134,6 +143,9 @@ export function openEscrowDispute(
   }
 
   const now = params.timestamp ?? Date.now();
+  if (!Number.isSafeInteger(now) || now < 0) {
+    throw new RangeError('Dispute timestamp must be a non-negative safe integer');
+  }
   const disputeId = `disp-${keccak256(stringToHex(`dispute:${escrow.escrowId}:${now}`)).slice(2, 14)}`;
 
   const dispute: DisputeRecord = {
