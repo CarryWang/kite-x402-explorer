@@ -18,11 +18,17 @@ export interface ParsedChallengeReport {
  */
 export function analyze402Challenge(headerValue: string): ParsedChallengeReport | null {
   const payload = decodePaymentRequiredHeader(headerValue);
-  if (!payload || !payload.accepts || payload.accepts.length === 0) {
+  if (!payload) return null;
+  const accepts: unknown = payload.accepts;
+  if (!Array.isArray(accepts) || accepts.length === 0) {
     return null;
   }
 
-  const accept = payload.accepts[0];
+  const accept = accepts[0] as X402AcceptOption | null | undefined;
+  if (!accept || typeof accept !== 'object' || Array.isArray(accept) ||
+      typeof accept.network !== 'string' || typeof accept.amount !== 'string') {
+    return null;
+  }
   const kiteConfig = KITE_CHAINS[accept.network];
   const isKite = Boolean(kiteConfig);
 

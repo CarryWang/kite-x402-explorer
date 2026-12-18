@@ -105,6 +105,22 @@ test('challenge parser returns null without an acceptable payment option', () =>
   assert.equal(analyze402Challenge(encodeHeader({ x402Version: 2 })), null);
 });
 
+test('challenge parser returns null for malformed accept options', () => {
+  // A truthy non-array accepts value has no indexed option to read.
+  assert.equal(analyze402Challenge(encodeHeader({
+    x402Version: 2, accepts: { 0: kiteAccept(KITE_MAINNET, '1500000'), length: 1 },
+  })), null);
+  assert.equal(analyze402Challenge(encodeHeader({ x402Version: 2, accepts: [null] })), null);
+  assert.equal(analyze402Challenge(encodeHeader({ x402Version: 2, accepts: ['exact'] })), null);
+  assert.equal(analyze402Challenge(encodeHeader({ x402Version: 2, accepts: [42] })), null);
+  assert.equal(analyze402Challenge(encodeHeader({
+    x402Version: 2, accepts: [{ ...kiteAccept(KITE_MAINNET, '1500000'), network: 2366 }],
+  })), null);
+  assert.equal(analyze402Challenge(encodeHeader({
+    x402Version: 2, accepts: [{ ...kiteAccept(KITE_MAINNET, '1500000'), amount: 1500000 }],
+  })), null);
+});
+
 test('challenge parser returns null for a header it cannot decode', () => {
   const { result, calls } = captureConsoleError(() => analyze402Challenge('!!!not base64!!!'));
 
