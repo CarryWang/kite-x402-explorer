@@ -528,8 +528,10 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              {filteredProofs.map((proof) => {
+              {filteredProofs.map((proof, index) => {
                 const isExpanded = expandedId === proof.id;
+                // 同一记录的按钮和当前详情面板共享标识；不从外部日志ID拼接DOM选择器。
+                const detailsId = `${titleId}-details-${index}`;
                 const chainConfig = KITE_CHAINS[proof.network] || KITE_CHAINS['eip155:2368'];
                 const anomaly = anomalyById.get(proof.id);
 
@@ -599,6 +601,10 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                           </div>
                         </div>
                         <button
+                          type="button"
+                          aria-label={`Details for ${proof.serviceDisplayName}: ${proof.httpMethod} ${proof.endpointPath}`}
+                          aria-expanded={isExpanded}
+                          aria-controls={isExpanded ? detailsId : undefined}
                           style={{
                             background: 'none',
                             border: 'none',
@@ -615,6 +621,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                     {/* Expandable Details */}
                     {isExpanded && (
                       <div
+                        id={detailsId}
                         style={{
                           marginTop: '1rem',
                           paddingTop: '1rem',
