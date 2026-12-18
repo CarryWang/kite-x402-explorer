@@ -190,11 +190,17 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
 
 // Full CORS Proxy Relay endpoint for real external targets
 app.all('/api/proxy', async (req: Request, res: Response) => {
-  const targetUrl = req.query.url as string;
-  if (!targetUrl) {
+  res.setHeader('Cache-Control', 'no-store');
+  const rawUrl = req.query.url;
+  if (rawUrl === undefined) {
     res.status(400).json({ error: 'Missing ?url query parameter' });
     return;
   }
+  if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) {
+    res.status(400).json({ error: 'Invalid ?url query parameter' });
+    return;
+  }
+  const targetUrl = rawUrl.trim();
 
   try {
     const headers: Record<string, string> = {
