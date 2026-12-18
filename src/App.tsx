@@ -11,7 +11,7 @@ import { ProofLogDrawer } from './components/common/ProofLogDrawer.js';
 import { DirectoryLoadError, loadDirectory, type DirectoryProvenance } from './services/directory-client.js';
 import type { ServiceManifest, ServiceEndpoint } from './types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval } from './types/health.js';
-import { createHealthRefreshController } from './services/health-prober.js';
+import { createHealthRefreshController, healthTargetKey } from './services/health-prober.js';
 import { getStoredProofs, subscribeToProofs } from './services/proof-logger.js';
 
 export type DirectoryFeedbackState = {
@@ -50,7 +50,7 @@ export const App: React.FC = () => {
   const [registry, setRegistry] = useState<DirectoryProvenance | null>(null);
   const directorySource = registry?.source ?? null;
   const localServices = useRef(new Map<string,ServiceManifest>());
-  // 详情实例按服务或关闭态分开标识，避免沿用上次端点；同次打开保留用户选择。
+  // 同名服务更换网络或地址时重置详情和探测按钮，仅更新描述时保留选择。
   const [selectedService, setSelectedService] = useState<ServiceManifest | null>(null);
   const [playgroundTarget, setPlaygroundTarget] = useState<{
     service: ServiceManifest;
@@ -274,7 +274,7 @@ export const App: React.FC = () => {
         onClose={() => setSelectedService(null)}
         onOpenPlayground={(srv, ep) => handleOpenPlayground(srv, ep)}
         onRecheckHealth={handleProbeSingle}
-        key={selectedService ? `service:${selectedService.name}` : 'closed'}
+        key={selectedService ? healthTargetKey(selectedService, directorySource) : 'closed'}
       />
 
       {/* Persistent Proof Logs Slide-out Drawer */}

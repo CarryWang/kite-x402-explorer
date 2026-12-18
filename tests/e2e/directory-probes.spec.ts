@@ -122,3 +122,66 @@ test('reload only restores health for the same directory source', async ({ page,
     await expect(healthy).toBeVisible();
   }
 });
+
+test('a same-name replacement can be re-probed before the previous check finishes', async ({ page, baseURL }) => {
+  const original = INITIAL_SERVICES[0];
+  const replacement = { ...original, display_name: 'Replacement weather', base_url: 'https://new.example' };
+  let service = original;
+  let probes = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const now = new Date('2026-12-18T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await page.route('**/*', async route => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (origin !== baseURL) return route.abort();
+    if (pathname === '/api/services') {
+      return route.fulfill({ json: { services: [service], registry: { source: 'demo' } } });
+    }
+    if (pathname === '/api/probe/' + original.name) {
+      const target = service;
+      const request = ++probes;
+      // Hold the original manual request and the replacement's first batch.
+      if (request === 2 || request === 3) await pending;
+      return route.fulfill({ json: {
+        kind: 'observed', source: 'live', serviceName: target.name,
+        checkedAt: now.toISOString(), endpoint: new URL('/healthz', target.base_url!).href,
+        httpStatus: request === 4 ? 200 : 503, network: target.network,
+        asset: '0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A',
+        networkMatched: true, assetMatched: true, facilitatorReachable: true,
+      } });
+    }
+    if (pathname.startsWith('/api/')) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto('/');
+  const batch = page.getByRole('button', { name: 'Probe All Healthz' });
+  await expect(batch).toBeEnabled();
+  await page.getByLabel('Auto-refresh interval').selectOption('0');
+  await page.clock.fastForward(59_000);
+  await page.getByRole('button', { name: 'Details & Spec' }).click();
+  const dialog = page.getByRole('dialog');
+  const recheck = dialog.getByRole('button', { name: 'Re-probe' });
+  try {
+    await recheck.click();
+    await expect.poll(() => probes).toBe(2);
+    service = replacement;
+    await page.clock.fastForward(1000);
+    await expect(dialog.getByRole('heading', { name: replacement.display_name })).toBeVisible();
+    await expect.poll(() => probes).toBe(3);
+    await expect(recheck).toBeEnabled();
+    await recheck.click();
+    await expect(dialog.getByText('Healthy', { exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await page.keyboard.press('Escape');
+  await expect(batch).toBeEnabled();
+  await expect(page.getByText('1 Healthy', { exact: true })).toBeVisible();
+  const stored = await page.evaluate(() => sessionStorage.getItem('kite_x402_health_cache_v1'));
+  expect(JSON.parse(stored!)[original.name]).toMatchObject({
+    endpointChecked: 'https://new.example/healthz', status: 'healthy',
+  });
+});

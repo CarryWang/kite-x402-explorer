@@ -14,7 +14,7 @@ const EXPECTED_ASSETS: Record<string,string> = {
   'eip155:2366':'0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e',
 };
 
-function targetKey(service: ServiceManifest, source: DirectorySource): string {
+export function healthTargetKey(service: ServiceManifest, source: DirectorySource): string {
   return JSON.stringify([source, service.name, service.base_url ?? '', service.network]);
 }
 
@@ -113,26 +113,30 @@ export async function batchProbeServices(
 ): Promise<Record<string, ServiceHealthStatus>> {
   signal?.throwIfAborted();
   const snapshot = services.map(service => ({...service}));
-  if (source) cacheHealthMap(getCachedHealthMap(snapshot, source));
+  const owner = Symbol();
+  if (source) {
+    cacheOwner = owner;
+    cacheHealthMap(owner, getCachedHealthMap(snapshot, source));
+  }
   const entries = snapshot.entries();
   const results: CachedHealth[] = [];
   const workers = Array.from({length:Math.min(MAX_CONCURRENT_PROBES, snapshot.length)}, async () => {
     for (const [index, service] of entries) {
       const result = await probeServiceHealth(service, signal);
-      results[index] = {...result, targetKey: targetKey(service, source)};
+      results[index] = {...result, targetKey: healthTargetKey(service, source)};
     }
   });
   await Promise.all(workers);
   signal?.throwIfAborted();
   const healthMap = Object.fromEntries(results.map(item => [item.serviceName, item]));
-  if (source) cacheHealthMap(healthMap);
+  if (source) cacheHealthMap(owner, healthMap);
   return healthMap;
 }
 
 function isCachedHealthStatus(service: ServiceManifest, source: DirectorySource, value: unknown): value is CachedHealth {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
-  if (entry.serviceName !== service.name || entry.targetKey !== targetKey(service, source)) return false;
+  if (entry.serviceName !== service.name || entry.targetKey !== healthTargetKey(service, source)) return false;
   try {
     if (entry.endpointChecked !== probeEndpoint(service)) return false;
   } catch {
@@ -150,7 +154,11 @@ function isCachedHealthStatus(service: ServiceManifest, source: DirectorySource,
   return code !== null && code >= 200 && code < 300 && entry.status === observedStatus(verified, entry.latencyMs);
 }
 
-function cacheHealthMap(healthMap: HealthMap): void {
+// Standalone batches and page controllers share one session entry. Only the
+// most recent writer can persist results, even if an old transport ignores abort.
+let cacheOwner: symbol;
+function cacheHealthMap(owner: symbol, healthMap: HealthMap): void {
+  if (owner !== cacheOwner) return;
   try {
     sessionStorage.setItem(HEALTH_CACHE_KEY, JSON.stringify(healthMap));
   } catch {
@@ -188,12 +196,21 @@ export function createHealthRefreshController(
   let batch: AbortController | null = null;
   let source: DirectorySource = null;
   let targets: Map<string, string> | null = null;
-  const requests = new Map<string, symbol>();
+  const owner = Symbol();
+  const requests = new Map<string, AbortController>();
+  const cancelRequests = () => {
+    batch?.abort();
+    for (const request of requests.values()) {
+      if (request !== batch) request.abort();
+    }
+    requests.clear();
+  };
   const publish = () => onChange(health, batch !== null);
-  const accept = (service: ServiceManifest, token: symbol, result: ServiceHealthStatus) => {
-    const key = targetKey(service, source);
-    if (!active || requests.get(service.name) !== token ||
+  const accept = (service: ServiceManifest, token: AbortController, result: ServiceHealthStatus) => {
+    const key = healthTargetKey(service, source);
+    if (!active || token.signal.aborted || requests.get(service.name) !== token ||
         targets?.get(service.name) !== key || result.serviceName !== service.name) return false;
+    requests.delete(service.name);
     health = {...health, [service.name]: {...result, targetKey: key}};
     return true;
   };
@@ -206,36 +223,31 @@ export function createHealthRefreshController(
       if (!active) return;
       source = options.source;
       const snapshot = services.map(service => ({...service}));
-      const nextTargets = new Map(snapshot.map(service => [service.name, targetKey(service, source)]));
+      const nextTargets = new Map(snapshot.map(service => [service.name, healthTargetKey(service, source)]));
       // Directory polls update metadata independently. Timed and manual runs can
       // recheck the same targets once the previous batch has finished.
       const skipUnchanged = options.onlyIfChanged || (options.coalesce && batch !== null);
       const unchanged = targets?.size === nextTargets.size &&
         snapshot.every(service => targets?.get(service.name) === nextTargets.get(service.name));
       if (skipUnchanged && unchanged) return;
-      batch?.abort();
+      cancelRequests();
+      cacheOwner = owner;
       if (!unchanged) {
         // Hydrate once. A reload during a slow replacement must not revive removed observations.
         health = targets === null ? getCachedHealthMap(snapshot, source) :
           Object.fromEntries(Object.entries(health).filter(([name, result]) => result.targetKey === nextTargets.get(name)));
-        cacheHealthMap(source ? health : {});
+        cacheHealthMap(owner, source ? health : {});
         targets = nextTargets;
       }
-      requests.clear();
       const token = new AbortController();
       batch = token;
-      const work = snapshot.map(service => {
-        const request = Symbol(service.name);
-        requests.set(service.name, request);
-        return {service, request};
-      });
+      for (const service of snapshot) requests.set(service.name, token);
       publish();
       try {
-        const observations = await Promise.all(work.map(async item =>
-          ({...item, result: await probeServiceHealth(item.service, token.signal)})));
+        const observations = await Promise.all(snapshot.map(service => probeServiceHealth(service, token.signal)));
         if (!active || batch !== token) return;
-        for (const item of observations) accept(item.service, item.request, item.result);
-        if (source) cacheHealthMap(health);
+        observations.forEach((result, index) => accept(snapshot[index], token, result));
+        if (source) cacheHealthMap(owner, health);
       } catch (error) {
         if (!token.signal.aborted) throw error;
       } finally {
@@ -248,20 +260,27 @@ export function createHealthRefreshController(
     },
     async refreshOne(service: ServiceManifest): Promise<void> {
       const snapshot = {...service};
-      if (!active || targets?.get(snapshot.name) !== targetKey(snapshot, source)) return;
-      const request = Symbol(snapshot.name);
+      if (!active || targets?.get(snapshot.name) !== healthTargetKey(snapshot, source)) return;
+      // A manual check supersedes only its own service, never the rest of a batch.
+      const previous = requests.get(snapshot.name);
+      if (previous !== batch) previous?.abort();
+      const request = new AbortController();
       requests.set(snapshot.name, request);
-      const result = await probeServiceHealth(snapshot);
-      if (accept(snapshot, request, result)) {
-        if (source) cacheHealthMap(health);
-        publish();
+      cacheOwner = owner;
+      try {
+        const result = await probeServiceHealth(snapshot, request.signal);
+        if (accept(snapshot, request, result)) {
+          if (source) cacheHealthMap(owner, health);
+          publish();
+        }
+      } catch (error) {
+        if (!request.signal.aborted) throw error;
       }
     },
     dispose(): void {
       active = false;
-      batch?.abort();
+      cancelRequests();
       batch = null;
-      requests.clear();
     },
   };
 }

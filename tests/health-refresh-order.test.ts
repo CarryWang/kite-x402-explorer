@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
-import {createHealthRefreshController} from '../src/services/health-prober.ts';
+import {batchProbeServices, createHealthRefreshController} from '../src/services/health-prober.ts';
 import {INITIAL_SERVICES} from '../src/services/sample-services.ts';
 import type {ServiceHealthStatus} from '../src/types/health.ts';
 import type {ServiceManifest} from '../src/types/service.ts';
@@ -15,16 +15,17 @@ function setup(t: TestContext, blockedStorage = false) {
   let cache: string | undefined;
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
   Object.defineProperty(globalThis, 'sessionStorage', {configurable:true, value:{
+    getItem: () => cache ?? null,
     setItem(key: string, value: string) {
       assert.equal(key, cacheKey);
       if (blockedStorage) throw new Error('Storage denied');
       cache = value;
     },
   }});
-  const pending: Array<{name: string; resolve: (response: Response) => void}> = [];
-  t.mock.method(globalThis, 'fetch', (input: RequestInfo | URL) => new Promise<Response>(resolve => {
+  const pending: Array<{name: string; signal?: AbortSignal | null; resolve: (response: Response) => void}> = [];
+  t.mock.method(globalThis, 'fetch', (input: RequestInfo | URL, options?: RequestInit) => new Promise<Response>(resolve => {
     const name = decodeURIComponent(String(input).split('/').pop()!);
-    pending.push({name, resolve});
+    pending.push({name, resolve, signal: options?.signal});
   }));
   const controller = createHealthRefreshController((next, busy) => {
     state = next;
@@ -255,4 +256,74 @@ test('removed and replaced targets leave storage before the next request finishe
   await pending;
   await h.controller.refreshAll([]);
   assert.deepEqual(h.cache(), {});
+});
+
+test('a late standalone batch cannot replace a newer same-name directory in storage', async t => {
+  const h = setup(t);
+  const original = services[0];
+  const replacement = {...original, base_url: 'https://new.example'};
+  const old = batchProbeServices([original], undefined, 'demo');
+  const current = batchProbeServices([replacement], undefined, 'demo');
+  h.respond(1, replacement);
+  const newer = await current;
+  assert.deepEqual(h.cache(), newer);
+  h.respond(0, original, 503);
+  assert.equal((await old)[original.name].status, 'down');
+  assert.deepEqual(h.cache(), newer);
+});
+
+test('a delayed batch cannot replace a newer detail observation in session storage', async t => {
+  const h = setup(t);
+  const service = services[0];
+  const seed = h.controller.refreshAll([service]);
+  h.respond(0, service, 503);
+  await seed;
+  const stale = batchProbeServices([service], undefined, 'demo');
+  const recheck = h.controller.refreshOne(service);
+  h.respond(2, service);
+  await recheck;
+  h.respond(1, service, 503);
+  await stale;
+  assert.equal(h.state()[service.name].status, 'healthy');
+  assert.deepEqual(h.cache(), h.state());
+});
+
+test('replacing a target cancels its manual probe even if the old identity returns', async t => {
+  const h = setup(t);
+  const service = services[0];
+  const seed = h.controller.refreshAll([service]);
+  h.respond(0, service);
+  await seed;
+  const old = h.controller.refreshOne(service);
+  const replacement = {...service, base_url: 'https://new.example'};
+  const intermediate = h.controller.refreshAll([replacement]);
+  const restored = h.controller.refreshAll([service]);
+  h.respond(3, service, 503);
+  await restored;
+  const publishes = h.publishes();
+  // The transport can still deliver responses after cancellation.
+  h.respond(1, service);
+  h.respond(2, replacement);
+  await Promise.all([old, intermediate]);
+  assert.equal(h.pending[1].signal?.aborted, true);
+  assert.equal(h.publishes(), publishes);
+  assert.equal(h.state()[service.name].status, 'down');
+  assert.deepEqual(h.cache(), h.state());
+});
+
+test('a queued manual probe never contacts a removed service after its slot opens', async t => {
+  const h = setup(t);
+  const busy = Array.from({length: 4}, (_, i) => ({...services[0], name: 'busy-' + i}));
+  const batch = h.controller.refreshAll(busy);
+  const queued = h.controller.refreshOne(busy[0]);
+  assert.equal(h.pending.length, 4);
+
+  const current = h.controller.refreshAll([services[1]]);
+  busy.forEach((service, index) => h.respond(index, service));
+  await batch;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(h.pending.slice(4).map(item => item.name), [services[1].name]);
+  h.respond(4, services[1]);
+  await Promise.all([queued, current]);
+  assert.deepEqual(Object.keys(h.cache()), [services[1].name]);
 });
