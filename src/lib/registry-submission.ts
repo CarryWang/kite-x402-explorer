@@ -1,4 +1,14 @@
 import type { ServiceManifest } from '../types/service.js';
+import { baseUrlProblem } from './base-url.js';
+import { validateServiceManifest, type ValidationResult } from '../services/schema-validator.js';
+
+/** A query or fragment would consume the endpoint path appended by Explorer. */
+export function validateSubmission(manifest: ServiceManifest): ValidationResult {
+  const result = validateServiceManifest(manifest);
+  if (!result.valid) return result;
+  const message = baseUrlProblem(manifest.base_url ?? '');
+  return message ? { valid: false, errors: [{ path: '/base_url', message }] } : result;
+}
 
 /** Escapes text for a single Markdown table cell. */
 function cell(value: string): string {
