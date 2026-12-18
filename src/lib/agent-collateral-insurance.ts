@@ -39,6 +39,12 @@ export interface InsurancePoolMetrics {
 export const BASE_PREMIUM_BPS = 200; // 2.0% base premium rate
 export const BPS_DENOMINATOR = 10_000;
 
+function assertMillisecondTimestamp(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`${label} must be a non-negative whole millisecond timestamp`);
+  }
+}
+
 /**
  * Derives a deterministic policy identifier.
  */
@@ -185,13 +191,17 @@ export function submitInsuranceClaim(
   if (policy.buyerAgent.toLowerCase() !== params.claimant.toLowerCase()) {
     throw new Error('Only the policyholder buyer can submit a claim');
   }
-  if (!verifyClaimant?.({ ...policy }, params.claimant)) {
-    throw new Error('Verified claimant identity required');
-  }
 
   const now = params.timestamp ?? Date.now();
+  assertMillisecondTimestamp(now, 'Claim timestamp');
+  if (now < policy.createdAt) {
+    throw new Error('Claim timestamp cannot precede policy creation');
+  }
   if (now > policy.coverageDeadline) {
     throw new Error('Policy coverage has expired');
+  }
+  if (!verifyClaimant?.({ ...policy }, params.claimant)) {
+    throw new Error('Verified claimant identity required');
   }
 
   const claimId = deriveClaimId(policy.policyId, now);
@@ -231,6 +241,10 @@ export function disburseInsuranceClaim(
   }
   if (claim.policyId !== policy.policyId || claim.claimant.toLowerCase() !== policy.buyerAgent.toLowerCase() || policy.status !== 'claimed') {
     throw new Error('Claim policy mismatch or policy not claimed');
+  }
+  assertMillisecondTimestamp(timestamp, 'Disbursement timestamp');
+  if (Number.isSafeInteger(claim.createdAt) && timestamp < claim.createdAt) {
+    throw new Error('Disbursement timestamp cannot precede claim creation');
   }
   if (!verifyDisbursement?.({ ...claim }, { ...policy })) {
     throw new Error('Verified adjudication and payout required before disbursement');
