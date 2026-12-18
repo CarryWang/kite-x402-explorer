@@ -234,3 +234,25 @@ test('cancelled batches abort active requests and skip entries that have not sta
     globalThis.fetch = original;
   }
 });
+
+test('a queued probe can be cancelled while all four slots remain occupied', async t => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
+    await gate;
+    return new Response(null, {status:503});
+  });
+  const active = Array.from({length:4}, () => probeServiceHealth(INITIAL_SERVICES[0]));
+  const controller = new AbortController();
+  const queued = probeServiceHealth(INITIAL_SERVICES[0], controller.signal);
+  const rejected = assert.rejects(queued, {name:'AbortError'});
+  controller.abort();
+  try {
+    await Promise.race([rejected, new Promise<void>((_, reject) =>
+      setImmediate(() => reject(new Error('Cancellation waited for a free slot'))))]);
+  } finally {
+    release();
+    await Promise.all([...active, rejected]);
+  }
+  assert.equal(fetchMock.mock.callCount(), 4);
+});
