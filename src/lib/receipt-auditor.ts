@@ -64,6 +64,14 @@ export class ReceiptAnomalyAuditor {
         description: `Protocol violation: 502 aborted request contains an on-chain transaction hash: ${proof.txHash}. Zero-deduction invariant violated.`,
       };
     }
+    if ((proof.status === 'simulated' || proof.status === 'expired_sig') && proof.txHash) {
+      return {
+        hasAnomaly: true,
+        code: 'STATUS_INVARIANT_VIOLATION',
+        severity: 'CRITICAL',
+        description: `Protocol violation: ${proof.status} receipt cannot contain an on-chain transaction hash: ${proof.txHash}.`,
+      };
+    }
 
     // 3. Timestamp sanity check (cannot be > 5 minutes in future)
     if (!validTime) {
