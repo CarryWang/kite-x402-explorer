@@ -83,10 +83,30 @@ export class CrossChainReceiptProver {
       };
     }
 
+    if (!Number.isFinite(maxAgeSeconds) || maxAgeSeconds < 0) {
+      return {
+        isValid: false,
+        receiptId,
+        chainId: receipt.chainId,
+        settlementAgeSeconds: 0,
+        reason: 'Receipt age limit is invalid',
+      };
+    }
+
+    if (!Number.isSafeInteger(now) || now < 0) {
+      return {
+        isValid: false,
+        receiptId,
+        chainId: receipt.chainId,
+        settlementAgeSeconds: 0,
+        reason: 'Verification clock is invalid',
+      };
+    }
+
     const age = now - receipt.timestamp;
     if (!Number.isSafeInteger(receipt.blockNumber) || receipt.blockNumber < 0 ||
-      !Number.isSafeInteger(receipt.timestamp) || age < 0 || age > maxAgeSeconds ||
-      !Number.isFinite(maxAgeSeconds) || maxAgeSeconds < 0) {
+      !Number.isSafeInteger(receipt.timestamp) || receipt.timestamp < 0 ||
+      age < 0 || age > maxAgeSeconds) {
       return {
         isValid: false,
         receiptId,
