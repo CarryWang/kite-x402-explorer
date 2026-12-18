@@ -43,6 +43,9 @@ export function queryDirectory(
   healthMap: Record<string, ServiceHealthStatus>,
   query: DirectoryQuery,
 ): ServiceManifest[] {
+  const ownHealth = (name: string): ServiceHealthStatus | undefined =>
+    Object.hasOwn(healthMap, name) ? healthMap[name] : undefined;
+
   return services
     .filter((srv) => {
       if (query.network === 'testnet' && srv.network !== 'eip155:2368') return false;
@@ -50,7 +53,7 @@ export function queryDirectory(
       if (query.status !== 'all' && srv.status !== query.status) return false;
       if (query.category !== 'all' && !srv.categories.includes(query.category)) return false;
       if (query.health !== 'all') {
-        const h = healthMap[srv.name];
+        const h = ownHealth(srv.name);
         if (!h && query.health !== 'unprobed') return false;
         if (h && h.status !== query.health) return false;
       }
@@ -65,8 +68,8 @@ export function queryDirectory(
         case 'endpoints':
           return b.endpoints.length - a.endpoints.length;
         case 'latency-asc': {
-          const [groupA, latA] = latencyRank(healthMap[a.name]);
-          const [groupB, latB] = latencyRank(healthMap[b.name]);
+          const [groupA, latA] = latencyRank(ownHealth(a.name));
+          const [groupB, latB] = latencyRank(ownHealth(b.name));
           return groupA - groupB || latA - latB;
         }
         case 'name':
