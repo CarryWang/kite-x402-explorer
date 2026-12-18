@@ -18,7 +18,16 @@ export function computeFeeRecommendations(observation: FeeMarketObservation | nu
     .sort((a, b) => a - b);
   if (samples.length === 0) return [];
 
-  const percentile = (fraction: number) => samples[Math.floor((samples.length - 1) * fraction)];
+  // Linear interpolation between the two neighbouring sorted observations, so
+  // small sample sets do not collapse every tier onto the same floor sample.
+  const percentile = (fraction: number) => {
+    const position = (samples.length - 1) * fraction;
+    const lower = Math.floor(position);
+    const upper = Math.ceil(position);
+    if (lower === upper) return samples[lower];
+    const value = samples[lower] + (samples[upper] - samples[lower]) * (position - lower);
+    return Number(value.toFixed(12));
+  };
   return ([['Low', 0.25], ['Standard', 0.5], ['Fast', 0.75]] as const).map(([tier, fraction]) => {
     const priority = percentile(fraction);
     return {
