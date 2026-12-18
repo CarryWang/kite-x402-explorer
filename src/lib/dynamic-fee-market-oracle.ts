@@ -4,7 +4,7 @@ export type PriorityTier = 'economy' | 'standard' | 'expedited' | 'flash';
 
 export interface FeeQuoteVerificationResult {
   valid: boolean;
-  reason?: 'EXPIRED' | 'INVALID_TIMESTAMP' | 'TAMPERED_DIGEST';
+  reason?: 'EXPIRED' | 'INVALID_TIMESTAMP' | 'INVALID_PRIORITY_TIER' | 'TAMPERED_DIGEST';
   effectiveFeeUnits?: bigint;
 }
 
@@ -121,6 +121,14 @@ function isTimestamp(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+// 只接受已知的优先级档位，避免未知字符串被默默当成零小费或命中原型属性。
+function priorityTipBps(tier: unknown): number {
+  if (typeof tier !== 'string' || !Object.hasOwn(PRIORITY_TIP_BPS, tier)) {
+    throw new RangeError(`Unknown priority tier: ${String(tier)}`);
+  }
+  return PRIORITY_TIP_BPS[tier as PriorityTier];
+}
+
 export function createMarketOracle(
   customConfig?: Partial<MarketConfig>,
   signingSecret?: string
@@ -164,7 +172,7 @@ export function createMarketOracle(
     }
 
     const baseFee = initialBaseFeeUnits ?? config.minBaseFeeUnits;
-    if (baseFee < config.minBaseFeeUnits || baseFee > config.maxBaseFeeUnits) {
+    if (typeof baseFee !== 'bigint' || baseFee < config.minBaseFeeUnits || baseFee > config.maxBaseFeeUnits) {
       throw new Error(`initialBaseFeeUnits out of bounds [${config.minBaseFeeUnits}, ${config.maxBaseFeeUnits}]`);
     }
 
@@ -241,7 +249,10 @@ export function createMarketOracle(
   }
 
   function calculatePriorityTip(baseFeeUnits: bigint, tier: PriorityTier): bigint {
-    const tipBps = PRIORITY_TIP_BPS[tier] ?? 0;
+    if (typeof baseFeeUnits !== 'bigint' || baseFeeUnits < 0n) {
+      throw new RangeError('Base fee units must be a non-negative bigint');
+    }
+    const tipBps = priorityTipBps(tier);
     if (tipBps === 0) return 0n;
     return (baseFeeUnits * BigInt(tipBps)) / 10000n;
   }
@@ -252,6 +263,7 @@ export function createMarketOracle(
   ): FeeQuote {
     const normalizedProvider = normalizeAddress(request.providerAddress);
     const normalizedClient = normalizeAddress(request.clientAddress);
+    priorityTipBps(request.priorityTier);
 
     const state = providers.get(normalizedProvider);
     if (!state) {
@@ -307,6 +319,10 @@ export function createMarketOracle(
 
     if (quote.issuedAtTimestamp > now + 10 || quote.issuedAtTimestamp > quote.expiresAtTimestamp) {
       return { valid: false, reason: 'INVALID_TIMESTAMP' };
+    }
+
+    if (typeof quote.priorityTier !== 'string' || !Object.hasOwn(PRIORITY_TIP_BPS, quote.priorityTier)) {
+      return { valid: false, reason: 'INVALID_PRIORITY_TIER' };
     }
 
     const expectedDigest = computeQuoteDigest(quote, signingSecret);
