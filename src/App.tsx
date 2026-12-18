@@ -95,6 +95,18 @@ export const App: React.FC = () => {
             setPlaygroundTarget(null);
           } else {
             setSelectedService(previous => previous ? merged.get(previous.name) ?? null : null);
+            // Playground也必须使用这次目录快照；按服务和显式端点身份重绑，移除项回到当前默认值。
+            setPlaygroundTarget(previous => {
+              if (!previous) return null;
+              const service = merged.get(previous.service.name);
+              if (!service) return null;
+              const selected = previous.endpoint;
+              const endpoint = selected
+                ? service.endpoints.find(item => item.method === selected.method && item.path === selected.path)
+                  ?? service.endpoints[0]
+                : undefined;
+              return endpoint ? { service, endpoint } : { service };
+            });
           }
           snapshotSource = directory.registry.source;
           hasSnapshot = true;
