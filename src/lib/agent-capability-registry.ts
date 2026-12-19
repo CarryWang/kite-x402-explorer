@@ -76,20 +76,62 @@ export function normalizeAddress(address: string): `0x${string}` {
   return trimmed as `0x${string}`;
 }
 
+const CAPABILITY_CATEGORIES: readonly CapabilityCategory[] = [
+  'llm-inference',
+  'code-execution',
+  'data-oracle',
+  'vector-embedding',
+  'web-search',
+];
+
+function isCapabilityCategory(value: unknown): value is CapabilityCategory {
+  return typeof value === 'string' && (CAPABILITY_CATEGORIES as readonly string[]).includes(value);
+}
+
 export function validateToolSchema(schema: ToolFunctionSchema): void {
-  if (!schema.name || schema.name.trim().length === 0) {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    throw new Error('ToolFunctionSchema must be an object');
+  }
+  if (typeof schema.name !== 'string' || schema.name.trim().length === 0) {
     throw new Error('ToolFunctionSchema name cannot be empty');
+  }
+  if (typeof schema.description !== 'string') {
+    throw new Error('ToolFunctionSchema description must be a string');
   }
   if (!Array.isArray(schema.parameters)) {
     throw new Error('ToolFunctionSchema parameters must be an array');
   }
+  const parameterNames = new Set<string>();
   for (const param of schema.parameters) {
-    if (!param.name || param.name.trim().length === 0) {
+    if (!param || typeof param !== 'object' || Array.isArray(param)) {
+      throw new Error('ToolParameter must be an object');
+    }
+    if (typeof param.name !== 'string' || param.name.trim().length === 0) {
       throw new Error('ToolParameter name cannot be empty');
     }
+    if (parameterNames.has(param.name)) {
+      throw new Error(`Duplicate parameter name: ${param.name}`);
+    }
+    parameterNames.add(param.name);
     const validTypes: ParameterType[] = ['string', 'number', 'boolean', 'object', 'array'];
     if (!validTypes.includes(param.type)) {
       throw new Error(`Invalid parameter type: ${param.type}`);
+    }
+    if (param.required !== undefined && typeof param.required !== 'boolean') {
+      throw new Error(`ToolParameter required must be a boolean: ${param.name}`);
+    }
+    if (param.enum !== undefined) {
+      if (
+        !Array.isArray(param.enum) ||
+        param.enum.length === 0 ||
+        param.enum.some((value) => typeof value !== 'string') ||
+        new Set(param.enum).size !== param.enum.length
+      ) {
+        throw new Error(`ToolParameter enum must be a non-empty array of unique strings: ${param.name}`);
+      }
+      if (param.type !== 'string') {
+        throw new Error(`ToolParameter enum is only supported for string parameters: ${param.name}`);
+      }
     }
   }
 }
@@ -120,11 +162,14 @@ export class AgentCapabilityRegistry {
     // 校验、摘要和注册绑定同一深层快照，包含工具参数的嵌套结构。
     input = structuredClone(input);
     const provider = normalizeAddress(input.provider);
-    if (!input.name || input.name.trim().length === 0) {
+    if (typeof input.name !== 'string' || input.name.trim().length === 0) {
       throw new Error('Capability name cannot be empty');
     }
-    if (!/^\d+\.\d+\.\d+$/.test(input.version)) {
+    if (typeof input.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(input.version)) {
       throw new Error(`Invalid semver version: ${input.version}`);
+    }
+    if (!isCapabilityCategory(input.category)) {
+      throw new Error(`Invalid capability category: ${String(input.category)}`);
     }
     if (
       typeof input.costPerCallUsd !== 'number' ||
@@ -263,6 +308,12 @@ export class AgentCapabilityRegistry {
       return {
         valid: false,
         errors: [`Capability not found: ${capabilityId}`],
+      };
+    }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
+      return {
+        valid: false,
+        errors: ['Tool arguments must be an object'],
       };
     }
 
