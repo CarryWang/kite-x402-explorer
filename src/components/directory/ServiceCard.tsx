@@ -2,6 +2,7 @@ import type { ServiceManifest } from '../../types/service.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { Play, Code } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge.js';
+import { minimumAdvertisedPrice } from '../../lib/directory-query.js';
 
 interface ServiceCardProps {
   service: ServiceManifest;
@@ -17,10 +18,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
   onOpenPlayground,
 }) => {
   const isTestnet = service.network === 'eip155:2368';
-  const minPrice = service.endpoints.reduce((min, ep) => {
-    const p = parseFloat(ep.price_usd);
-    return p < min ? p : min;
-  }, Infinity);
+  const minPrice = minimumAdvertisedPrice(service);
 
   return (
     <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -44,8 +42,12 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
         <div style={{ textAlign: 'right' }}>
           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pricing</div>
           <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
-            ${minPrice < Infinity ? minPrice : '0.001'}
-            <span style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--text-secondary)' }}>/call</span>
+            {minPrice ? (
+              <>
+                ${minPrice.usd}
+                <span style={{ fontSize: '0.75rem', fontWeight: 400, color: 'var(--text-secondary)' }}>/call</span>
+              </>
+            ) : 'Unavailable'}
           </div>
         </div>
       </div>

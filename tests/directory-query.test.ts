@@ -106,6 +106,17 @@ test('price and endpoint sorts use the cheapest endpoint and the endpoint count'
   assert.deepEqual(names(queryDirectory(services, {}, query({ sortBy: 'endpoints' }))), ['dear', 'mid', 'cheap']);
 });
 
+test('price sorts distinguish manifest prices that round to the same number', () => {
+  const endpoint = service('sample').endpoints[0];
+  const priced = (name: string, price_usd: string) =>
+    service(name, { endpoints: [{ ...endpoint, price_usd }] });
+  const lower = priced('lower', '10000000000.000001');
+  const higher = priced('higher', '10000000000.000002');
+  const free = priced('free', '0');
+  assert.deepEqual(names(queryDirectory([higher, free, lower], {}, query({ sortBy: 'price-asc' }))), ['free', 'lower', 'higher']);
+  assert.deepEqual(names(queryDirectory([lower, free, higher], {}, query({ sortBy: 'price-desc' }))), ['higher', 'lower', 'free']);
+});
+
 test('does not reorder the caller\'s array', () => {
   const services = [service('b'), service('a')];
   queryDirectory(services, {}, query({ sortBy: 'name' }));
