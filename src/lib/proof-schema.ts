@@ -35,14 +35,16 @@ export function proofRecordErrors(value: unknown): string[] {
     errors.push('An aborted 502 record cannot include a transaction hash');
   if (record.eip3009Details !== undefined) {
     const auth = record.eip3009Details as Record<string, unknown> | null;
-    if (!auth || typeof auth !== 'object' || !address.test(String(auth.from)) || !address.test(String(auth.to)) ||
+    if (!auth || typeof auth !== 'object' ||
+      typeof auth.from !== 'string' || !address.test(auth.from) ||
+      typeof auth.to !== 'string' || !address.test(auth.to) ||
       typeof auth.value !== 'string' || !/^\d{1,78}$/.test(auth.value) || BigInt(auth.value) >= 2n ** 256n ||
       typeof auth.nonce !== 'string' || !hash.test(auth.nonce) ||
       !Number.isSafeInteger(auth.validAfter) || !Number.isSafeInteger(auth.validBefore) ||
       (auth.validAfter as number) < 0 || (auth.validBefore as number) < (auth.validAfter as number))
       errors.push('Invalid EIP-3009 authorization fields');
-    else if (amountRawValid && ((auth.from as string).toLowerCase() !== (record.payerAddress as string).toLowerCase() ||
-      (auth.to as string).toLowerCase() !== (record.payToAddress as string).toLowerCase() ||
+    else if (amountRawValid && (auth.from.toLowerCase() !== (record.payerAddress as string).toLowerCase() ||
+      auth.to.toLowerCase() !== (record.payToAddress as string).toLowerCase() ||
       BigInt(auth.value as string) !== BigInt(record.amountRaw as string)))
       errors.push('EIP-3009 authorization does not match payment fields');
     if (auth && typeof auth === 'object') {
