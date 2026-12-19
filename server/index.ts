@@ -57,9 +57,15 @@ app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
 });
 app.use(express.json({limit: MAX_REQUEST_BODY_BYTES}));
 app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
-  if (typeof error === 'object' && error !== null && 'status' in error && error.status === 413) {
-    res.status(413).json({error: 'Request body too large'});
-    return;
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    if (error.status === 413) {
+      res.status(413).json({error: 'Request body too large'});
+      return;
+    }
+    if (error.status === 400 && error instanceof SyntaxError && 'body' in error) {
+      res.status(400).json({error: 'Invalid JSON request body'});
+      return;
+    }
   }
   next(error);
 });
@@ -107,7 +113,13 @@ app.get('/api/services', async (_req, res) => {
 
 // Validate manifest endpoint
 app.post('/api/validate-manifest', (req, res) => {
-  const { yaml: rawYaml } = req.body;
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body;
+  const rawYaml =
+    typeof body === 'object' && body !== null && !Array.isArray(body) &&
+    Object.prototype.hasOwnProperty.call(body, 'yaml')
+      ? (body as Record<string, unknown>).yaml
+      : undefined;
   if (!rawYaml || typeof rawYaml !== 'string') {
     res.status(400).json({ valid: false, error: 'Missing "yaml" field in request body' });
     return;
