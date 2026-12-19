@@ -14,6 +14,7 @@ import {
 import { KITE_CHAINS } from '../../types/kite.js';
 import { downloadReceiptAsJson, copyReceiptJson } from '../../lib/receipt-exporter.js';
 import { proofTokenFields } from '../../lib/token-amount.js';
+import { encodeBase64Utf8 } from '../../lib/base64.js';
 
 interface ProtocolVisualizerProps {
   step: 1 | 2 | 3;
@@ -95,7 +96,7 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
     payToAddress: (auth?.to as `0x${string}`) || '0x0000000000000000000000000000000000000000',
     status: isSettled ? 'settled' : 'simulated',
     txHash: txHash || undefined,
-    rawChallengeHeader: challengePayload ? btoa(JSON.stringify(challengePayload)) : undefined,
+    rawChallengeHeader: challengePayload ? encodeBase64Utf8(JSON.stringify(challengePayload)) : undefined,
     signedAuthorizationPayload: rawSignaturePayload || undefined,
     eip3009Details: auth
       ? {
