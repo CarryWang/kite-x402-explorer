@@ -29,6 +29,19 @@ export class ProtocolPerformanceTracker {
   }
 
   public recordMetric(metric: SettlementLatencyMetric): void {
+    // 非法采样会污染所有平均值，必须在写入历史前拒绝。
+    const latencies = [
+      metric.step1ProbeMs,
+      metric.step2SigningMs,
+      metric.step3SettlementMs,
+      metric.totalRoundtripMs,
+    ];
+    if (!latencies.every((value) => Number.isFinite(value) && value >= 0)) {
+      throw new Error('Performance latencies must be finite non-negative numbers');
+    }
+    if (!Number.isFinite(metric.timestamp) || metric.timestamp < 0) {
+      throw new Error('Performance timestamp must be a finite non-negative number');
+    }
     // 保留采样时的观测值，调用方复用对象不能回写历史性能数据。
     this.metrics.push({ ...metric });
     if (this.metrics.length > this.maxSamples) {
