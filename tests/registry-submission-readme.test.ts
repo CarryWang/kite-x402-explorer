@@ -86,8 +86,25 @@ test('the starter README describes the manifest and keeps table cells intact', (
   assert.match(readme, /^# README check\n\nFixture service for README checks\.\n/);
   assert.match(readme, /\| Network \| Kite testnet \(`eip155:2368`\), paid in pieUSD \|/);
   assert.match(readme, /\| GET \| `\/v1\/search` \| 0\.001 \| Search a \\\| b \|/);
-  assert.match(readme, /curl -i "https:\/\/example\.com\/v1\/search"/);
+  assert.ok(readme.includes("curl --globoff -i -X 'GET' 'https://example.com/v1/search?q=kite'"));
   const mainnet = buildServiceReadme({ ...manifest, network: 'eip155:2366', base_url: undefined });
   assert.match(mainnet, /Kite mainnet \(`eip155:2366`\), paid in USDC\.e/);
   assert.doesNotMatch(mainnet, /## Try it/);
+});
+
+test('README probes the documented POST once with its example request', {
+  skip: !shell || !existsSync(shell),
+}, () => {
+  const readme = buildServiceReadme({ ...manifest, endpoints: [{
+    ...manifest.endpoints[0], method: 'POST',
+    example_request: { query: { q: 'a & b' }, headers: { 'X-Mode': 'demo' }, body: { text: "Kite's API" } },
+  }] });
+  const command = readme.split('```bash\n')[1].split('\n```')[0];
+  const result = spawnSync(shell!, ['-c', 'curl() { printf "%s\\n" "$@"; }\n' + command], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n'), [
+    '--globoff', '-i', '-X', 'POST', 'https://example.com/v1/search?q=a+%26+b',
+    '-H', 'Accept: application/json', '-H', 'X-Mode: demo', '-H', 'Content-Type: application/json',
+    '-d', JSON.stringify({ text: "Kite's API" }),
+  ]);
 });
