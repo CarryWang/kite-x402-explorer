@@ -47,3 +47,24 @@ test('storage reads and imports exclude malformed components through the same ga
   assert.deepEqual(getStoredProofs(), [proof]);
   assert.deepEqual(importProofs([{ ...invalid, id: 'incoming' }]), { added: 0, skipped: 0, total: 1 });
 });
+
+test('authorization addresses must be strings even when an array contains a valid address', () => {
+  for (const key of ['from', 'to']) {
+    const candidate = { ...proof, eip3009Details: { ...proof.eip3009Details!, [key]: [address] } };
+    assert.equal(isProofRecord(candidate), false);
+    assert.equal(parseAndValidateReceipt(candidate).valid, false);
+    assert.throws(() => buildVerifiableReceipt(candidate), /Invalid EIP-3009 authorization fields/);
+  }
+});
+
+test('one malformed authorization does not hide other stored proofs', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const invalid = { ...proof, id: 'bad-address', eip3009Details: { ...proof.eip3009Details!, to: [address] } };
+  const raw = JSON.stringify([invalid, proof]);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
+  assert.deepEqual(getStoredProofs(), [proof]);
+});
