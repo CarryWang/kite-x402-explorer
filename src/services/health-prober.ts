@@ -1,6 +1,6 @@
 import type { ServiceManifest } from '../types/service.js';
 import type { ServiceHealthStatus } from '../types/health.js';
-import {isProbeResult} from '../types/probe.js';
+import {isProbeResult, isProbeTimestamp} from '../types/probe.js';
 
 const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v1';
 const MAX_CONCURRENT_PROBES = 4;
@@ -158,7 +158,7 @@ function isCachedHealthStatus(service: ServiceManifest, source: DirectorySource,
   if (typeof entry.latencyMs !== 'number' || !Number.isSafeInteger(entry.latencyMs) || entry.latencyMs < 1 ||
       typeof entry.networkMatched !== 'boolean' || typeof entry.assetMatched !== 'boolean' ||
       typeof entry.facilitatorReachable !== 'boolean' ||
-      typeof entry.lastCheckedAt !== 'string' || !Number.isFinite(Date.parse(entry.lastCheckedAt)) ||
+      !isProbeTimestamp(entry.lastCheckedAt) ||
       (entry.details !== undefined && typeof entry.details !== 'string')) return false;
   if (entry.status === 'down') return !entry.networkMatched && !entry.assetMatched && !entry.facilitatorReachable;
   const verified = entry.networkMatched && entry.assetMatched && entry.facilitatorReachable;

@@ -41,6 +41,7 @@ test('only consistent cache records for the current directory and service can be
 
   const result = results[service.name];
   for (const corrupt of [
+    {lastCheckedAt: '2026-02-30T12:00:00.000Z'}, {lastCheckedAt: '0'},
     {targetKey: undefined}, {targetKey: {}}, {targetKey: 'invalid'},
     {endpointChecked: 'https://other.example/healthz'}, {serviceName: 'different'},
     {lastCheckedAt: 'invalid'}, {httpStatus: 700}, {latencyMs: -1}, {latencyMs: 'slow'}, {status: 'unknown'},
@@ -101,7 +102,7 @@ test('browser accepts only typed observations for the requested service and endp
     for (const change of [
       {kind: undefined}, {serviceName: 'another-service'},
       {endpoint: 'https://different.example/healthz'}, {httpStatus: 503},
-      {checkedAt: 'not-a-date'},
+      {checkedAt: 'not-a-date'}, {checkedAt: '2026-02-30T12:00:00Z'}, {checkedAt: '0'},
     ]) {
       globalThis.fetch = async () => Response.json({...observed, ...change});
       assert.equal((await probeServiceHealth(service)).status, 'down', JSON.stringify(change));
