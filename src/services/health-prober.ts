@@ -30,7 +30,18 @@ function observedStatus(verified: boolean, latencyMs: number): 'healthy' | 'degr
 export async function probeServiceHealth(service: ServiceManifest, signal?: AbortSignal): Promise<ServiceHealthStatus> {
   signal?.throwIfAborted();
   if (activeProbes >= MAX_CONCURRENT_PROBES) {
-    await new Promise<void>(resolve => waitingForSlot.push(resolve));
+    await new Promise<void>((resolve, reject) => {
+      const resume = () => {
+        signal?.removeEventListener('abort', cancel);
+        resolve();
+      };
+      const cancel = () => {
+        waitingForSlot.splice(waitingForSlot.indexOf(resume), 1);
+        reject(signal?.reason);
+      };
+      waitingForSlot.push(resume);
+      signal?.addEventListener('abort', cancel, {once:true});
+    });
   } else {
     activeProbes++;
   }
