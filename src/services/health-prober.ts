@@ -1,5 +1,6 @@
 import type { ServiceManifest } from '../types/service.js';
 import type { ServiceHealthStatus } from '../types/health.js';
+import { OUTBOUND_TIMEOUT_MS, REGISTRY_REFRESH_TIMEOUT_MS } from './probe-timeouts.js';
 import {isProbeResult, isProbeTimestamp} from '../types/probe.js';
 
 const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v1';
@@ -27,7 +28,11 @@ function observedStatus(verified: boolean, latencyMs: number): 'healthy' | 'degr
 }
 
 /** Failed or unverified probes never become successful simulated observations. */
-export async function probeServiceHealth(service: ServiceManifest, signal?: AbortSignal): Promise<ServiceHealthStatus> {
+export async function probeServiceHealth(
+  service: ServiceManifest,
+  signal?: AbortSignal,
+  source: DirectorySource = null,
+): Promise<ServiceHealthStatus> {
   signal?.throwIfAborted();
   if (activeProbes >= MAX_CONCURRENT_PROBES) {
     await new Promise<void>((resolve, reject) => {
@@ -47,7 +52,9 @@ export async function probeServiceHealth(service: ServiceManifest, signal?: Abor
   }
   try {
     signal?.throwIfAborted();
-    return await requestProbe(service, signal);
+    // Only Demo can skip registry work. Health and facilitator requests run in parallel.
+    const registryMs = source === 'demo' ? 0 : REGISTRY_REFRESH_TIMEOUT_MS;
+    return await requestProbe(service, registryMs + OUTBOUND_TIMEOUT_MS + 1_500, signal);
   } finally {
     const next = waitingForSlot.shift();
     if (next) next();
@@ -55,12 +62,12 @@ export async function probeServiceHealth(service: ServiceManifest, signal?: Abor
   }
 }
 
-async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Promise<ServiceHealthStatus> {
+async function requestProbe(service: ServiceManifest, timeoutMs: number, signal?: AbortSignal): Promise<ServiceHealthStatus> {
   const started = performance.now();
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, {once:true});
-  const timeout = setTimeout(() => controller.abort(), 4500);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const base = {serviceName:service.name, networkMatched:false, assetMatched:false,
     facilitatorReachable:false, lastCheckedAt:new Date().toISOString(),
     endpointChecked:'/healthz'};
@@ -133,7 +140,7 @@ export async function batchProbeServices(
   const results: CachedHealth[] = [];
   const workers = Array.from({length:Math.min(MAX_CONCURRENT_PROBES, snapshot.length)}, async () => {
     for (const [index, service] of entries) {
-      const result = await probeServiceHealth(service, signal);
+      const result = await probeServiceHealth(service, signal, source);
       results[index] = {...result, targetKey: healthTargetKey(service, source)};
     }
   });
@@ -255,7 +262,7 @@ export function createHealthRefreshController(
       for (const service of snapshot) requests.set(service.name, token);
       publish();
       try {
-        const observations = await Promise.all(snapshot.map(service => probeServiceHealth(service, token.signal)));
+        const observations = await Promise.all(snapshot.map(service => probeServiceHealth(service, token.signal, source)));
         if (!active || batch !== token) return;
         observations.forEach((result, index) => accept(snapshot[index], token, result));
         if (source) cacheHealthMap(owner, health);
@@ -279,7 +286,7 @@ export function createHealthRefreshController(
       requests.set(snapshot.name, request);
       cacheOwner = owner;
       try {
-        const result = await probeServiceHealth(snapshot, request.signal);
+        const result = await probeServiceHealth(snapshot, request.signal, source);
         if (accept(snapshot, request, result)) {
           if (source) cacheHealthMap(owner, health);
           publish();

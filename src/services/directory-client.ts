@@ -1,3 +1,4 @@
+import { REGISTRY_REFRESH_TIMEOUT_MS } from './probe-timeouts.js';
 import { validateServiceManifest } from './schema-validator.js';
 import type { ServiceManifest } from '../types/service.js';
 
@@ -43,7 +44,7 @@ export async function loadDirectory(fetcher: typeof fetch = fetch): Promise<{
   note: string;
   registry: DirectoryProvenance;
 }> {
-  const response = await fetcher('/api/services', {signal:AbortSignal.timeout(15000), cache:'no-store'});
+  const response = await fetcher('/api/services', {signal:AbortSignal.timeout(REGISTRY_REFRESH_TIMEOUT_MS + 3_000), cache:'no-store'});
   if (!response.ok) {
     // A cold official registry failure can still report why no snapshot is available.
     const data = response.status === 503 ? await response.json().catch(() => null) : null;
@@ -55,10 +56,14 @@ export async function loadDirectory(fetcher: typeof fetch = fetch): Promise<{
   }
 
   const data = await response.json();
+  const registry = readProvenance(data?.registry);
   if (!Array.isArray(data?.services) || data.services.some((service: unknown) => !validateServiceManifest(service).valid)) {
-    throw new DirectoryLoadError('Service directory returned invalid manifests');
+    // Keep the source switch, but never advertise an invalid snapshot as loaded.
+    const message = 'Service directory returned invalid manifests';
+    throw new DirectoryLoadError(message, registry?.source === 'official'
+      ? {...registry, commit: null, fetchedAt: null, stale: true, error: message}
+      : null);
   }
-  const registry = readProvenance(data.registry);
   if (!registry) throw new DirectoryLoadError('Service directory is missing source metadata');
   const note = registry.source === 'demo'
     ? 'Bundled demo directory; addresses and availability are not verified.'

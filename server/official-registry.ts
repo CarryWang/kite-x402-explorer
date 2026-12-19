@@ -1,3 +1,4 @@
+import { REGISTRY_REFRESH_TIMEOUT_MS } from '../src/services/probe-timeouts.js';
 import {parseAndValidateManifest} from '../src/services/manifest-loader.js';
 import type {ServiceManifest} from '../src/types/service.js';
 
@@ -59,7 +60,7 @@ export class OfficialRegistry {
   private async refresh():Promise<RegistrySnapshot> {
     const now=this.options.now ?? Date.now;
     const fetcher=this.options.fetcher ?? fetch;
-    const signal=AbortSignal.timeout(12000);
+    const signal=AbortSignal.timeout(REGISTRY_REFRESH_TIMEOUT_MS);
     this.nextRefresh=now()+30_000;
     try {
       let head = this.options.commit;

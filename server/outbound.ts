@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
+import { OUTBOUND_TIMEOUT_MS } from '../src/services/probe-timeouts.js';
 
 export const MAX_REQUEST_BODY_BYTES = 64 * 1024;
 export const MAX_PAYMENT_SIGNATURE_BYTES = 16 * 1024;
@@ -75,7 +76,7 @@ export async function requestPublic(raw: string, options: OutboundOptions): Prom
       request?.destroy();
       reject(error);
     };
-    const timer = setTimeout(() => fail(new Error('Outbound request timed out')), options.timeoutMs ?? 3000);
+    const timer = setTimeout(() => fail(new Error('Outbound request timed out')), options.timeoutMs ?? OUTBOUND_TIMEOUT_MS);
     const resolver = options.resolve ?? lookup;
     void resolver(url.hostname, {all: true}).then((addresses) => {
       if (finished) return;

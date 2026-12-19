@@ -183,7 +183,10 @@ Directory health refreshes share a page-scoped request order: only the latest
 request for each service can update the displayed observation and session cache.
 A late batch retains newer individual rechecks, and an older batch cannot clear
 a newer batch's loading state. Replaced targets and disposed pages ignore late
-results; requests retain the existing probe timeout and evidence checks.
+results. Once a probe leaves the queue, the browser allows 4.5 seconds for
+Demo. Official probes allow 16.5 seconds to cover a 12-second directory refresh,
+parallel 3-second endpoint checks and 1.5 seconds for transport. Switching to
+Official clears Demo selections even if the first Official snapshot fails to load.
 
 ---
 
