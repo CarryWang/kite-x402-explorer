@@ -102,6 +102,9 @@ export function releaseMilestonePayout(
   if (vault.status !== 'funded' && vault.status !== 'in_progress') {
     throw new Error(`Cannot release milestone on vault with status: ${vault.status}`);
   }
+  if (!Number.isFinite(vault.expiryTimestamp)) {
+    throw new Error(`Invalid expiry timestamp on vault ${vault.taskId}`);
+  }
   if (Math.floor(Date.now() / 1000) > vault.expiryTimestamp) {
     throw new Error(`Cannot release milestone on expired vault ${vault.taskId}`);
   }
@@ -154,8 +157,14 @@ export function checkTimeoutRefundEligibility(
   vault: TaskEscrowVault,
   currentTimestamp: number = Math.floor(Date.now() / 1000)
 ): { isEligible: boolean; refundableWei: bigint } {
+  if (!Number.isSafeInteger(currentTimestamp) || currentTimestamp < 0) {
+    throw new Error('Refund check clock must be a non-negative safe integer timestamp');
+  }
   if (vault.status === 'completed' || vault.status === 'refunded') {
     return { isEligible: false, refundableWei: 0n };
+  }
+  if (!Number.isFinite(vault.expiryTimestamp)) {
+    throw new Error(`Invalid expiry timestamp on vault ${vault.taskId}`);
   }
 
   const isExpired = currentTimestamp > vault.expiryTimestamp;
