@@ -39,4 +39,13 @@ describe('MerchantFeeTierEngine', () => {
     expect(() => new MerchantFeeTierEngine([{ id: 'bad', name: 'Bad', minVolumeUsd: 0, baseFeeBps: -1, rebatePercent: 0, maxFeeCapUsd: 1 }])).toThrow(/Invalid fee tier/);
     expect(() => new MerchantFeeTierEngine([{ id: 'bad', name: 'Bad', minVolumeUsd: 0, baseFeeBps: 100, rebatePercent: 101, maxFeeCapUsd: 1 }])).toThrow(/Invalid fee tier/);
   });
+
+  it('rejects invalid volumes in tier lookups instead of silently classifying them', () => {
+    for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(() => engine.getTierForVolume(invalid)).toThrow(/finite/);
+      expect(() => engine.getNextTier(invalid)).toThrow(/finite/);
+    }
+    expect(() => engine.getTierForVolume(-1)).toThrow(/non-negative/);
+    expect(() => engine.getNextTier(-1)).toThrow(/non-negative/);
+  });
 });
