@@ -851,8 +851,10 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
           {/* Action Execution Bar */}
           <div className="builder-action-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            {/* 模拟会把清单加入本地目录，因此沿用目录入口的清单校验。 */}
             <button
               className="btn btn-secondary"
+              disabled={!validationResult.valid}
               onClick={() => {
                 if (onAddToDirectory) {
                   onAddToDirectory(formData);
