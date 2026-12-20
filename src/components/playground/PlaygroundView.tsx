@@ -29,6 +29,18 @@ function targetKey(service: ServiceManifest | null, endpoint: ServiceEndpoint | 
     endpoint?.method, endpoint?.path, endpoint?.price_usd]);
 }
 
+/**
+ * A saved proof must use the payer that signed its authorization, even if the
+ * wallet or sandbox key was changed after signing and before settlement.
+ */
+export function proofPayerAddress(
+  auth: { from?: unknown } | null | undefined,
+  activeSignerAddress?: string,
+): string {
+  if (typeof auth?.from === 'string' && auth.from !== '') return auth.from;
+  return activeSignerAddress || '0x0000000000000000000000000000000000000000';
+}
+
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   services,
   selectedService: initialService,
@@ -276,7 +288,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e'),
           amountFormatted: `${currentEndpoint.price_usd} USD`,
           amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
-          payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
+          payerAddress: proofPayerAddress(auth, activeSigner?.address),
           payToAddress: currentService.pay_to,
           source: 'simulation',
           status: 'aborted_502',
@@ -323,7 +335,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e'),
           amountFormatted: `${currentEndpoint.price_usd} USD`,
           amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
-          payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
+          payerAddress: proofPayerAddress(auth, activeSigner?.address),
           payToAddress: currentService.pay_to,
           source: 'simulation',
           status: 'expired_sig',
@@ -369,7 +381,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e'),
         amountFormatted: `${currentEndpoint.price_usd} USD`,
         amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
-        payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
+        payerAddress: proofPayerAddress(auth, activeSigner?.address),
         payToAddress: currentService.pay_to,
         source: 'simulation',
         status: res.ok ? 'simulated' : 'failed',
@@ -409,7 +421,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             : '0x7aB6f3ed87C42eF0aDb67Ed95090f8bF5240149e'),
         amountFormatted: `${currentEndpoint.price_usd} USD`,
         amountRaw: challengePayload?.accepts[0]?.amount || '1000000000000000',
-        payerAddress: activeSigner?.address || auth?.from || '0x0000000000000000000000000000000000000000',
+        payerAddress: proofPayerAddress(auth, activeSigner?.address),
         payToAddress: currentService.pay_to,
         source: 'simulation',
         status: 'simulated',
