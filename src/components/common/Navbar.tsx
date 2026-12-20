@@ -85,8 +85,10 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         <div className="navbar-controls" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div className="navbar-network-filter" style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '2px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
+          <div role="group" aria-label="Network filter" className="navbar-network-filter" style={{ display: 'flex', background: 'var(--bg-secondary)', padding: '2px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glass)' }}>
             <button
+              type="button"
+              aria-pressed={selectedNetwork === 'all'}
               onClick={() => onSelectNetwork('all')}
               style={{
                 padding: '4px 10px',
@@ -102,6 +104,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               All
             </button>
             <button
+              type="button"
+              aria-pressed={selectedNetwork === 'testnet'}
               onClick={() => onSelectNetwork('testnet')}
               style={{
                 padding: '4px 10px',
@@ -117,6 +121,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               Testnet (pieUSD)
             </button>
             <button
+              type="button"
+              aria-pressed={selectedNetwork === 'mainnet'}
               onClick={() => onSelectNetwork('mainnet')}
               style={{
                 padding: '4px 10px',
