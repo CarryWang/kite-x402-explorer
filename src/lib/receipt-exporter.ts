@@ -198,6 +198,15 @@ export function parseAndValidateReceipt(rawJson: unknown): ReceiptValidationResu
     if (settlement.settled !== (settlement.status === 'settled' && Boolean(settlement.txHash)))
       return { valid: false, errors: ['Inconsistent reported settlement status'] };
     const auth = p.authorization;
+    // The exporter uses 0x0 only when there is no authorization to import.
+    // Do not discard a validity window or signature fields on that path.
+    if (auth.nonce === '0x0' && (
+      (auth.validAfter !== undefined && auth.validAfter !== 0) ||
+      (auth.validBefore !== undefined && auth.validBefore !== 0) ||
+      auth.v !== undefined || auth.r !== undefined || auth.s !== undefined
+    )) {
+      return { valid: false, errors: ['Authorization placeholder cannot include a validity window or signature fields'] };
+    }
     const legacyResponseStatus = settlement.status === 'aborted_502' ? 502
       : settlement.settled || settlement.status === 'simulated' ? 200 : 400;
     candidate = {
