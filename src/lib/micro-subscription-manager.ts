@@ -134,8 +134,8 @@ export function validateSubscriptionPlan(plan: SubscriptionPlan): void {
   if (plan.baseCostWei < 0n) {
     throw new Error('Base plan cost cannot be negative');
   }
-  if (plan.includedUnits < 0) {
-    throw new Error('Included units cannot be negative');
+  if (!Number.isSafeInteger(plan.includedUnits) || plan.includedUnits < 0) {
+    throw new Error('Included units must be a non-negative safe integer');
   }
   if (plan.overageUnitPriceWei < 0n) {
     throw new Error('Overage unit price cannot be negative');
@@ -172,6 +172,10 @@ export function createSubscription(
   }
   const now = billingTime(options?.startTimestamp);
   const periodEnd = billingTime(now + plan.periodDurationMs);
+  const maxRetryAttempts = options?.maxRetryAttempts ?? 3;
+  if (!Number.isSafeInteger(maxRetryAttempts) || maxRetryAttempts <= 0) {
+    throw new Error('Maximum renewal retry attempts must be a positive safe integer');
+  }
   if (plan.baseCostWei > 0n && !options?.verifyInitialPayment?.(plan, subscriber)) {
     throw new Error('Verified initial payment required before subscription activation');
   }
@@ -188,7 +192,7 @@ export function createSubscription(
     periodSpendWei: plan.baseCostWei,
     lifetimeSettledWei: 0n,
     consecutiveFailedRenewals: 0,
-    maxRetryAttempts: options?.maxRetryAttempts ?? 3,
+    maxRetryAttempts,
     autoRenew: options?.autoRenew ?? true,
     delegatedAuthSignature: options?.delegatedAuthSignature,
   };
@@ -232,18 +236,26 @@ export function recordSubscriptionUsage(
     };
   }
 
-  if (units <= 0 || !Number.isInteger(units)) {
+  if (units <= 0 || !Number.isSafeInteger(units)) {
     return {
       approved: false,
       chargeWei: 0n,
       remainingSpendCapWei: plan.maxSpendCapWei - subscription.periodSpendWei,
-      rejectionReason: 'Units requested must be a strictly positive integer',
+      rejectionReason: 'Units requested must be a strictly positive safe integer',
     };
   }
 
   // Calculate billable overage units
   const previouslyConsumed = subscription.periodUnitsConsumed;
   const newTotalUnits = previouslyConsumed + units;
+  if (!Number.isSafeInteger(newTotalUnits)) {
+    return {
+      approved: false,
+      chargeWei: 0n,
+      remainingSpendCapWei: plan.maxSpendCapWei - subscription.periodSpendWei,
+      rejectionReason: 'Total consumed units exceed the supported safe integer range',
+    };
+  }
 
   let billableOverageUnits = 0;
   if (previouslyConsumed >= plan.includedUnits) {
