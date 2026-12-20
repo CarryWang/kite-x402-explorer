@@ -236,7 +236,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let target = ${JSON.stringify(fullUrl + queryParams)};
+    let target = ${rustString(fullUrl + queryParams)};
 
     // 1. Probe endpoint to discover 402 Payment Required
     let res = client
