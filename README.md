@@ -303,6 +303,14 @@ and individual checks. The server runs up to four probes per process. A probe
 holds its slot until both upstream requests finish, and excess requests receive
 HTTP 503 with reason `probe_busy`.
 
+**Service error** means the registered endpoint returned a non-2xx response.
+**Probe unavailable** means the check could not establish the endpoint's status,
+for example when the probe API is busy. The details show the reason and check time.
+Observations become **Stale** after two minutes, even with auto-refresh off, or
+while the directory snapshot is stale. The average and fastest-first ranking use
+only positive round-trip times for current, successful responses, including
+degraded ones. Re-probe a service to update its observation.
+
 The service detail panel shows network and facilitator evidence independently.
 Missing or unprobed observations and false checks show `Not verified`.
 Positive indicators require an observed result with that specific check set to true.

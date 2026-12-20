@@ -79,3 +79,14 @@ test('closing the detail dialog still renders nothing', () => {
     service:null, health:healthy, onClose:() => {}, onOpenPlayground:() => {},
   })), '');
 });
+
+test('old and unavailable checks cannot display current latency or positive verification flags', () => {
+  for (const status of ['stale', 'unavailable'] as const) {
+    const html = render({...healthy, status});
+    const {network, facilitator} = fields(html);
+    assert.match(network, /Not verified/);
+    assert.match(facilitator, /Not verified/);
+    assert.doesNotMatch(html, /12ms|>Reachable</);
+    assert.match(html, status === 'stale' ? /Stale/ : /Probe unavailable/);
+  }
+});

@@ -112,7 +112,7 @@ test('reload only restores health for the same directory source', async ({ page,
       } else {
         await expect(page.getByText('Unchecked', { exact: true })).toBeVisible();
         await expect(page.getByText('0 Healthy', { exact: true })).toBeVisible();
-        const stored = await page.evaluate(() => sessionStorage.getItem('kite_x402_health_cache_v1'));
+        const stored = await page.evaluate(() => sessionStorage.getItem('kite_x402_health_cache_v2'));
         expect(JSON.parse(stored ?? '{}')).toEqual({});
       }
     } finally {
@@ -180,7 +180,7 @@ test('a same-name replacement can be re-probed before the previous check finishe
   await page.keyboard.press('Escape');
   await expect(batch).toBeEnabled();
   await expect(page.getByText('1 Healthy', { exact: true })).toBeVisible();
-  const stored = await page.evaluate(() => sessionStorage.getItem('kite_x402_health_cache_v1'));
+  const stored = await page.evaluate(() => sessionStorage.getItem('kite_x402_health_cache_v2'));
   expect(JSON.parse(stored!)[original.name]).toMatchObject({
     endpointChecked: 'https://new.example/healthz', status: 'healthy',
   });

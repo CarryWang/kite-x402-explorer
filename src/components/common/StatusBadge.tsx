@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ServiceHealthStatus } from '../../types/health.js';
+import { currentLatency, healthLabels } from '../../lib/health-evidence.js';
 
 interface StatusBadgeProps {
   health?: ServiceHealthStatus | null;
@@ -7,125 +8,47 @@ interface StatusBadgeProps {
   onClick?: () => void;
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({
-  health,
-  compact = false,
-  onClick,
-}) => {
-  if (!health) {
-    return (
-      <div
-        className="status-pill unprobed"
-        title="Status unprobed. Click or run batch check."
-        onClick={onClick}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '2px 8px',
-          borderRadius: 'var(--radius-xl)',
-          fontSize: '0.72rem',
-          background: 'rgba(255, 255, 255, 0.05)',
-          color: 'var(--text-muted)',
-          border: '1px solid rgba(255, 255, 255, 0.1)',
-          cursor: onClick ? 'pointer' : 'default',
-        }}
-      >
-        <span
-          style={{
-            width: '6px',
-            height: '6px',
-            borderRadius: '50%',
-            background: 'var(--text-muted)',
-            opacity: 0.6,
-          }}
-        />
-        <span>Unchecked</span>
-      </div>
-    );
-  }
+export const healthColors = {
+  healthy: 'var(--accent-emerald)',
+  degraded: 'var(--accent-amber)',
+  down: 'var(--accent-rose)',
+  unavailable: 'var(--text-secondary)',
+  stale: 'var(--accent-amber)',
+  unprobed: 'var(--text-muted)',
+};
 
-  const { status, latencyMs, details, lastCheckedAt } = health;
-
-  const colorConfig = {
-    healthy: {
-      bg: 'rgba(16, 185, 129, 0.12)',
-      border: 'rgba(16, 185, 129, 0.3)',
-      text: 'var(--accent-emerald)',
-      dot: 'var(--accent-emerald)',
-      label: 'Healthy',
-      pulse: true,
-    },
-    degraded: {
-      bg: 'rgba(245, 158, 11, 0.15)',
-      border: 'rgba(245, 158, 11, 0.35)',
-      text: 'var(--accent-amber)',
-      dot: 'var(--accent-amber)',
-      label: 'Degraded',
-      pulse: false,
-    },
-    down: {
-      bg: 'rgba(244, 63, 94, 0.15)',
-      border: 'rgba(244, 63, 94, 0.35)',
-      text: 'var(--accent-rose)',
-      dot: 'var(--accent-rose)',
-      label: 'Offline',
-      pulse: false,
-    },
-    unprobed: {
-      bg: 'rgba(255, 255, 255, 0.05)',
-      border: 'rgba(255, 255, 255, 0.1)',
-      text: 'var(--text-muted)',
-      dot: 'var(--text-muted)',
-      label: 'Unchecked',
-      pulse: false,
-    },
-  }[status];
-
-  const tooltip = `${colorConfig.label} (${latencyMs}ms)\n${details || ''}\nLast checked: ${new Date(
-    lastCheckedAt
-  ).toLocaleTimeString()}`;
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ health, compact = false, onClick }) => {
+  const status = health?.status ?? 'unprobed';
+  const label = healthLabels[status];
+  const color = healthColors[status];
+  const latency = currentLatency(health);
+  const metric = latency !== null ? latency + 'ms' :
+    status === 'down' && health?.httpStatus ? 'HTTP ' + health.httpStatus : null;
+  const tooltip = [
+    metric ? label + ' (' + metric + ')' : label,
+    health?.details,
+    health && status !== 'unprobed' ? 'Last check ' + new Date(health.lastCheckedAt).toLocaleString() : '',
+  ].filter(Boolean).join('\n');
 
   return (
     <div
+      className={'status-pill ' + status}
       title={tooltip}
       onClick={onClick}
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '6px',
-        padding: '2px 8px',
-        borderRadius: 'var(--radius-xl)',
-        fontSize: '0.72rem',
-        fontWeight: 600,
-        background: colorConfig.bg,
-        color: colorConfig.text,
-        border: `1px solid ${colorConfig.border}`,
-        cursor: onClick ? 'pointer' : 'default',
-        transition: 'all 0.2s ease',
+        display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '2px 8px',
+        borderRadius: 'var(--radius-xl)', fontSize: '0.72rem', fontWeight: 600,
+        background: 'color-mix(in srgb, currentColor 10%, transparent)',
+        border: '1px solid color-mix(in srgb, currentColor 30%, transparent)',
+        color, cursor: onClick ? 'pointer' : 'default',
       }}
     >
-      <span
-        style={{
-          width: '6px',
-          height: '6px',
-          borderRadius: '50%',
-          background: colorConfig.dot,
-          boxShadow: colorConfig.pulse ? `0 0 8px ${colorConfig.dot}` : 'none',
-          display: 'inline-block',
-        }}
-      />
-      {!compact && <span>{colorConfig.label}</span>}
-      <span
-        style={{
-          fontFamily: 'var(--font-mono)',
-          opacity: 0.9,
-          fontSize: '0.7rem',
-          marginLeft: compact ? '0' : '2px',
-        }}
-      >
-        {latencyMs}ms
-      </span>
+      <span style={{
+        width: '6px', height: '6px', borderRadius: '50%', background: color,
+        boxShadow: status === 'healthy' ? '0 0 8px ' + color : 'none',
+      }} />
+      {(!compact || latency === null) && <span>{label}</span>}
+      {metric && <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}>{metric}</span>}
     </div>
   );
 };

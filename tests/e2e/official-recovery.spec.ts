@@ -77,7 +77,7 @@ for (const failure of ['503', 'invalid manifests']) {
       release();
     }
     await expect(batch).toBeEnabled();
-    const cache = await page.evaluate(() => JSON.parse(sessionStorage.getItem('kite_x402_health_cache_v1') ?? '{}'));
+    const cache = await page.evaluate(() => JSON.parse(sessionStorage.getItem('kite_x402_health_cache_v2') ?? '{}'));
     expect(cache[official.name]).toMatchObject({ endpointChecked: official.base_url + '/healthz', httpStatus: 200 });
 
     phase = 'demo';

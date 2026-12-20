@@ -111,3 +111,16 @@ test('does not reorder the caller\'s array', () => {
   queryDirectory(services, {}, query({ sortBy: 'name' }));
   assert.deepEqual(names(services), ['b', 'a']);
 });
+
+test('failed, unavailable, stale and unchecked entries have separate filters and never win a latency sort', () => {
+  const map = {
+    blocked: health('blocked', 'unavailable', 1), old: health('old', 'stale', 2),
+    failed: health('failed', 'down', 3), active: health('active', 'degraded', 800),
+  };
+  const list = [...Object.keys(map), 'unchecked'].map(name => service(name));
+  for (const [status, name] of [['unavailable', 'blocked'], ['stale', 'old'], ['down', 'failed'], ['unprobed', 'unchecked']] as const) {
+    assert.deepEqual(names(queryDirectory(list, map, query({health: status}))), [name]);
+  }
+  assert.deepEqual(names(queryDirectory(list, map, query({sortBy: 'latency-asc'}))),
+    ['active', 'failed', 'blocked', 'old', 'unchecked']);
+});

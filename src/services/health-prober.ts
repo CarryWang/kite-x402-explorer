@@ -3,7 +3,8 @@ import type { ServiceHealthStatus } from '../types/health.js';
 import { OUTBOUND_TIMEOUT_MS, REGISTRY_REFRESH_TIMEOUT_MS } from './probe-timeouts.js';
 import {isProbeResult, isProbeTimestamp} from '../types/probe.js';
 
-const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v1';
+// v1 mapped both probe errors and observed endpoint failures to 'down'.
+const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v2';
 const MAX_CONCURRENT_PROBES = 4;
 const waitingForSlot: (() => void)[] = [];
 let activeProbes = 0;
@@ -82,7 +83,7 @@ async function requestProbe(service: ServiceManifest, timeoutMs: number, signal?
       const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
       if (contentType !== 'application/json' && !contentType?.endsWith('+json')) {
         controller.abort();
-        return {...base,status:'down',httpStatus:response.status,
+        return {...base,status:'unavailable',httpStatus:response.status,
           latencyMs:Math.max(1,Math.round(performance.now()-started)),
           details:'Probe failed with HTTP ' + response.status};
       }
@@ -91,15 +92,18 @@ async function requestProbe(service: ServiceManifest, timeoutMs: number, signal?
     const latencyMs = Math.max(1,Math.round(performance.now()-started));
     if (!isProbeResult(data) || data.serviceName !== service.name ||
         (data.kind === 'observed' && data.endpoint !== base.endpointChecked)) {
-      return {...base,status:'down',httpStatus:response.status,latencyMs,
+      return {...base,status:'unavailable',httpStatus:response.status,latencyMs,
         details:response.ok ? 'Invalid or mismatched probe result' : 'Probe failed with HTTP ' + response.status};
     }
-    if (data.kind === 'unavailable') return {...base,status:'down',httpStatus:response.status,latencyMs,
+    if (data.kind === 'unavailable') return {...base,status:'unavailable',httpStatus:response.status,latencyMs,
       lastCheckedAt:data.checkedAt,details:'Probe unavailable: ' + data.reason.replaceAll('_',' ')};
-    if (!response.ok || data.httpStatus < 200 || data.httpStatus >= 300) {
-      const httpStatus = data.httpStatus >= 200 && data.httpStatus < 300 ? response.status : data.httpStatus;
-      return {...base,status:'down',httpStatus,latencyMs,lastCheckedAt:data.checkedAt,
-        details:'Probe failed with HTTP ' + httpStatus};
+    if (data.httpStatus < 200 || data.httpStatus >= 300) {
+      return {...base,status:'down',httpStatus:data.httpStatus,latencyMs,lastCheckedAt:data.checkedAt,
+        details:'Service returned HTTP ' + data.httpStatus};
+    }
+    if (!response.ok) {
+      return {...base,status:'unavailable',httpStatus:response.status,latencyMs,
+        details:'Probe failed with HTTP ' + response.status};
     }
     const networkMatched = data.network === service.network && data.networkMatched === true;
     const assetMatched = typeof data.asset === 'string' &&
@@ -112,7 +116,7 @@ async function requestProbe(service: ServiceManifest, timeoutMs: number, signal?
       details:healthy ? (status === 'healthy' ? 'Live service and facilitator checks passed' : 'Live checks passed with high latency')
         : 'Live network, asset or facilitator verification is missing or failed'};
   } catch {
-    return {...base,status:'down',httpStatus:failedHttpStatus,latencyMs:Math.max(1,Math.round(performance.now()-started)),
+    return {...base,status:'unavailable',httpStatus:failedHttpStatus,latencyMs:Math.max(1,Math.round(performance.now()-started)),
       details:failedHttpStatus === null ? 'Live probe unavailable, invalid or timed out' : 'Probe failed with HTTP ' + failedHttpStatus};
   } finally {
     clearTimeout(timeout);
@@ -167,7 +171,10 @@ function isCachedHealthStatus(service: ServiceManifest, source: DirectorySource,
       typeof entry.facilitatorReachable !== 'boolean' ||
       !isProbeTimestamp(entry.lastCheckedAt) ||
       (entry.details !== undefined && typeof entry.details !== 'string')) return false;
-  if (entry.status === 'down') return !entry.networkMatched && !entry.assetMatched && !entry.facilitatorReachable;
+  if (entry.status === 'unavailable' || entry.status === 'down') {
+    if (entry.networkMatched || entry.assetMatched || entry.facilitatorReachable) return false;
+    return entry.status === 'unavailable' || (code !== null && (code < 200 || code >= 300));
+  }
   const verified = entry.networkMatched && entry.assetMatched && entry.facilitatorReachable;
   return code !== null && code >= 200 && code < 300 && entry.status === observedStatus(verified, entry.latencyMs);
 }

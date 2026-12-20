@@ -4,6 +4,7 @@ import { ExampleRequestDetails } from './ExampleRequestDetails.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { CodeSnippetGenerator } from '../common/CodeSnippetGenerator.js';
+import { currentLatency } from '../../lib/health-evidence.js';
 import { StatusBadge } from '../common/StatusBadge.js';
 import { KITE_CHAINS } from '../../types/kite.js';
 import { usdToAtomicUnits } from '../../lib/price-units.js';
@@ -49,7 +50,8 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   const currentEp = service.endpoints[selectedEndpointIndex] || service.endpoints[0];
   const isTestnet = service.network === 'eip155:2368';
   // 未探测的占位值不是观测证据；部分通过时两个检查项分别展示。
-  const observed = Boolean(health && health.status !== 'unprobed');
+  const latency = currentLatency(health);
+  const observed = latency !== null;
   const networkVerified = observed && health?.networkMatched === true;
   const facilitatorVerified = observed && health?.facilitatorReachable === true;
   const unverifiedColor = observed ? 'var(--accent-amber)' : 'var(--text-muted)';
@@ -223,7 +225,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Activity size={16} color="var(--accent-cyan)" />
               <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                Live Service Health & Latency Telemetry
+                Service health
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -241,7 +243,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
                     alignItems: 'center',
                     gap: '4px',
                   }}
-                  title="Ping /healthz directly"
+                  title="Request a new health check"
                 >
                   <RefreshCw
                     size={12}
@@ -253,6 +255,12 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             </div>
           </div>
 
+          <p role="status" style={{ fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>
+            {health?.details ?? 'No current check is available.'}
+            {health && health.status !== 'unprobed' && (
+              <> · Last check <time dateTime={health.lastCheckedAt}>{new Date(health.lastCheckedAt).toLocaleString()}</time></>
+            )}
+          </p>
           <div
             style={{
               display: 'grid',
@@ -262,7 +270,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             }}
           >
             <div style={{ background: 'var(--bg-secondary)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>PROBED ENDPOINT</div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>CHECK TARGET</div>
               <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-code)', marginTop: '2px' }}>
                 GET /healthz
               </div>
@@ -286,8 +294,8 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
             <div style={{ background: 'var(--bg-secondary)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)' }}>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>ROUNDTRIP LATENCY</div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: (health?.latencyMs ?? 50) < 300 ? 'var(--accent-emerald)' : 'var(--accent-amber)', marginTop: '2px' }}>
-                {health?.latencyMs ? `${health.latencyMs}ms` : 'Pending test'}
+              <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: latency === null ? 'var(--text-muted)' : latency < 300 ? 'var(--accent-emerald)' : 'var(--accent-amber)', marginTop: '2px' }}>
+                {latency === null ? '--' : `${latency}ms`}
               </div>
             </div>
           </div>

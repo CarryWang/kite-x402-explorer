@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import type { ServiceManifest, ServiceCategory, ServiceStatus } from '../../types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval, HealthStatusType } from '../../types/health.js';
+import { currentLatency, healthLabels } from '../../lib/health-evidence.js';
+import { healthColors } from '../common/StatusBadge.js';
 import { ServiceCard } from './ServiceCard.js';
 import { queryDirectory, type DirectorySort } from '../../lib/directory-query.js';
 import { Search, Sparkles, ArrowUpDown, X, Layers, Activity, RefreshCw } from 'lucide-react';
@@ -42,6 +44,7 @@ const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [
 ];
 
 type SortOption = DirectorySort;
+const healthFilters = ['healthy', 'degraded', 'down', 'unavailable', 'stale', 'unprobed'] as const;
 
 export const DirectoryView: React.FC<DirectoryViewProps> = ({
   services,
@@ -70,36 +73,21 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
     return own;
   }, [services, suppliedHealthMap]);
 
-  // Compute telemetry metrics across loaded services
-  const { healthyCount, degradedCount, downCount, avgLatency } = useMemo(() => {
-    let healthy = 0;
-    let degraded = 0;
-    let down = 0;
-    let totalLatency = 0;
-    let countWithLatency = 0;
-
-    for (const srv of services) {
-      const h = healthMap[srv.name];
-      if (h) {
-        if (h.status === 'healthy') healthy++;
-        else if (h.status === 'degraded') degraded++;
-        else if (h.status === 'down') down++;
-
-        // A failed probe's latency is how long it took to fail, not a response time.
-        if (h.status !== 'down' && h.latencyMs > 0) {
-          totalLatency += h.latencyMs;
-          countWithLatency++;
-        }
+  // Keep the summary global when filters narrow the list of cards.
+  const { counts, avgLatency } = useMemo(() => {
+    const counts = {healthy: 0, degraded: 0, down: 0, unavailable: 0, stale: 0, unprobed: 0};
+    let total = 0;
+    let samples = 0;
+    for (const {name} of services) {
+      const health = healthMap[name];
+      counts[health?.status ?? 'unprobed']++;
+      const latency = currentLatency(health);
+      if (latency !== null) {
+        total += latency;
+        samples++;
       }
     }
-
-    const avg = countWithLatency > 0 ? Math.round(totalLatency / countWithLatency) : 0;
-    return {
-      healthyCount: healthy,
-      degradedCount: degraded,
-      downCount: down,
-      avgLatency: avg,
-    };
+    return {counts, avgLatency: samples ? Math.round(total / samples) : null};
   }, [services, healthMap]);
 
   const filteredServices = useMemo(
@@ -217,63 +205,29 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Activity size={16} color="var(--accent-cyan)" />
             <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              Live Telemetry
+              Service health
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.78rem' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--accent-emerald)' }}>
-              <span
-                style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  background: 'var(--accent-emerald)',
-                  display: 'inline-block',
-                }}
-              />
-              {healthyCount} Healthy
-            </span>
-            {degradedCount > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--accent-amber)' }}>
-                <span
-                  style={{
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    background: 'var(--accent-amber)',
-                    display: 'inline-block',
-                  }}
-                />
-                {degradedCount} Degraded
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.78rem', flexWrap: 'wrap' }}>
+            {healthFilters.map(status => (counts[status] > 0 || status === 'healthy') && (
+              <span key={status} style={{ display: 'flex', alignItems: 'center', gap: '4px', color: healthColors[status] }}>
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor' }} />
+                {counts[status]} {status === 'down' && counts.down > 1 ? 'Service errors' : healthLabels[status]}
               </span>
-            )}
-            {downCount > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--accent-rose)' }}>
-                <span
-                  style={{
-                    width: '6px',
-                    height: '6px',
-                    borderRadius: '50%',
-                    background: 'var(--accent-rose)',
-                    display: 'inline-block',
-                  }}
-                />
-                {downCount} Offline
-              </span>
-            )}
+            ))}
             <span style={{ color: 'var(--text-muted)' }}>•</span>
-            <span style={{ color: 'var(--text-secondary)' }}>
+            <span title="Only current successful service responses count toward this average." style={{ color: 'var(--text-secondary)' }}>
               Avg Latency:{' '}
               <strong style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>
-                {avgLatency > 0 ? `${avgLatency}ms` : '--'}
+                {avgLatency !== null ? `${avgLatency}ms` : '--'}
               </strong>
             </span>
           </div>
         </div>
 
         {/* Right: Probing Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           {/* Auto-refresh interval */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <span>Auto-refresh:</span>
@@ -400,9 +354,9 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
             </div>
 
             {/* Health filter pills */}
-            <div role="group" aria-label="Health filters" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <div role="group" aria-label="Health filters" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>HEALTH:</span>
-              {(['all', 'healthy', 'degraded', 'down'] as const).map((hl) => (
+              {(['all', ...healthFilters] as const).map((hl) => (
                 <button
                   key={hl}
                   aria-pressed={selectedHealth === hl}
@@ -419,7 +373,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                     cursor: 'pointer',
                   }}
                 >
-                  {hl}
+                  {hl === 'all' ? hl : hl === 'unprobed' ? 'Unprobed' : healthLabels[hl]}
                 </button>
               ))}
             </div>

@@ -1,4 +1,5 @@
 import type { ServiceCategory, ServiceManifest, ServiceStatus } from '../types/service.js';
+import { currentLatency } from './health-evidence.js';
 import type { HealthStatusType, ServiceHealthStatus } from '../types/health.js';
 
 export type DirectorySort = 'price-asc' | 'price-desc' | 'endpoints' | 'latency-asc' | 'name';
@@ -15,15 +16,11 @@ export interface DirectoryQuery {
 const minPrice = (srv: ServiceManifest) =>
   srv.endpoints.reduce((min, ep) => Math.min(min, parseFloat(ep.price_usd)), Infinity);
 
-/**
- * Order for "Fastest Latency": services that answered come first by latency,
- * then services that are down (their latency is how fast they failed, not how
- * fast they serve), then services that were never probed.
- */
+// Failed responses follow usable samples. Other entries have no comparable latency.
 function latencyRank(health: ServiceHealthStatus | undefined): [number, number] {
-  if (!health || health.status === 'unprobed') return [2, 0];
-  if (health.status === 'down') return [1, 0];
-  return [0, health.latencyMs];
+  const latency = currentLatency(health);
+  if (latency !== null) return [0, latency];
+  return [health?.status === 'down' ? 1 : 2, 0];
 }
 
 function matchesSearch(srv: ServiceManifest, search: string): boolean {
