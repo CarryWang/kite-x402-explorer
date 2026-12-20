@@ -2,6 +2,21 @@ import type { ServiceCategory, ServiceManifest, ServiceStatus } from '../types/s
 import { currentLatency } from './health-evidence.js';
 import type { HealthStatusType, ServiceHealthStatus } from '../types/health.js';
 
+// 标签覆盖清单类型的全部分类，新增合法分类时由类型检查提示同步筛选入口。
+export const CATEGORY_LABELS: Record<ServiceCategory, string> = {
+  ai: 'AI & ML',
+  search: 'Search & Scrape',
+  finance: 'DeFi & Security',
+  weather: 'Weather',
+  geo: 'Geography',
+  data: 'Datasets',
+  web: 'Web Services',
+  media: 'Media',
+  messaging: 'Messaging',
+  shopping: 'Shopping',
+  other: 'Other',
+};
+
 export type DirectorySort = 'price-asc' | 'price-desc' | 'endpoints' | 'latency-asc' | 'name';
 
 export interface DirectoryQuery {
@@ -30,6 +45,10 @@ function matchesSearch(srv: ServiceManifest, search: string): boolean {
     srv.name.toLowerCase().includes(q) ||
     srv.display_name.toLowerCase().includes(q) ||
     srv.description.toLowerCase().includes(q) ||
+    srv.categories.some((category) =>
+      category.includes(q) || CATEGORY_LABELS[category]?.toLowerCase().includes(q)) ||
+    srv.endpoints.some((ep) =>
+      (ep.method + ' ' + ep.path).toLowerCase().includes(q) || ep.summary.toLowerCase().includes(q)) ||
     (srv.tags?.some((t) => t.toLowerCase().includes(q)) ?? false)
   );
 }

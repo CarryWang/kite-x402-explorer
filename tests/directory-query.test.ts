@@ -62,6 +62,20 @@ test('search matches name, display name, description and tags', () => {
   assert.deepEqual(names(queryDirectory(services, {}, query({ search: 'gamma', sortBy: 'name' }))).sort(), ['alpha', 'beta', 'delta']);
 });
 
+test('directory search includes category IDs, visible labels and individual endpoints', () => {
+  const target = service('alpha', {
+    categories: ['data', 'finance'],
+    endpoints: [...service('alpha').endpoints,
+      { method: 'POST', path: '/v2/quote', summary: 'Estimate fees', price_usd: '0.002' }],
+  });
+  const services = [service('beta'), target];
+  for (const search of ['finance', ' DeFi & Security ', '/V2/QUOTE', 'post /v2/quote', 'estimate FEES']) {
+    assert.deepEqual(names(queryDirectory(services, {}, query({ search }))), ['alpha'], search);
+  }
+  assert.deepEqual(queryDirectory(services, {}, query({ search: 'quote', network: 'mainnet' })), []);
+  assert.deepEqual(queryDirectory(services, {}, query({ search: 'GET /v2/quote' })), []);
+});
+
 test('fastest latency lists answering services first, then down, then unprobed', () => {
   const services = [service('unprobed'), service('down-fast'), service('slow'), service('fast'), service('never')];
   const healthMap = {
