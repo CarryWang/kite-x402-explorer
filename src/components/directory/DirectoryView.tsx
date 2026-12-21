@@ -43,6 +43,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   onSelectService,
   onOpenPlayground,
 }) => {
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | 'all'>('all');
   const [selectedStatus, setSelectedStatus] = useState<ServiceStatus | 'all'>('all');
@@ -136,7 +137,11 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           <Search size={18} color="var(--text-muted)" style={{ marginRight: '0.75rem' }} />
           <input
             type="text"
+            ref={searchInput}
             aria-label="Search services"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing) setSearchQuery('');
+            }}
             placeholder="Search paid services, categories, endpoints, or tags..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -151,7 +156,10 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           />
           {searchQuery && (
             <button
-              onClick={() => setSearchQuery('')}
+              onClick={() => {
+                setSearchQuery('');
+                searchInput.current?.focus();
+              }}
               style={{
                 background: 'transparent',
                 border: 'none',
