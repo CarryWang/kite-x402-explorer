@@ -161,23 +161,31 @@ Access the application at [http://localhost:3001](http://localhost:3001).
 
 The runtime installs only production dependencies and starts the locally installed
 TypeScript loader directly, so startup does not need access to the npm registry.
-After starting the container, run `npm run test:production` to verify the health
+After starting the Demo container, run `npm run test:production` to verify the health
 endpoint, service registry, manifest validation, mock x402 challenge, and built SPA
 assets. Set `SMOKE_BASE_URL` if the server uses a different address or port.
 
 Run `npm run report:bundle` after a build to measure JavaScript and CSS asset
 sizes. The gzip totals sum the compressed size of each file.
 
-CI runs the smoke checks and reports the packaged bundle sizes inside the
-production Docker container with networking disabled. To reproduce that check
-after building the image, run:
+CI runs the Demo and Official checks in separate containers with networking
+disabled. Both use the same production image. Reproduce the checks from the
+repository root after building the image.
 
 ```bash
 docker run --rm --detach --network none --name kite-packaging-check kite-x402-explorer
 docker exec -i kite-packaging-check node --input-type=module < scripts/smoke-production.mjs
 docker exec -i kite-packaging-check node --input-type=module < scripts/report-bundle-size.mjs
 docker stop kite-packaging-check
+docker run --rm --network none -i kite-x402-explorer node --import tsx --input-type=module < scripts/smoke-official.mjs
 ```
+
+The Official check starts the packaged server with a synthetic pinned commit.
+A local fixture supplies the Git tree and manifest, and a controlled clock
+advances through the five-minute cache lifetime and 30-second retry delay.
+The check covers an empty cold start, retention of the last good snapshot
+when a refresh fails, and recovery of readiness after a successful retry.
+It also verifies that live probes and the Demo payment simulator stay disabled.
 
 Directory health refreshes share a page-scoped request order: only the latest
 request for each service can update the displayed observation and session cache.
