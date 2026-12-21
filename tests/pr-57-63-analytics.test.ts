@@ -18,6 +18,20 @@ test('latency tracker reports only supplied observations', () => {
   assert.match(renderToStaticMarkup(React.createElement(P95LatencyTracker, { metrics: [] })), /No observations/);
 });
 
+test('latency tracker fills its rolling window with valid observations only', () => {
+  const html = renderToStaticMarkup(React.createElement(P95LatencyTracker, {
+    initialWindowSize: 2,
+    metrics: [100, 300, Number.NaN].map((propagationTimeMs, i) => ({
+      blockNumber: i + 1, propagationTimeMs, gasUsedPercent: 50, timestamp: i + 1,
+    })),
+  }));
+  assert.match(html, /Observed rolling window \(2 blocks\)/);
+  assert.match(html, /P50 Median: 200 ms/);
+  assert.match(html, /Mean Average: 200 ms/);
+  assert.match(html, /P95 Quantile: 300 ms/);
+  assert.doesNotMatch(html, /NaN/);
+});
+
 test('gas badge does not label invalid observations normal', () => {
   const html = renderToStaticMarkup(React.createElement(GasSpikeAlertBadge, {
     currentGasGwei: Number.NaN, baselineGasGwei: 1,
