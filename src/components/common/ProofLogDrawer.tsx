@@ -51,7 +51,7 @@ export function proofStatusLabel(status: ProofStatus): string {
 export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose }) => {
   const [proofs, setProofs] = useState<PaymentProofRecord[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedProof, setCopiedProof] = useState<{ id: string } | null>(null);
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
@@ -124,6 +124,13 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    if (!copiedProof) return;
+    // 仅为最近完成的复制计时，同一收据再次复制也重新计算提示时间。
+    const timeout = setTimeout(() => setCopiedProof(null), 2000);
+    return () => clearTimeout(timeout);
+  }, [copiedProof]);
+
   const auditor = React.useMemo(() => new ReceiptAnomalyAuditor(), []);
   const auditReport = React.useMemo(() => auditor.auditBatch(proofs), [proofs, auditor]);
   const anomalyById = React.useMemo(
@@ -190,8 +197,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const handleCopy = (proof: PaymentProofRecord) =>
     handleExport(async () => {
       if (!await copyReceiptJson(proof)) throw new Error('Could not copy the receipt to the clipboard.');
-      setCopiedId(proof.id);
-      setTimeout(() => setCopiedId(null), 2000);
+      setCopiedProof({ id: proof.id });
     });
 
   const getStatusBadge = (status: ProofStatus) => {
@@ -746,7 +752,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                               onClick={() => handleCopy(proof)}
                               style={{ fontSize: '0.75rem', padding: '0.35rem 0.65rem' }}
                             >
-                              {copiedId === proof.id ? (
+                              {copiedProof?.id === proof.id ? (
                                 <>
                                   <Check size={12} color="var(--accent-emerald)" /> Copied!
                                 </>
