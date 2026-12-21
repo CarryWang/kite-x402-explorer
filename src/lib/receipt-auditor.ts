@@ -1,5 +1,6 @@
 import type { PaymentProofRecord } from '../types/proof.js';
 import { KITE_CHAINS } from '../types/kite.js';
+import { isProofTimestamp } from './proof-schema.js';
 
 export interface AuditAnomalyResult {
   hasAnomaly: boolean;
@@ -32,9 +33,9 @@ export class ReceiptAnomalyAuditor {
    */
   public auditSingle(proof: PaymentProofRecord): AuditAnomalyResult {
     // 非法或未来记录不占用 nonce，避免污染之后的正常审计；保持既有诊断优先级。
-    const proofTime = new Date(proof.timestamp).getTime();
+    const proofTime = Date.parse(proof.timestamp);
     const now = Date.now();
-    const validTime = Number.isFinite(proofTime) && proofTime - now <= 5 * 60 * 1000;
+    const validTime = isProofTimestamp(proof.timestamp) && proofTime - now <= 5 * 60 * 1000;
     // 1. Check Replay Attack / Nonce Duplication
     const nonce = proof.eip3009Details?.nonce;
     if (validTime && nonce && nonce !== '0x0') {

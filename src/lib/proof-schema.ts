@@ -8,6 +8,15 @@ const textFields = ['id', 'timestamp', 'serviceName', 'serviceDisplayName', 'end
   'httpMethod', 'network', 'tokenSymbol', 'tokenAddress', 'amountFormatted',
   'amountRaw', 'payerAddress', 'payToAddress', 'status'] as const;
 
+// Date.parse alone normalizes impossible calendar dates such as February 30.
+export function isProofTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return false;
+  const iso = new Date(time).toISOString();
+  return value === iso || value === iso.replace('.000Z', 'Z');
+}
+
 export function proofRecordErrors(value: unknown): string[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return ['Expected a proof record object'];
   const record = value as Record<string, unknown>;
@@ -19,7 +28,7 @@ export function proofRecordErrors(value: unknown): string[] {
   if (errors.length) return errors;
   if (!Object.hasOwn(KITE_CHAINS, record.network as string)) errors.push('Unsupported payment network');
   if (!statuses.has(record.status as string)) errors.push('Unknown proof status');
-  if (!Number.isFinite(Date.parse(record.timestamp as string))) errors.push('Invalid timestamp');
+  if (!isProofTimestamp(record.timestamp)) errors.push('Invalid timestamp');
   for (const field of ['tokenAddress', 'payerAddress', 'payToAddress'])
     if (!address.test(record[field] as string)) errors.push(`Invalid ${field}`);
   const amountRawValid = /^\d{1,78}$/.test(record.amountRaw as string) &&
