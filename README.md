@@ -67,6 +67,7 @@ probing. This list is separate from the general relay allowlist.
 
 5. **Manifest Visual Builder & Schema Linter**:
    - **Fresh endpoint defaults**: Add Endpoint skips paths already used by current endpoints, including after deletions or manual renaming. Existing routes, methods and other fields are left unchanged; caller-authored duplicate routes still require their own correction.
+   - Load an existing `service.yaml` from a file or pasted text. It is checked with the directory's parser and schema rules; problems are listed by line or field and the current draft stays until the file passes. YAML comments are not kept on export.
    - Form-based `service.yaml` generator with real-time Ajv validation against `service.schema.json`.
    - Preset templates for AI reasoning agents, DeFi oracles, and web crawlers.
    - Direct GitHub PR submission deep linker and Git CLI script generator.
