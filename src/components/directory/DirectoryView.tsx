@@ -4,7 +4,7 @@ import type { ServiceHealthStatus, HealthAutoRefreshInterval, HealthStatusType }
 import { currentLatency, healthLabels } from '../../lib/health-evidence.js';
 import { healthColors } from '../common/StatusBadge.js';
 import { ServiceCard } from './ServiceCard.js';
-import { queryDirectory, type DirectorySort } from '../../lib/directory-query.js';
+import { CATEGORY_LABELS, queryDirectory, type DirectorySort } from '../../lib/directory-query.js';
 import { Search, Sparkles, ArrowUpDown, X, Layers, Activity, RefreshCw } from 'lucide-react';
 
 interface DirectoryViewProps {
@@ -19,21 +19,6 @@ interface DirectoryViewProps {
   onSelectService: (service: ServiceManifest) => void;
   onOpenPlayground: (service: ServiceManifest) => void;
 }
-
-// 标签覆盖清单类型的全部分类，新增合法分类时由类型检查提示同步筛选入口。
-const CATEGORY_LABELS: Record<ServiceCategory, string> = {
-  ai: 'AI & ML',
-  search: 'Search & Scrape',
-  finance: 'DeFi & Security',
-  weather: 'Weather',
-  geo: 'Geography',
-  data: 'Datasets',
-  web: 'Web Services',
-  media: 'Media',
-  messaging: 'Messaging',
-  shopping: 'Shopping',
-  other: 'Other',
-};
 
 const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All Categories' },
