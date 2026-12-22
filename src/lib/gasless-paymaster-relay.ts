@@ -55,6 +55,15 @@ export interface PaymasterMetrics {
   activeSponsors: number;
 }
 
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isValidAddress(value: unknown): value is string {
+  return typeof value === 'string' &&
+    EVM_ADDRESS_PATTERN.test(value) &&
+    !ZERO_ADDRESS_PATTERN.test(value);
+}
+
 /**
  * Creates a new Paymaster sponsorship pool with the given initial deposit and policy.
  */
@@ -69,8 +78,8 @@ export function createPaymasterPool(params: {
   if (!params.poolId || params.poolId.trim() === '') {
     throw new Error('poolId must not be empty');
   }
-  if (!params.sponsor.startsWith('0x') || params.sponsor.length !== 42) {
-    throw new Error('sponsor must be a valid 20-byte hex address');
+  if (!isValidAddress(params.sponsor)) {
+    throw new Error('sponsor must be a valid non-zero 20-byte hex address');
   }
   if (params.initialDepositWei <= 0n) {
     throw new Error('initialDepositWei must be strictly positive');
@@ -80,6 +89,16 @@ export function createPaymasterPool(params: {
   }
   if (params.policy.maxGasLimitPerTx <= 0n) {
     throw new Error('maxGasLimitPerTx must be positive');
+  }
+  if (!params.policy || typeof params.policy !== 'object' || !Array.isArray(params.policy.allowedTokens) ||
+      params.policy.allowedTokens.some((token) => !isValidAddress(token))) {
+    throw new Error('allowedTokens must contain valid non-zero addresses');
+  }
+  for (const [label, agents] of [['whitelistedAgents', params.policy.whitelistedAgents],
+    ['blacklistedAgents', params.policy.blacklistedAgents]] as const) {
+    if (agents !== undefined && (!Array.isArray(agents) || agents.some((agent) => !isValidAddress(agent)))) {
+      throw new Error(`${label} must contain valid non-zero addresses`);
+    }
   }
 
   return {
@@ -124,6 +143,12 @@ export function validateSponsorshipEligibility(
   request: RelayRequest,
   gasPriceWei: bigint
 ): { eligible: boolean; reason?: string } {
+  if (!isValidAddress(request.agent)) {
+    return { eligible: false, reason: 'agent must be a valid non-zero EVM address' };
+  }
+  if (!isValidAddress(request.token)) {
+    return { eligible: false, reason: 'token must be a valid non-zero EVM address' };
+  }
   const agentLower = request.agent.toLowerCase();
   const tokenLower = request.token.toLowerCase();
   if (request.estimatedGas <= 0n || gasPriceWei <= 0n || request.amount <= 0n) {
