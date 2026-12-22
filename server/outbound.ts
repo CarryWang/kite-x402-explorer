@@ -15,7 +15,12 @@ for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
   ['203.0.113.0', 24], ['224.0.0.0', 3]] as const) blocked.addSubnet(ip, bits, 'ipv4');
 const globalV6 = new BlockList();
 globalV6.addSubnet('2000::', 3, 'ipv6');
-blocked.addSubnet('2001:db8::', 32, 'ipv6');
+// Routable-looking IPv6 ranges that embed or relay non-public IPv4 destinations:
+// 2001::/23 (IETF protocol assignments, including Teredo), 2001:db8::/32 (documentation),
+// 2002::/16 (6to4) and 3fff::/20 (documentation).
+for (const [ip, bits] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]] as const) {
+  blocked.addSubnet(ip, bits, 'ipv6');
+}
 
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
