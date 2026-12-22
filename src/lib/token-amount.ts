@@ -2,10 +2,10 @@
  * Formats integer token base units as an exact decimal amount, e.g.
  * ("1000000000000000", 18, "pieUSD") -> "0.001 pieUSD". Integer math only, no
  * rounding, trailing zeros removed. Returns null for anything that is not a
- * non-negative integer string.
+ * non-negative integer string or for decimals outside the ERC-20 uint8 range.
  */
 export function formatTokenUnits(raw: string, decimals: number, symbol: string): string | null {
-  if (!/^\d+$/.test(raw) || !Number.isInteger(decimals) || decimals < 0) return null;
+  if (!/^\d+$/.test(raw) || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) return null;
   const digits = raw.replace(/^0+(?=\d)/, '').padStart(decimals + 1, '0');
   const whole = digits.slice(0, digits.length - decimals);
   const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '');
