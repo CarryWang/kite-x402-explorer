@@ -169,8 +169,8 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
     if (searchQuery.trim()) {
       // 只规范化匹配副本，保留输入原值和已存日志内容。
       const q = searchQuery.trim().toLowerCase();
-      const matchName = p.serviceDisplayName.toLowerCase().includes(q);
-      const matchPath = p.endpointPath.toLowerCase().includes(q);
+      const matchName = p.serviceDisplayName.toLowerCase().includes(q) || p.serviceName.toLowerCase().includes(q);
+      const matchPath = (p.httpMethod + ' ' + p.endpointPath).toLowerCase().includes(q);
       const matchTx = p.txHash ? p.txHash.toLowerCase().includes(q) : false;
       const matchPayer = p.payerAddress.toLowerCase().includes(q);
       return matchName || matchPath || matchTx || matchPayer;
