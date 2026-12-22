@@ -54,14 +54,21 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<{ message: string; invalid: number } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    if (!importStatus) return;
+    const timer = setTimeout(() => setImportStatus(null), 6000);
+    return () => clearTimeout(timer);
+  }, [importStatus]);
+
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setImportStatus(null);
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -70,28 +77,14 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
         const parsed = JSON.parse(text);
         const toImport: PaymentProofRecord[] = [];
 
-        if (Array.isArray(parsed.receipts)) {
-          // Consolidated batch report
-          for (const item of parsed.receipts) {
-            const res = parseAndValidateReceipt(item);
-            if (res.valid && res.proofRecord) {
-              toImport.push(res.proofRecord);
-            }
-          }
-        } else if (Array.isArray(parsed)) {
-          // Array of receipts
-          for (const item of parsed) {
-            const res = parseAndValidateReceipt(item);
-            if (res.valid && res.proofRecord) {
-              toImport.push(res.proofRecord);
-            }
-          }
-        } else {
-          // Single receipt
-          const res = parseAndValidateReceipt(parsed);
+        const batch = Array.isArray(parsed) ? parsed : parsed?.receipts;
+        const isBatch = Array.isArray(batch);
+        const items: unknown[] = isBatch ? batch : [parsed];
+        for (const item of items) {
+          const res = parseAndValidateReceipt(item);
           if (res.valid && res.proofRecord) {
             toImport.push(res.proofRecord);
-          } else {
+          } else if (!isBatch) {
             alert(`Import failed: ${res.errors.join(', ')}`);
             return;
           }
@@ -99,11 +92,18 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
         if (toImport.length > 0) {
           const result = importProofs(toImport);
-          const skipped = result.skipped > 0
-            ? ` ${result.skipped} older record(s) skipped: only the ${MAX_STORED_PROOFS} newest are kept.`
-            : '';
-          setImportStatus(`Imported ${result.added} new proof record(s).${skipped}`);
-          setTimeout(() => setImportStatus(null), 3000);
+          if (result.error) {
+            alert(result.error);
+            return;
+          }
+          const invalid = items.length - toImport.length;
+          // importProofs counts only unique new IDs as added or skipped by retention.
+          const duplicates = toImport.length - result.added - result.skipped;
+          const messages = [`Imported ${result.added} new proof record${result.added === 1 ? '' : 's'}.`];
+          if (invalid) messages.push(`${invalid} invalid ${invalid === 1 ? 'entry' : 'entries'} skipped.`);
+          if (duplicates) messages.push(`${duplicates} duplicate ID${duplicates === 1 ? '' : 's'} skipped.`);
+          if (result.skipped) messages.push(`${result.skipped} older record(s) skipped: only the ${MAX_STORED_PROOFS} newest are kept.`);
+          setImportStatus({ message: messages.join(' '), invalid });
         } else {
           alert('No valid x402 payment proof records found in file.');
         }
@@ -373,21 +373,22 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           {exportError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{exportError}</p>}
           {importStatus && (
             <div
+              role="status"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.5rem',
-                background: 'rgba(16, 185, 129, 0.15)',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
+                background: importStatus.invalid ? 'rgba(245, 158, 11, 0.1)' : 'rgba(16, 185, 129, 0.15)',
+                border: '1px solid currentColor',
                 borderRadius: 'var(--radius-sm)',
                 padding: '0.45rem 0.75rem',
                 fontSize: '0.78rem',
-                color: 'var(--accent-emerald)',
+                color: importStatus.invalid ? 'var(--accent-amber)' : 'var(--accent-emerald)',
                 fontWeight: 600,
               }}
             >
-              <Check size={14} />
-              <span>{importStatus}</span>
+              {importStatus.invalid ? <AlertTriangle size={14} /> : <Check size={14} />}
+              <span>{importStatus.message}</span>
             </div>
           )}
           {/* Anomaly Auditor Summary Bar */}
