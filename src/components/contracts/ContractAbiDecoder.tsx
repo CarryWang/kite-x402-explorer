@@ -1,9 +1,24 @@
 import React from 'react';
-import { decodeFunctionData, type Abi, type Hex } from 'viem';
+import { decodeFunctionData, toFunctionSelector, type Abi, type AbiFunction, type Hex } from 'viem';
 
 interface ContractAbiDecoderProps {
   abi?: Abi | null;
   data?: Hex | null;
+}
+
+function findMatchingFunction(abi: Abi, data: Hex, functionName: string): AbiFunction | undefined {
+  const selector = data.slice(0, 10).toLowerCase();
+  const candidates = abi.filter(
+    (item): item is AbiFunction => item.type === 'function' && item.name === functionName,
+  );
+  if (candidates.length <= 1) return candidates[0];
+  return candidates.find((item) => {
+    try {
+      return toFunctionSelector(item).toLowerCase() === selector;
+    } catch {
+      return false;
+    }
+  }) ?? candidates[0];
 }
 
 export const ContractAbiDecoder: React.FC<ContractAbiDecoderProps> = ({ abi, data }) => {
@@ -19,6 +34,7 @@ export const ContractAbiDecoder: React.FC<ContractAbiDecoderProps> = ({ abi, dat
   }
 
   const args = decoded.args ?? [];
+  const matchedFn = findMatchingFunction(abi, data, decoded.functionName);
   const formatValue = (value: unknown): string =>
     typeof value === 'bigint' ? value.toString() :
     typeof value === 'string' ? value :
@@ -31,12 +47,21 @@ export const ContractAbiDecoder: React.FC<ContractAbiDecoderProps> = ({ abi, dat
         <p className="text-neutral-500 italic">This call has no arguments.</p>
       ) : (
         <div className="space-y-1.5 font-mono">
-          {args.map((value, i) => (
-            <div key={i} className="flex justify-between bg-neutral-800/30 p-2 rounded">
-              <span className="text-neutral-400">Argument {i + 1}:</span>
-              <span className="text-neutral-200 truncate max-w-[200px]">{formatValue(value)}</span>
-            </div>
-          ))}
+          {args.map((value, i) => {
+            const input = matchedFn?.inputs?.[i];
+            const paramName = input?.name?.trim();
+            const paramType = input?.type?.trim();
+            const label = paramName
+              ? (paramType ? `${paramName} (${paramType})` : paramName)
+              : (paramType ? `Argument ${i + 1} (${paramType})` : `Argument ${i + 1}`);
+            const formatted = formatValue(value);
+            return (
+              <div key={i} className="flex justify-between gap-2 bg-neutral-800/30 p-2 rounded">
+                <span className="text-neutral-400 shrink-0">{label}:</span>
+                <span className="text-neutral-200 truncate max-w-[200px]" title={formatted}>{formatted}</span>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
