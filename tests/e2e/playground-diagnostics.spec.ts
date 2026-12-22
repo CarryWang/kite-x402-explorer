@@ -60,12 +60,19 @@ test('demo signs the local HTTP 402 challenge and exports a simulated response',
     page.waitForResponse((candidate) => isDemoResponse(candidate, 200)),
     page.getByRole('button', { name: '3. Settle & Execute' }).click(),
   ]);
-  expect(Boolean(await response.request().headerValue('payment-signature'))).toBe(true);
+  const header = await response.request().headerValue('payment-signature');
+  expect(Boolean(header)).toBe(true);
   expect(await response.headerValue('payment-response')).toBeNull();
   const body = await response.json();
   expect(body.settlement).toMatchObject({ simulated: true, settledOnChain: false });
   expect(body.settlement.txHash).toBeUndefined();
   await expect(page.getByText('HTTP 200 OK', { exact: true })).toBeVisible();
+  const stored = await page.evaluate(() => localStorage.getItem('kite_x402_proof_records_v1')!);
+  const [proof] = JSON.parse(stored);
+  expect(stored.includes(header!)).toBe(false);
+  expect(proof.signedAuthorizationPayload).toBeUndefined();
+  expect(proof.responseBodySnippet).toBeUndefined();
+  expect(Object.keys(proof.eip3009Details).sort()).toEqual(['from', 'nonce', 'to', 'validAfter', 'validBefore', 'value']);
 
   const receipt = await exportPlaygroundReceipt(page);
   expect(receipt.service.responseStatus).toBe(200);
@@ -108,4 +115,46 @@ test('diagnostics keep unavailable network checks separate from offline signatur
     { id: 'eip3009-settlement', status: 'passed', scope: 'offline' },
     { id: 'zero-deduction-guard', status: 'blocked', scope: 'not-run' },
   ]);
+});
+
+test('legacy proof migration and file imports keep only unsigned evidence after reload', async ({ page }) => {
+  const key = 'kite_x402_proof_records_v1';
+  const marker = 'offline-authorization-marker';
+  const payer = '0x' + '11'.repeat(20);
+  const payTo = '0x' + '22'.repeat(20);
+  const metadata = {
+    from: payer, to: payTo, value: '1000', nonce: '0x' + '33'.repeat(32), validAfter: 0, validBefore: 60,
+  };
+  const legacy = {
+    id: 'legacy', timestamp: '2026-12-20T00:00:00Z', serviceName: 'weather', serviceDisplayName: 'Legacy weather',
+    endpointPath: '/v1/weather', httpMethod: 'GET', network: 'eip155:2368', tokenSymbol: 'pieUSD',
+    tokenAddress: '0x' + '44'.repeat(20), amountFormatted: '1 pieUSD', amountRaw: '1000',
+    payerAddress: payer, payToAddress: payTo, status: 'simulated', responseStatus: 200,
+    signedAuthorizationPayload: marker, responseBodySnippet: marker, rawChallengeHeader: marker,
+    eip3009Details: { ...metadata, v: 27, r: '0x' + 'aa'.repeat(32), s: '0x' + 'bb'.repeat(32) },
+  };
+  await page.goto('/');
+  await page.evaluate(({ key, legacy }) => localStorage.setItem(key, JSON.stringify([legacy])), { key, legacy });
+  await page.reload();
+  const readLog = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]'), key);
+  await page.getByRole('button', { name: /^Proofs/ }).click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.getByText('Legacy weather', { exact: true })).toBeVisible();
+  expect((await readLog())[0].eip3009Details).toEqual(metadata);
+  expect(JSON.stringify(await readLog())).not.toContain(marker);
+
+  await drawer.locator('input[type=file]').setInputFiles({
+    name: 'import.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...legacy, id: 'imported', serviceDisplayName: 'Imported weather' })),
+  });
+  await expect(drawer.getByText('Imported weather', { exact: true })).toBeVisible();
+  await page.reload();
+  const stored = await readLog();
+  expect(stored).toHaveLength(2);
+  expect(JSON.stringify(stored)).not.toContain(marker);
+  for (const proof of stored) {
+    expect(proof.eip3009Details).toEqual(metadata);
+    expect(proof.status).toBe('simulated');
+    expect(proof.txHash).toBeUndefined();
+  }
 });

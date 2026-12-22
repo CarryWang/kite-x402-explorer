@@ -11,9 +11,6 @@ function receiptEvidenceErrors(value: unknown): string[] {
   const errors = proofRecordErrors(value);
   if (errors.length > 0) return errors;
   const proof = value as PaymentProofRecord;
-  if (proof.source !== undefined && proof.source !== 'simulation' && proof.source !== 'reported') {
-    errors.push('Unknown receipt source');
-  }
   const source = receiptSource(proof);
   if (proof.status === 'simulated' && source !== 'simulation') {
     errors.push('A simulated status requires a simulation source');
