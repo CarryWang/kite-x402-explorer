@@ -1,0 +1,30 @@
+import { expect, test } from '@playwright/test';
+
+test('unfinished example JSON stays with its endpoint when an earlier row is removed', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Manifest Builder' }).click();
+  const blank = page.getByRole('button', { name: 'Blank', exact: true });
+  await blank.click();
+  await page.getByRole('button', { name: 'Add Endpoint' }).click();
+
+  // Both rows have the same manifest value (no example_request), but different editor text.
+  const editors = page.getByLabel('Example request JSON');
+  await editors.first().fill('{"query":{"removed":');
+  await editors.last().fill('{"query":{"city":');
+  await page.getByRole('button', { name: 'Remove endpoint 1' }).click();
+  await expect(page.getByLabel('Endpoint path')).toHaveValue('/v1/endpoint-2');
+  await expect(editors).toHaveValue('{"query":{"city":');
+  await expect(page.getByRole('alert')).toContainText('Not valid JSON');
+
+  await page.getByLabel('Endpoint path').fill('/v1/weather');
+  await expect(editors).toHaveValue('{"query":{"city":');
+  await editors.fill('{"query":{"city":"Lisbon"}}');
+  await expect(page.locator('pre')).toContainText('city: Lisbon');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await editors.fill('{');
+  await blank.click();
+  await expect(editors).toHaveValue('');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
