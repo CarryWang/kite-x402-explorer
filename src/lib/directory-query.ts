@@ -1,6 +1,7 @@
 import type { ServiceCategory, ServiceManifest, ServiceStatus } from '../types/service.js';
 import { currentLatency } from './health-evidence.js';
 import type { HealthStatusType, ServiceHealthStatus } from '../types/health.js';
+import { usdToAtomicUnits } from './price-units.js';
 
 // 标签覆盖清单类型的全部分类，新增合法分类时由类型检查提示同步筛选入口。
 export const CATEGORY_LABELS: Record<ServiceCategory, string> = {
@@ -28,8 +29,24 @@ export interface DirectoryQuery {
   sortBy: DirectorySort;
 }
 
-const minPrice = (srv: ServiceManifest) =>
-  srv.endpoints.reduce((min, ep) => Math.min(min, parseFloat(ep.price_usd)), Infinity);
+export function minimumAdvertisedPrice(service: ServiceManifest): { usd: string; units: bigint } | undefined {
+  let minimum: { usd: string; units: bigint } | undefined;
+  for (const { price_usd: usd } of service.endpoints) {
+    // 目录报价允许六位小数。用整数比较并保留原文本，排序与卡片展示同一条报价。
+    const unitsText = usdToAtomicUnits(usd, 6);
+    if (unitsText === null) continue;
+    const units = BigInt(unitsText);
+    if (!minimum || units < minimum.units) minimum = { usd, units };
+  }
+  return minimum;
+}
+
+function comparePrices(left: bigint | undefined, right: bigint | undefined, direction: 1 | -1): number {
+  if (left === right) return 0;
+  if (left === undefined) return 1;
+  if (right === undefined) return -1;
+  return (left < right ? -1 : 1) * direction;
+}
 
 // Failed responses follow usable samples. Other entries have no comparable latency.
 function latencyRank(health: ServiceHealthStatus | undefined): [number, number] {
@@ -59,7 +76,7 @@ export function queryDirectory(
   healthMap: Record<string, ServiceHealthStatus>,
   query: DirectoryQuery,
 ): ServiceManifest[] {
-  return services
+  const filtered = services
     .filter((srv) => {
       if (query.network === 'testnet' && srv.network !== 'eip155:2368') return false;
       if (query.network === 'mainnet' && srv.network !== 'eip155:2366') return false;
@@ -71,13 +88,16 @@ export function queryDirectory(
         if (h && h.status !== query.health) return false;
       }
       return matchesSearch(srv, query.search);
-    })
+    });
+  const { sortBy } = query;
+  if (sortBy === 'price-asc' || sortBy === 'price-desc') {
+    const direction = sortBy === 'price-desc' ? -1 : 1;
+    const prices = new Map(filtered.map(service => [service, minimumAdvertisedPrice(service)?.units]));
+    return filtered.sort((a, b) => comparePrices(prices.get(a), prices.get(b), direction));
+  }
+  return filtered
     .sort((a, b) => {
-      switch (query.sortBy) {
-        case 'price-asc':
-          return minPrice(a) - minPrice(b);
-        case 'price-desc':
-          return minPrice(b) - minPrice(a);
+      switch (sortBy) {
         case 'endpoints':
           return b.endpoints.length - a.endpoints.length;
         case 'latency-asc': {
