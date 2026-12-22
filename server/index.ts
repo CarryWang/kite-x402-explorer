@@ -147,9 +147,10 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
   }
   const isTestnet = srv.network === 'eip155:2368';
 
-  // Health checks (/healthz) on x402 services are free and not monetized
+  // Health checks (/healthz) on x402 services are free and not monetized.
+  // Only the exact /healthz path is free; unlisted or listed paths ending in /healthz must not bypass pricing or 404.
   const pathParam = req.params[0] || '';
-  if (pathParam === 'healthz' || req.path.endsWith('/healthz')) {
+  if (pathParam === 'healthz') {
     res.json({
       status: 'ok',
       service: srv.name,
