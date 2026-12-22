@@ -255,7 +255,9 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
         {/* Drawer Header */}
         <div
           style={{
-            padding: '1.25rem 1.5rem',
+            padding: '1rem clamp(0.75rem, 4vw, 1.5rem)',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
             borderBottom: '1px solid var(--border-glass)',
             display: 'flex',
             alignItems: 'center',
@@ -263,7 +265,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             background: 'var(--bg-secondary)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flex: '1 1 16rem' }}>
             <ShieldCheck size={20} color="var(--accent-cyan)" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -287,7 +289,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
             <input
               type="file"
               ref={fileInputRef}
@@ -298,7 +300,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             <button
               className="btn btn-secondary"
               onClick={() => fileInputRef.current?.click()}
-              style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+              style={{ fontSize: '0.78rem', padding: '0.4rem 0.5rem' }}
               title="Import x402-receipt-v1.json proof file"
             >
               <Upload size={13} /> Import
@@ -308,7 +310,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 <button
                   className="btn btn-secondary"
                   onClick={() => handleExport(() => downloadBatchReceiptsAsJson(proofs))}
-                  style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+                  style={{ fontSize: '0.78rem', padding: '0.4rem 0.5rem' }}
                   title="Export all records as a single JSON report"
                 >
                   <Download size={13} /> Export All
