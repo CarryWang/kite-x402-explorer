@@ -61,10 +61,20 @@ export function formatMulticall3Batch(calls: MulticallCall3[]): {
   };
 }
 
+// 无效延迟会污染平均值或把异常探测伪装成健康结果。
+function assertValidLatency(latencyMs: number): void {
+  if (typeof latencyMs !== 'number' || !Number.isFinite(latencyMs) || latencyMs < 0) {
+    throw new RangeError('Probe latency must be a non-negative finite number');
+  }
+}
+
 /**
  * Aggregates individual endpoint probe results into a comprehensive health summary.
  */
 export function aggregateProbeMetrics(results: EndpointProbeResult[]): BatchHealthSummary {
+  for (const result of results) {
+    assertValidLatency(result.latencyMs);
+  }
   if (results.length === 0) {
     return {
       totalProbed: 0,
@@ -107,6 +117,7 @@ export function evaluateEndpointProbe(
   simulatedStatusCode: number = 402,
   simulatedHasHeader: boolean = true
 ): EndpointProbeResult {
+  assertValidLatency(simulatedLatencyMs);
   const isExpected402 = simulatedStatusCode === 402 && simulatedHasHeader;
   const isSuccess200 = simulatedStatusCode >= 200 && simulatedStatusCode < 300;
   // 显式探测预期必须匹配；任意 2xx 不能掩盖缺失的 402 挑战或其他预期状态。
