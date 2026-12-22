@@ -46,6 +46,17 @@ test('validator card requires provenance and does not invent unknown metrics', (
   assert.doesNotMatch(observed, /0%|0 blocks/);
 });
 
+test('validator card rejects malformed or impossible observation timestamps', () => {
+  const base = {
+    address: '0x1111111111111111111111111111111111111111',
+    source: 'Kite RPC',
+  };
+  for (const observedAt of ['', '1', '2026-02-30T00:00:00Z', '2026-11-16T00:00:00+08:00']) {
+    const html = render(React.createElement(ValidatorStatusCard, { validator: { ...base, observedAt } }));
+    assert.match(html, /unavailable/i, observedAt);
+  }
+});
+
 test('block time histogram is empty-safe and displays observed interval distribution', () => {
   const empty = render(React.createElement(BlockTimeHistogram, {}));
   assert.match(empty, /unavailable/i);
