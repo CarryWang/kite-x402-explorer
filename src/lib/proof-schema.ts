@@ -9,6 +9,16 @@ export const proofTextFields = ['id', 'timestamp', 'serviceName', 'serviceDispla
   'httpMethod', 'network', 'tokenSymbol', 'tokenAddress', 'amountFormatted',
   'amountRaw', 'payerAddress', 'payToAddress', 'status'] as const;
 
+// Date.parse alone normalizes impossible calendar dates such as February 30.
+export function isProofTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  // Check the original calendar date before an offset can move it to a different day.
+  const day = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.exec(value)?.[1];
+  if (!day || !Number.isFinite(Date.parse(value))) return false;
+  const midnight = Date.parse(day);
+  return Number.isFinite(midnight) && new Date(midnight).toISOString().slice(0, 10) === day;
+}
+
 export function proofRecordErrors(value: unknown): string[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return ['Expected a proof record object'];
   const record = value as Record<string, unknown>;
@@ -22,7 +32,7 @@ export function proofRecordErrors(value: unknown): string[] {
   if (record.source !== undefined && record.source !== 'simulation' && record.source !== 'reported')
     errors.push('Unknown receipt source');
   if (!statuses.has(record.status as string)) errors.push('Unknown proof status');
-  if (!Number.isFinite(Date.parse(record.timestamp as string))) errors.push('Invalid timestamp');
+  if (!isProofTimestamp(record.timestamp)) errors.push('Invalid timestamp');
   for (const field of ['tokenAddress', 'payerAddress', 'payToAddress'])
     if (!isAddress(record[field])) errors.push(`Invalid ${field}`);
   const amountRawValid = /^\d{1,78}$/.test(record.amountRaw as string) &&
