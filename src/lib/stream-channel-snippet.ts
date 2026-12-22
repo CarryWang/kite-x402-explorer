@@ -7,7 +7,20 @@ import { KITE_MAINNET, KITE_TESTNET } from '../types/kite.js';
  * USDC.e has 6).
  */
 export function buildStreamChannelSnippet(service: ServiceManifest, chainId: number): string {
-  const chain = chainId === KITE_TESTNET.chainId ? KITE_TESTNET : KITE_MAINNET;
+  const chain = chainId === KITE_TESTNET.chainId
+    ? KITE_TESTNET
+    : chainId === KITE_MAINNET.chainId
+      ? KITE_MAINNET
+      : null;
+  // 无效或未知的 chainId 不能静默回落到主网，否则示例会使用错误的链与精度。
+  if (!chain) {
+    throw new Error(`Unsupported chain ID for stream channel snippet: ${chainId}`);
+  }
+  if (service.network !== chain.network) {
+    throw new Error(
+      `Stream channel snippet network ${service.network} does not match chain ID ${chainId}`
+    );
+  }
   const capacity = 10n ** BigInt(chain.assetDecimals);
   const chunkCost = capacity / 1000n;
 
