@@ -17,6 +17,10 @@ interface ServiceDetailModalProps {
   onRecheckHealth?: (service: ServiceManifest) => Promise<void>;
 }
 
+function endpointKey({ method, path }: ServiceEndpoint): string {
+  return `${method} ${path}`;
+}
+
 export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   service,
   health,
@@ -24,7 +28,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   onOpenPlayground,
   onRecheckHealth,
 }) => {
-  const [selectedEndpointIndex, setSelectedEndpointIndex] = useState<number>(0);
+  const [selectedEndpoint, setSelectedEndpoint] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -47,7 +51,8 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
   if (!service) return null;
 
-  const currentEp = service.endpoints[selectedEndpointIndex] || service.endpoints[0];
+  // 目录刷新可能重新排列端点。保留用户选中的方法和路径，从新清单读取详情。
+  const currentEp = service.endpoints.find(endpoint => endpointKey(endpoint) === selectedEndpoint) ?? service.endpoints[0];
   const isTestnet = service.network === 'eip155:2368';
   // 未探测的占位值不是观测证据；部分通过时两个检查项分别展示。
   const latency = currentLatency(health);
@@ -307,10 +312,11 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             SERVICE ENDPOINTS ({service.endpoints.length})
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {service.endpoints.map((ep, idx) => (
+            {service.endpoints.map((ep) => (
               <button
-                key={ep.path}
-                onClick={() => setSelectedEndpointIndex(idx)}
+                key={endpointKey(ep)}
+                aria-pressed={currentEp === ep}
+                onClick={() => setSelectedEndpoint(endpointKey(ep))}
                 style={{
                   padding: '0.45rem 0.85rem',
                   borderRadius: 'var(--radius-md)',
@@ -318,12 +324,12 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
                   fontSize: '0.8rem',
                   fontWeight: 600,
                   border:
-                    selectedEndpointIndex === idx
+                    currentEp === ep
                       ? '1px solid var(--accent-cyan)'
                       : '1px solid var(--border-glass)',
                   background:
-                    selectedEndpointIndex === idx ? 'rgba(0, 245, 255, 0.12)' : 'var(--bg-secondary)',
-                  color: selectedEndpointIndex === idx ? 'var(--accent-cyan)' : 'var(--text-secondary)',
+                    currentEp === ep ? 'rgba(0, 245, 255, 0.12)' : 'var(--bg-secondary)',
+                  color: currentEp === ep ? 'var(--accent-cyan)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
