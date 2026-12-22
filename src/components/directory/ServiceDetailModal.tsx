@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
+import { CallEstimate } from './CallEstimate.js';
 import { ExampleRequestDetails } from './ExampleRequestDetails.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
@@ -398,6 +399,11 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
             {currentEp.summary}
           </p>
+
+          {KITE_CHAINS[service.network] && (
+            <CallEstimate key={service.name} price={currentEp.price_usd}
+              decimals={KITE_CHAINS[service.network].assetDecimals} />
+          )}
 
           {/* Pitfalls alert if present */}
           {currentEp.pitfalls && currentEp.pitfalls.length > 0 && (
