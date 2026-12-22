@@ -64,16 +64,20 @@ export function createVaultPool(params: {
   if (params.initialDepositWei <= 0n) {
     throw new Error('Initial deposit must be strictly positive');
   }
-  if (!verifyDeposit?.({ ...params })) {
-    throw new Error('Verified initial deposit required');
-  }
 
   const reserveRatio = params.reserveRatioBps ?? 2000;
-  if (reserveRatio < MIN_VAULT_RESERVE_BPS || reserveRatio > BPS_DENOMINATOR) {
+  if (!Number.isInteger(reserveRatio) || reserveRatio < MIN_VAULT_RESERVE_BPS || reserveRatio > BPS_DENOMINATOR) {
     throw new Error(`Invalid reserve ratio: ${reserveRatio} bps`);
   }
 
   const createdAt = params.timestamp ?? Date.now();
+  if (!Number.isSafeInteger(createdAt) || createdAt < 0) {
+    throw new RangeError('Vault creation timestamp must be a nonnegative safe integer');
+  }
+  if (!verifyDeposit?.({ ...params })) {
+    throw new Error('Verified initial deposit required');
+  }
+
   const poolId = derivePoolId(params.name, params.settlementAsset, createdAt);
 
   return {
