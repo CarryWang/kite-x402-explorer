@@ -237,6 +237,7 @@ export const swarmBountyMatrix = [
           </button>
           <button
             aria-pressed={activeTab === 'swarm'}
+            title="Local prototype example; not a published Kite SDK."
             onClick={() => setActiveTab('swarm')}
             style={{
               padding: '3px 10px',
@@ -252,10 +253,11 @@ export const swarmBountyMatrix = [
               gap: '4px',
             }}
           >
-            <Bot size={12} /> Swarm DAG
+            <Bot size={12} /> Swarm DAG (local prototype)
           </button>
           <button
             aria-pressed={activeTab === 'channel'}
+            title="Local prototype example; the example imports the Explorer's own stream-channel-router, not a published package."
             onClick={() => setActiveTab('channel')}
             style={{
               padding: '3px 10px',
@@ -271,7 +273,7 @@ export const swarmBountyMatrix = [
               gap: '4px',
             }}
           >
-            <Bot size={12} /> State Channel
+            <Bot size={12} /> State Channel (local prototype)
           </button>
         </div>
 
