@@ -29,9 +29,15 @@ export function decodePaymentRequiredHeader(headerVal: string): X402ChallengePay
  */
 export function formatTokenAmount(amountInt: string, decimals: number): string {
   try {
+    if (!/^\d+$/.test(amountInt) || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
+      return amountInt;
+    }
     const bi = BigInt(amountInt);
-    const divisor = BigInt(10 ** decimals);
+    // Use bigint exponentiation so high-decimal tokens do not hit floating-point
+    // precision loss from `10 ** decimals`.
+    const divisor = 10n ** BigInt(decimals);
     const whole = bi / divisor;
+    if (decimals === 0) return whole.toString();
     const remainder = bi % divisor;
     const remStr = remainder.toString().padStart(decimals, '0').slice(0, 4);
     return `${whole}.${remStr}`;
