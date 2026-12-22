@@ -126,11 +126,19 @@ export function computeReceiptMerkleRoot(receiptHashes: `0x${string}`[]): `0x${s
 
 /**
  * Calculates net debit/credit balance for each participating agent across all receipts.
+ * Every receipt must settle in the same token: raw atomic amounts of different tokens
+ * cannot be netted against each other.
  */
 export function calculateNetBalances(receipts: BundledReceipt[]): Map<string, NetBalanceSummary> {
   const summaries = new Map<string, NetBalanceSummary>();
+  let tokenAddress: string | undefined;
 
   for (const receipt of receipts) {
+    if (tokenAddress === undefined) {
+      tokenAddress = receipt.tokenAddress.toLowerCase();
+    } else if (receipt.tokenAddress.toLowerCase() !== tokenAddress) {
+      throw new Error('All receipts must use the same token address to net balances');
+    }
     const payerKey = receipt.payer.toLowerCase();
     const recipientKey = receipt.recipient.toLowerCase();
 
