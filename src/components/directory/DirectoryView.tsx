@@ -17,7 +17,7 @@ interface DirectoryViewProps {
   selectedNetwork: 'all' | 'testnet' | 'mainnet';
   onClearNetworkFilter?: () => void;
   onSelectService: (service: ServiceManifest) => void;
-  onOpenPlayground: (service: ServiceManifest) => void;
+  onOpenPlayground?: (service: ServiceManifest) => void;
 }
 
 const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [

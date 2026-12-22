@@ -7,7 +7,7 @@ interface ServiceCardProps {
   service: ServiceManifest;
   health?: ServiceHealthStatus | null;
   onSelectService: (service: ServiceManifest) => void;
-  onOpenPlayground: (service: ServiceManifest) => void;
+  onOpenPlayground?: (service: ServiceManifest) => void;
 }
 
 export const ServiceCard: React.FC<ServiceCardProps> = ({
@@ -134,7 +134,9 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
         </button>
         <button
           className="btn btn-primary"
-          onClick={() => onOpenPlayground(service)}
+          disabled={!onOpenPlayground}
+          title={onOpenPlayground ? undefined : 'Available with the bundled demo directory'}
+          onClick={() => onOpenPlayground?.(service)}
           style={{ fontSize: '0.82rem', padding: '0.55rem 0.75rem' }}
         >
           <Play size={14} />

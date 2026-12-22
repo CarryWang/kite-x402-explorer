@@ -13,7 +13,7 @@ interface ServiceDetailModalProps {
   service: ServiceManifest | null;
   health?: ServiceHealthStatus | null;
   onClose: () => void;
-  onOpenPlayground: (service: ServiceManifest, endpoint?: ServiceEndpoint) => void;
+  onOpenPlayground?: (service: ServiceManifest, endpoint?: ServiceEndpoint) => void;
   onRecheckHealth?: (service: ServiceManifest) => Promise<void>;
 }
 
@@ -383,7 +383,10 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
               </div>
               <button
                 className="btn btn-primary"
+                disabled={!onOpenPlayground}
+                title={onOpenPlayground ? undefined : 'Available with the bundled demo directory'}
                 onClick={() => {
+                  if (!onOpenPlayground) return;
                   onClose();
                   onOpenPlayground(service, currentEp);
                 }}
