@@ -1,4 +1,5 @@
 import type { ServiceManifest } from '../types/service.js';
+import { generateCurlProbe } from './curl-snippet.js';
 import { baseUrlProblem } from './base-url.js';
 import { validateServiceManifest, type ValidationResult } from '../services/schema-validator.js';
 
@@ -49,7 +50,7 @@ export function buildServiceReadme(manifest: ServiceManifest): string {
       '## Try it',
       '',
       '```bash',
-      `curl -i "${manifest.base_url}${manifest.endpoints[0].path}"`,
+      generateCurlProbe(manifest, manifest.endpoints[0]),
       '# 402 with a PAYMENT-REQUIRED header until a payment is attached',
       '```',
     );
