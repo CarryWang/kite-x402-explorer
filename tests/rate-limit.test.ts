@@ -41,6 +41,21 @@ test('rate limits each TCP peer and returns the time until the next window', () 
   assert.equal(request(limit, firstPeer).continued, true);
 });
 
+test('rejects invalid rate limit configurations instead of silently disabling limits', () => {
+  for (const limits of [
+    { peerLimit: 0, processLimit: 10 },
+    { peerLimit: 10, processLimit: 0 },
+    { peerLimit: -1, processLimit: 10 },
+    { peerLimit: 10, processLimit: -1 },
+    { peerLimit: NaN, processLimit: 10 },
+    { peerLimit: 10, processLimit: Infinity },
+    { peerLimit: 1.5, processLimit: 10 },
+    { peerLimit: 10, processLimit: 2.5 },
+  ]) {
+    assert.throws(() => createRequestRateLimiter(limits), /positive integers/i);
+  }
+});
+
 test('the process cap applies across peers and endpoint quotas remain independent', () => {
   let now = 0;
   const proxy = createRequestRateLimiter({ peerLimit: 1, processLimit: 2 }, () => now);
