@@ -14,10 +14,12 @@ function curlArguments(service: ServiceManifest, endpoint: ServiceEndpoint) {
     ...headers.map(([k, v]) => ` \\\n  -H ${quoteShellArgument(`${k}: ${v}`)}`),
     ...(body !== undefined ? [` \\\n  -d ${quoteShellArgument(body)}`] : []),
   ].join('');
-  const command = `curl --globoff -i -X ${quoteShellArgument(endpoint.method)} ${quoteShellArgument(url)}`;
-
-  const probe = `${command} \\
-  -H "Accept: application/json"${requestFlags}`;
+  const defaultAccept = headers.some(([name]) => name.toLowerCase() === 'accept')
+    ? ''
+    : ` \\
+  -H "Accept: application/json"`;
+  const command = `curl --globoff -i -X ${quoteShellArgument(endpoint.method)} ${quoteShellArgument(url)}${defaultAccept}`;
+  const probe = command + requestFlags;
   return { command, requestFlags, probe };
 }
 
@@ -32,6 +34,5 @@ ${probe}
 
 # 2. Step 2: Sign EIP-3009 Authorization and send with PAYMENT-SIGNATURE
 ${command} \\
-  -H "Accept: application/json" \\
   -H "PAYMENT-SIGNATURE: <base64-encoded-eip3009-authorization>"${requestFlags}`;
 }
