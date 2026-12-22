@@ -13,6 +13,12 @@ test('invalid quality policies cannot mark a dataset acceptable', () => {
   for (const threshold of [NaN, Infinity, -1, 10001, 0.5])
     assert.throws(() => evaluateBatchThresholds(batch, threshold));
 });
+test('invalid batch quality summaries cannot be marked acceptable', () => {
+  for (const averageQualityBps of [NaN, Infinity, -1, 10001, 6000.5])
+    assert.throws(() => evaluateBatchThresholds({ ...batch, averageQualityBps }), /quality/i);
+  for (const totalContributors of [NaN, Infinity, -1, 1.5])
+    assert.throws(() => evaluateBatchThresholds({ ...batch, totalContributors }), /contributors/i);
+});
 test('zero, equality, default and maximum quality boundaries retain their meaning', () => {
   assert.equal(evaluateBatchThresholds(batch, 0).isAcceptable, true);
   assert.equal(evaluateBatchThresholds(batch, 6000).isAcceptable, true);
