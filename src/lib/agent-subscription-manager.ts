@@ -41,6 +41,8 @@ export class AgentSubscriptionManager {
   private plans: Map<string, SubscriptionPlan> = new Map();
   private subscriptions: Map<string, AgentSubscription> = new Map();
   private usedPaymentTxHashes: Set<string> = new Set();
+  private pendingPaymentTxHashes: Set<string> = new Set();
+  private renewingSubscriptions: Set<string> = new Set();
 
   constructor(private readonly verifyPayment?: (
     txHash: string,
@@ -86,32 +88,35 @@ export class AgentSubscriptionManager {
     if (!plan) {
       throw new Error(`Plan ${planId} not found`);
     }
-    this.assertVerifiedPayment(initialPaymentTxHash, {
+    const txKey = this.reserveVerifiedPayment(initialPaymentTxHash, {
       subscriberAgent: subscriberAgent.toLowerCase(), providerAgent: providerAgent.toLowerCase(),
       planId, amountAtomic: plan.priceAtomic,
     });
+    try {
+      const now = Date.now();
+      const subscriptionId = `sub_${now}_${Math.random().toString(36).substring(2, 8)}`;
 
-    const now = Date.now();
-    const subscriptionId = `sub_${now}_${Math.random().toString(36).substring(2, 8)}`;
+      const sub: AgentSubscription = {
+        subscriptionId,
+        subscriberAgent: subscriberAgent.toLowerCase(),
+        providerAgent: providerAgent.toLowerCase(),
+        planId,
+        priceAtomic: plan.priceAtomic,
+        status: 'ACTIVE',
+        startedAt: now,
+        currentPeriodStart: now,
+        currentPeriodEnd: now + plan.intervalMs,
+        callsConsumedThisPeriod: 0,
+        totalSettledAmountAtomic: plan.priceAtomic,
+        lastRenewalTxHash: initialPaymentTxHash,
+      };
 
-    const sub: AgentSubscription = {
-      subscriptionId,
-      subscriberAgent: subscriberAgent.toLowerCase(),
-      providerAgent: providerAgent.toLowerCase(),
-      planId,
-      priceAtomic: plan.priceAtomic,
-      status: 'ACTIVE',
-      startedAt: now,
-      currentPeriodStart: now,
-      currentPeriodEnd: now + plan.intervalMs,
-      callsConsumedThisPeriod: 0,
-      totalSettledAmountAtomic: plan.priceAtomic,
-      lastRenewalTxHash: initialPaymentTxHash,
-    };
-
-    this.subscriptions.set(subscriptionId, sub);
-    this.usedPaymentTxHashes.add(initialPaymentTxHash.toLowerCase());
-    return { ...sub };
+      this.subscriptions.set(subscriptionId, sub);
+      this.usedPaymentTxHashes.add(txKey);
+      return { ...sub };
+    } finally {
+      this.pendingPaymentTxHashes.delete(txKey);
+    }
   }
 
   /**
@@ -154,27 +159,37 @@ export class AgentSubscriptionManager {
       throw new Error('Subscription not found');
     }
     if (sub.status === 'CANCELLED') throw new Error('Cancelled subscription cannot be renewed');
+    if (this.renewingSubscriptions.has(subscriptionId)) {
+      throw new Error('Subscription renewal already in progress');
+    }
     const plan = this.plans.get(sub.planId)!;
 
     const now = Date.now();
     if (now < sub.currentPeriodEnd) throw new Error('Current subscription period has not ended');
-    this.assertVerifiedPayment(renewalTxHash, {
-      subscriberAgent: sub.subscriberAgent, providerAgent: sub.providerAgent,
-      planId: sub.planId, amountAtomic: plan.priceAtomic,
-    });
-    const periodBase = Math.max(now, sub.currentPeriodEnd);
+    this.renewingSubscriptions.add(subscriptionId);
+    let txKey: string | undefined;
+    try {
+      txKey = this.reserveVerifiedPayment(renewalTxHash, {
+        subscriberAgent: sub.subscriberAgent, providerAgent: sub.providerAgent,
+        planId: sub.planId, amountAtomic: plan.priceAtomic,
+      });
+      const periodBase = Math.max(now, sub.currentPeriodEnd);
 
-    // 续费已经按当前套餐价格验证，订阅快照也须记录这次实际采用的价格。
-    sub.priceAtomic = plan.priceAtomic;
-    sub.status = 'ACTIVE';
-    sub.currentPeriodStart = periodBase;
-    sub.currentPeriodEnd = periodBase + plan.intervalMs;
-    sub.callsConsumedThisPeriod = 0;
-    sub.totalSettledAmountAtomic += plan.priceAtomic;
-    sub.lastRenewalTxHash = renewalTxHash;
-    this.usedPaymentTxHashes.add(renewalTxHash.toLowerCase());
+      // 续费已经按当前套餐价格验证，订阅快照也须记录这次实际采用的价格。
+      sub.priceAtomic = plan.priceAtomic;
+      sub.status = 'ACTIVE';
+      sub.currentPeriodStart = periodBase;
+      sub.currentPeriodEnd = periodBase + plan.intervalMs;
+      sub.callsConsumedThisPeriod = 0;
+      sub.totalSettledAmountAtomic += plan.priceAtomic;
+      sub.lastRenewalTxHash = renewalTxHash;
+      this.usedPaymentTxHashes.add(txKey);
 
-    return { ...sub };
+      return { ...sub };
+    } finally {
+      this.renewingSubscriptions.delete(subscriptionId);
+      if (txKey) this.pendingPaymentTxHashes.delete(txKey);
+    }
   }
 
   public getSubscription(subscriptionId: string): AgentSubscription | undefined {
@@ -182,15 +197,27 @@ export class AgentSubscriptionManager {
     return sub && { ...sub };
   }
 
-  private assertVerifiedPayment(
+  private reserveVerifiedPayment(
     txHash: string,
     payment: Readonly<{ subscriberAgent: string; providerAgent: string; planId: string; amountAtomic: bigint }>
-  ): void {
-    if (!txHash || this.usedPaymentTxHashes.has(txHash.toLowerCase())) {
+  ): string {
+    if (typeof txHash !== 'string' || !txHash) {
       throw new Error('Payment transaction already used or missing');
     }
-    if (!this.verifyPayment || !this.verifyPayment(txHash, payment)) {
-      throw new Error('Subscription payment verification failed');
+    const txKey = txHash.toLowerCase();
+    if (this.usedPaymentTxHashes.has(txKey) || this.pendingPaymentTxHashes.has(txKey)) {
+      throw new Error('Payment transaction already used or missing');
     }
+    // 验证回调可能重入：先预留交易哈希，失败或返回后由调用方释放。
+    this.pendingPaymentTxHashes.add(txKey);
+    try {
+      if (!this.verifyPayment || this.verifyPayment(txHash, payment) !== true) {
+        throw new Error('Subscription payment verification failed');
+      }
+    } catch (error) {
+      this.pendingPaymentTxHashes.delete(txKey);
+      throw error;
+    }
+    return txKey;
   }
 }
