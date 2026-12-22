@@ -1,7 +1,6 @@
 import React from 'react';
 import { ClipboardCopyButton } from './ClipboardCopyButton.js';
 import type { ServiceManifest } from '../../types/service.js';
-import { validateServiceManifest } from '../../services/schema-validator.js';
 import {
   X,
   GitPullRequest,
@@ -10,7 +9,7 @@ import {
   FileText,
   ShieldCheck,
 } from 'lucide-react';
-import { buildServiceReadme } from '../../lib/registry-submission.js';
+import { buildServiceReadme, validateSubmission } from '../../lib/registry-submission.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
@@ -61,7 +60,7 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   if (!isOpen) return null;
 
   // Never hand out a submission link for a manifest the official schema rejects.
-  const validation = validateServiceManifest(manifest);
+  const validation = validateSubmission(manifest);
 
   const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
     manifest.name
