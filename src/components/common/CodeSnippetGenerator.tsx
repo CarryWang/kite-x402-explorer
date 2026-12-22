@@ -13,6 +13,32 @@ interface CodeSnippetGeneratorProps {
 
 type LangTab = 'curl' | 'ts' | 'python' | 'go' | 'rust' | 'agent' | 'swarm' | 'channel';
 
+export function buildSwarmSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
+  return `// Kite Agent Swarm Orchestrator DAG Node Definition
+export interface SwarmAgentTask {
+  taskId: string;
+  targetEndpoint: string;
+  serviceCostUsd: string;
+  upstreamNetwork: string;
+  dependencies: string[];
+}
+
+export const swarm${service.name.replace(/[^a-zA-Z0-9]/g, '')}Step: SwarmAgentTask = {
+  taskId: "task_${service.name.replace(/-/g, '_')}_exec",
+  targetEndpoint: ${JSON.stringify(endpoint.path)},
+  serviceCostUsd: "${endpoint.price_usd}",
+  upstreamNetwork: "${service.network}",
+  dependencies: ["step_research_synthesis"],
+};
+
+// Swarm Bounty Split Matrix (100% total)
+export const swarmBountyMatrix = [
+  { role: "coordinator", bps: 4000 }, // 40%
+  { role: "executor", bps: 4000 },    // 40%
+  { role: "sentinel_verifier", bps: 2000 } // 20%
+];`;
+}
+
 export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   service,
   endpoint,
@@ -60,32 +86,6 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
     return buildAgentToolSnippet(service, endpoint);
   };
 
-  const getSwarmOrchestratorCode = () => {
-    return `// Kite Agent Swarm Orchestrator DAG Node Definition
-export interface SwarmAgentTask {
-  taskId: string;
-  targetEndpoint: ${JSON.stringify(endpoint.path)};
-  serviceCostUsd: "${endpoint.price_usd}";
-  upstreamNetwork: "${service.network}";
-  dependencies: string[];
-}
-
-export const swarm${service.name.replace(/[^a-zA-Z0-9]/g, '')}Step: SwarmAgentTask = {
-  taskId: "task_${service.name.replace(/-/g, '_')}_exec",
-  targetEndpoint: ${JSON.stringify(endpoint.path)},
-  serviceCostUsd: "${endpoint.price_usd}",
-  upstreamNetwork: "${service.network}",
-  dependencies: ["step_research_synthesis"],
-};
-
-// Swarm Bounty Split Matrix (100% total)
-export const swarmBountyMatrix = [
-  { role: "coordinator", bps: 4000 }, // 40%
-  { role: "executor", bps: 4000 },    // 40%
-  { role: "sentinel_verifier", bps: 2000 } // 20%
-];`;
-  };
-
   const getStreamChannelCode = () => {
     return buildStreamChannelSnippet(service, chainId);
   };
@@ -105,7 +105,7 @@ export const swarmBountyMatrix = [
       case 'agent':
         return getAgentToolCode();
       case 'swarm':
-        return getSwarmOrchestratorCode();
+        return buildSwarmSnippet(service, endpoint);
       case 'channel':
         return getStreamChannelCode();
     }
