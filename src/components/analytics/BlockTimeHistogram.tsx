@@ -10,11 +10,13 @@ export const BlockTimeHistogram: React.FC<{ intervals?: readonly number[] | null
 
   let min = Infinity;
   let max = -Infinity;
-  let total = 0;
-  for (const interval of intervals) {
+  let average = 0;
+  for (let index = 0; index < intervals.length; index++) {
+    const interval = intervals[index];
     min = Math.min(min, interval);
     max = Math.max(max, interval);
-    total += interval;
+    // Update the mean incrementally so summing large finite intervals cannot overflow.
+    average += (interval - average) / (index + 1);
   }
   const binCount = min === max ? 1 : Math.min(5, Math.ceil(Math.sqrt(intervals.length)));
   const counts = Array<number>(binCount).fill(0);
@@ -23,16 +25,17 @@ export const BlockTimeHistogram: React.FC<{ intervals?: readonly number[] | null
     counts[index] += 1;
   }
   const maxCount = Math.max(...counts);
+  const intervalSpan = max - min;
 
   return (
     <figure className="rounded-xl border border-neutral-800 bg-neutral-900/40 p-4 text-xs">
       <figcaption className="font-semibold text-neutral-300 mb-1">Block time distribution</figcaption>
-      <p className="font-mono text-cyan-400 font-bold text-base">{(total / intervals.length).toFixed(2)} s avg</p>
+      <p className="font-mono text-cyan-400 font-bold text-base">{average.toFixed(2)} s avg</p>
       <p className="text-[10px] text-neutral-500 mt-1">Calculated from {intervals.length} supplied block intervals</p>
       <ul role="list" aria-label="Block time interval distribution">
         {counts.map((count, index) => {
-          const start = min + (max - min) * index / binCount;
-          const end = min + (max - min) * (index + 1) / binCount;
+          const start = min + intervalSpan * (index / binCount);
+          const end = min + intervalSpan * ((index + 1) / binCount);
           return (
             <li role="listitem" key={index} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.25rem' }}>
               <span style={{ minWidth: '7rem' }}>{start.toFixed(2)}–{end.toFixed(2)} s</span>
