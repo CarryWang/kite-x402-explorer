@@ -57,6 +57,10 @@ export interface CreateProposalParams {
   currentTimestamp?: number;
 }
 
+function isTimestamp(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
 /**
  * Creates and initializes a new Multi-Agent Consensus proposal.
  */
@@ -84,16 +88,20 @@ export function createConsensusProposal(params: CreateProposalParams): Consensus
     throw new Error('Reward pool must be strictly positive');
   }
 
-  if (minNodes <= 0 || maxNodes < minNodes) {
+  if (!Number.isSafeInteger(minNodes) || !Number.isSafeInteger(maxNodes) || minNodes <= 0 || maxNodes < minNodes) {
     throw new Error('Invalid node bounds: minNodes must be >= 1 and maxNodes >= minNodes');
   }
 
-  if (quorumThreshold <= 0 || quorumThreshold > maxNodes) {
+  if (!Number.isSafeInteger(quorumThreshold) || quorumThreshold <= 0 || quorumThreshold > maxNodes) {
     throw new Error('Quorum threshold must be between 1 and maxNodes');
   }
 
-  if (durationSeconds <= 0) {
+  if (!isTimestamp(durationSeconds) || durationSeconds <= 0) {
     throw new Error('Duration must be positive');
+  }
+
+  if (!isTimestamp(currentTimestamp) || !Number.isSafeInteger(currentTimestamp + durationSeconds)) {
+    throw new Error('Invalid proposal timestamp or deadline');
   }
 
   return {
@@ -122,8 +130,11 @@ export function submitAgentCommitment(
     throw new Error(`Cannot submit commitment: proposal is in '${proposal.status}' state`);
   }
 
+  if (!isTimestamp(currentTimestamp)) {
+    throw new Error('Invalid commitment timestamp');
+  }
+
   if (currentTimestamp > proposal.deadlineTimestamp) {
-    proposal.status = 'expired';
     throw new Error('Consensus proposal deadline has expired');
   }
 
@@ -176,6 +187,10 @@ export function evaluateConsensus(
 ): { proposal: ConsensusProposal; result: ConsensusResult } {
   if (proposal.status === 'consensus_reached' || proposal.status === 'consensus_failed') {
     throw new Error(`Proposal has already been finalized with status '${proposal.status}'`);
+  }
+
+  if (!isTimestamp(currentTimestamp) || !isTimestamp(proposal.deadlineTimestamp)) {
+    throw new Error('Invalid evaluation timestamp or deadline');
   }
 
   const isExpired = currentTimestamp > proposal.deadlineTimestamp;
