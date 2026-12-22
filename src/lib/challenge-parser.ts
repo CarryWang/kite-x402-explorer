@@ -32,13 +32,16 @@ export function analyze402Challenge(headerValue: string): ParsedChallengeReport 
   if (kiteConfig) {
     const decimals = kiteConfig.assetDecimals;
     assetSymbol = kiteConfig.assetSymbol;
-    try {
+    // Only canonical non-negative decimal integers are token amounts; BigInt()
+    // alone accepts signs, whitespace and hex literals and would display them
+    // as prices (for example a negative amount as "0.-500").
+    if (/^(0|[1-9][0-9]*)$/.test(accept.amount)) {
       const bi = BigInt(accept.amount);
-      const div = BigInt(10 ** decimals);
+      const div = 10n ** BigInt(decimals);
       const whole = bi / div;
       const frac = (bi % div).toString().padStart(decimals, '0').slice(0, 4);
       formattedAmount = `${whole}.${frac} ${assetSymbol}`;
-    } catch {
+    } else {
       formattedAmount = `${accept.amount} units`;
     }
   }
