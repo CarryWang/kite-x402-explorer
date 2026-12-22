@@ -134,7 +134,7 @@ export function createInsurancePolicy(params: {
     insuredAmountWei: params.insuredAmountWei,
     providerReputationScore: params.providerReputationScore,
   });
-  if (!verifyPremiumPayment?.({ ...params }, premiumPaidWei)) {
+  if (verifyPremiumPayment?.({ ...params }, premiumPaidWei) !== true) {
     throw new Error('Verified premium payment required');
   }
 
