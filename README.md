@@ -167,7 +167,18 @@ endpoint, service registry, manifest validation, mock x402 challenge, and built 
 assets. Set `SMOKE_BASE_URL` if the server uses a different address or port.
 
 Run `npm run report:bundle` after a build to measure JavaScript and CSS asset
-sizes. The gzip totals sum the compressed size of each file.
+sizes. CI checks the production image and fails above 250 KiB of JavaScript
+or 3 KiB of CSS, summing each file's gzip size under `dist/assets`. The initial
+build measured 232,411 and 2,304 gzip bytes respectively.
+
+After building and installing Playwright Chromium, run
+`npm run test:e2e -- performance.spec.ts` to reproduce the CI cold-load check.
+It uses three fresh browser contexts against the local Demo server, blocking
+external resources and probes. Median first contentful paint must be at most
+1,000 ms and the first visible Details & Spec button must appear within
+1,500 ms (median from navigation start). These limits allow for runner variance.
+Review changes to the limits alongside measured results in
+`scripts/report-bundle-size.mjs` and `tests/e2e/performance.spec.ts`.
 
 CI runs the Demo and Official checks in separate containers with networking
 disabled. Both use the same production image. Reproduce the checks from the
