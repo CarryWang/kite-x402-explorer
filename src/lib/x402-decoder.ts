@@ -11,13 +11,30 @@ function base64ToUtf8(value: string): string {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isAcceptOption(value: unknown): value is X402ChallengePayload['accepts'][number] {
+  return isPlainObject(value) &&
+    typeof value.network === 'string' && typeof value.amount === 'string' &&
+    typeof value.asset === 'string' && typeof value.payTo === 'string';
+}
+
 /**
  * Decodes a base64 encoded PAYMENT-REQUIRED header string into a structured object.
  * x402 SDKs encode the UTF-8 bytes of the JSON, so descriptions may contain any language.
  */
 export function decodePaymentRequiredHeader(headerVal: string): X402ChallengePayload | null {
   try {
-    return JSON.parse(base64ToUtf8(headerVal)) as X402ChallengePayload;
+    const payload: unknown = JSON.parse(base64ToUtf8(headerVal));
+    if (!isPlainObject(payload) ||
+        (payload.x402Version !== undefined && (typeof payload.x402Version !== 'number' || !Number.isFinite(payload.x402Version))) ||
+        !Array.isArray(payload.accepts) || payload.accepts.length === 0 ||
+        !isAcceptOption(payload.accepts[0])) {
+      return null;
+    }
+    return payload as unknown as X402ChallengePayload;
   } catch (err) {
     console.error('Failed to decode PAYMENT-REQUIRED header:', err);
     return null;
