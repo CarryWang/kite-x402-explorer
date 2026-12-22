@@ -57,6 +57,19 @@ const INITIAL_TESTS: E2ETestCase[] = [
   },
 ];
 
+export function downloadTestnetReport(report: unknown): void {
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `kite-testnet-e2e-report-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  // Keep the object URL alive until the browser has started the download.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export const TestnetE2ESuite: React.FC = () => {
   const [tests, setTests] = useState<E2ETestCase[]>(INITIAL_TESTS);
   const [isRunningAll, setIsRunningAll] = useState(false);
@@ -125,15 +138,7 @@ export const TestnetE2ESuite: React.FC = () => {
       results: tests,
       logs,
     };
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kite-testnet-e2e-report-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadTestnetReport(report);
   };
 
   const passedCount = tests.filter((t) => t.status === 'passed').length;
