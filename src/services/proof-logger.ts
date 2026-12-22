@@ -73,7 +73,7 @@ export function saveProof(
     id?: string;
     timestamp?: string;
   }
-): PaymentProofRecord {
+): PaymentProofRecord | null {
   const current = getStoredProofs();
 
   const candidate = {
@@ -90,6 +90,8 @@ export function saveProof(
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to write payment proof to localStorage', err);
+    // 写入未提交时不能向订阅者发布不存在的回执，也不能返回已保存的记录。
+    return null;
   }
 
   notifyListeners(updated);
@@ -104,7 +106,7 @@ const newestFirst = (a: PaymentProofRecord, b: PaymentProofRecord) => Date.parse
  * importing old receipts never pushes out newer local ones. `skipped` counts new records that
  * were not kept because they are older than all retained records.
  */
-export function importProofs(incoming: PaymentProofRecord[]): { added: number; skipped: number; total: number } {
+export function importProofs(incoming: PaymentProofRecord[]): { added: number; skipped: number; total: number; error?: string } {
   if (!incoming || incoming.length === 0) {
     return { added: 0, skipped: 0, total: getStoredProofs().length };
   }
@@ -132,6 +134,8 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (err) {
       console.error('Failed to write imported proofs to localStorage', err);
+      // 导入结果只在存储提交成功后才算已加入，失败时保留现有列表并报告错误。
+      return { added: 0, skipped: 0, total: current.length, error: 'Failed to persist imported proofs' };
     }
     notifyListeners(updated);
     return { added, skipped, total: updated.length };
