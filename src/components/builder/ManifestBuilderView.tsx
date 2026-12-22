@@ -60,6 +60,15 @@ interface ManifestBuilderViewProps {
   onAddToDirectory?: (manifest: ServiceManifest) => void;
 }
 
+const providerLabel: React.CSSProperties = {
+  display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600,
+};
+const providerControl: React.CSSProperties = {
+  width: '100%', padding: '0.5rem 0.75rem', background: 'var(--bg-secondary)',
+  border: '1px solid var(--border-glass)', borderRadius: 'var(--radius-md)',
+  color: 'var(--text-primary)', fontSize: '0.82rem',
+};
+
 const ALL_CATEGORIES: { id: ServiceCategory; label: string }[] = [
   { id: 'ai', label: 'AI & ML' },
   { id: 'data', label: 'Data & Analytics' },
@@ -582,55 +591,73 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
-                <label htmlFor={`${formId}-maintainer`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
-                  MAINTAINER GITHUB USERNAME *
-                </label>
-                <input id={`${formId}-maintainer`}
-                  type="text"
+                <label htmlFor={`${formId}-maintainer`} style={providerLabel}>MAINTAINER GITHUB USERNAME *</label>
+                <input
+                  id={`${formId}-maintainer`}
                   value={formData.maintainer.github}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      maintainer: { ...formData.maintainer, github: e.target.value },
-                    })
-                  }
+                  onChange={(e) => setFormData({
+                    ...formData, maintainer: { ...formData.maintainer, github: e.target.value },
+                  })}
                   placeholder="gokite-ai"
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem 0.75rem',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.82rem',
-                  }}
+                  style={providerControl}
                 />
               </div>
-
               <div>
-                <label htmlFor={`${formId}-upstream`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
-                  UPSTREAM API URL * (https://...)
-                </label>
-                <input id={`${formId}-upstream`}
-                  type="text"
-                  value={formData.upstream.url}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      upstream: { ...formData.upstream, url: e.target.value },
-                    })
-                  }
-                  placeholder="https://api.example.com"
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem 0.75rem',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.82rem',
+                <label htmlFor={`${formId}-contact`} style={providerLabel}>MAINTAINER CONTACT EMAIL (optional)</label>
+                <input
+                  id={`${formId}-contact`}
+                  type="email"
+                  value={formData.maintainer.contact ?? ''}
+                  onChange={(e) => {
+                    const maintainer = { ...formData.maintainer };
+                    if (e.target.value) maintainer.contact = e.target.value;
+                    else delete maintainer.contact;
+                    setFormData({ ...formData, maintainer });
                   }}
+                  placeholder="team@example.org"
+                  style={providerControl}
                 />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-upstream-name`} style={providerLabel}>UPSTREAM NAME *</label>
+                <input
+                  id={`${formId}-upstream-name`}
+                  value={formData.upstream.name}
+                  onChange={(e) => setFormData({
+                    ...formData, upstream: { ...formData.upstream, name: e.target.value },
+                  })}
+                  style={providerControl}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-upstream`} style={providerLabel}>UPSTREAM API URL * (https://...)</label>
+                <input
+                  id={`${formId}-upstream`}
+                  value={formData.upstream.url}
+                  onChange={(e) => setFormData({
+                    ...formData, upstream: { ...formData.upstream, url: e.target.value },
+                  })}
+                  placeholder="https://api.example.com"
+                  style={providerControl}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-requires-key`} style={providerLabel}>UPSTREAM REQUIRES API KEY</label>
+                <select
+                  id={`${formId}-requires-key`}
+                  value={formData.upstream.requires_api_key?.toString() ?? ''}
+                  onChange={(e) => {
+                    const upstream = { ...formData.upstream };
+                    if (e.target.value === '') delete upstream.requires_api_key;
+                    else upstream.requires_api_key = e.target.value === 'true';
+                    setFormData({ ...formData, upstream });
+                  }}
+                  style={providerControl}
+                >
+                  <option value="">Unspecified</option>
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </select>
               </div>
             </div>
           </div>

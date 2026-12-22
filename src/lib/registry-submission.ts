@@ -3,12 +3,17 @@ import { generateCurlProbe } from './curl-snippet.js';
 import { baseUrlProblem } from './base-url.js';
 import { validateServiceManifest, type ValidationResult } from '../services/schema-validator.js';
 
-/** A query or fragment would consume the endpoint path appended by Explorer. */
+/** Check the fields used in the generated registry README after schema validation. */
 export function validateSubmission(manifest: ServiceManifest): ValidationResult {
   const result = validateServiceManifest(manifest);
   if (!result.valid) return result;
   const message = baseUrlProblem(manifest.base_url ?? '');
-  return message ? { valid: false, errors: [{ path: '/base_url', message }] } : result;
+  const errors: ValidationResult['errors'] = [];
+  if (message) errors.push({ path: '/base_url', message });
+  if (!manifest.upstream.name.trim()) {
+    errors.push({ path: '/upstream/name', message: 'Enter an upstream name for the registry README.' });
+  }
+  return { valid: errors.length === 0, errors };
 }
 
 /** Escapes text for a single Markdown table cell. */
