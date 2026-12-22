@@ -113,22 +113,26 @@ export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePay
   };
 }
 
+/** Starts a file download; the object URL stays alive until the browser begins it. */
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 /**
  * Downloads a single verifiable receipt as a .json file.
  */
 export function downloadReceiptAsJson(proof: PaymentProofRecord): void {
   const receipt = buildVerifiableReceipt(proof);
   const jsonStr = JSON.stringify(receipt, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `x402-receipt-${proof.serviceName}-${proof.id.slice(-6)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([jsonStr], { type: 'application/json' }),
+    `x402-receipt-${proof.serviceName}-${proof.id.slice(-6)}.json`);
 }
 
 /**
@@ -145,16 +149,8 @@ export function downloadBatchReceiptsAsJson(proofs: PaymentProofRecord[]): void 
     null,
     2
   );
-  const blob = new Blob([jsonStr], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `kite-x402-audit-proofs-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([jsonStr], { type: 'application/json' }),
+    `kite-x402-audit-proofs-${new Date().toISOString().slice(0, 10)}.json`);
 }
 
 /**
