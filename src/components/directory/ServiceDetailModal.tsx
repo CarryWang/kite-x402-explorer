@@ -310,7 +310,8 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {service.endpoints.map((ep, idx) => (
               <button
-                key={ep.path}
+                key={`${ep.method} ${ep.path}`}
+                aria-pressed={selectedEndpointIndex === idx}
                 onClick={() => setSelectedEndpointIndex(idx)}
                 style={{
                   padding: '0.45rem 0.85rem',
