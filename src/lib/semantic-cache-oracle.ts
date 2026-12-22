@@ -285,14 +285,20 @@ export class SemanticCacheOracle {
   /**
    * Returns current cache telemetry metrics.
    */
-  public getMetrics(): CacheOracleMetrics {
+  public getMetrics(now: number = Math.floor(Date.now() / 1000)): CacheOracleMetrics {
+    if (!isTimestamp(now)) throw new Error('Invalid cache metrics clock');
     const hitRatio = this.totalLookups > 0 ? Number((this.totalHits / this.totalLookups).toFixed(4)) : 0;
+    // Entries expire by time, not by access; report only live entries even before a lookup prunes them.
+    let activeEntries = 0;
+    for (const entry of this.entries.values()) {
+      if (now < entry.expiresAt) activeEntries++;
+    }
     return {
       totalLookups: this.totalLookups,
       totalHits: this.totalHits,
       totalMisses: this.totalMisses,
       hitRatio,
-      activeEntries: this.entries.size,
+      activeEntries,
       totalUsdSaved: this.totalUsdSaved,
     };
   }
