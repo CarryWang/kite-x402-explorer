@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { getStoredProofs, importProofs, saveProof, subscribeToProofs } from '../src/services/proof-logger.js';
+import { deleteProof, getStoredProofs, importProofs, saveProof, subscribeToProofs } from '../src/services/proof-logger.js';
 import type { PaymentProofRecord } from '../src/types/proof.js';
 
 const proofStoreName = 'kite_x402_proof_records_v1';
@@ -19,9 +19,12 @@ function storageFixture(t: TestContext) {
   const values = new Map<string, string>([[proofStoreName, JSON.stringify([existing])]]);
   const events: PaymentProofRecord[][] = [];
   const errors: unknown[][] = [];
-  const failures = { write: true };
+  const failures = { read: false, write: true };
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key: string) => values.get(key) ?? null,
+    getItem: (key: string) => {
+      if (failures.read) throw new DOMException('Test storage read denied', 'SecurityError');
+      return values.get(key) ?? null;
+    },
     setItem: (key: string, value: string) => {
       if (failures.write) throw new DOMException('Test storage write denied', 'QuotaExceededError');
       values.set(key, value);
@@ -76,3 +79,24 @@ test('retried proof import commits and notifies only after storage succeeds', (t
   assert.deepEqual(f.events, [[existing, incoming]]);
   assert.deepEqual(getStoredProofs(), [existing, incoming]);
 });
+
+for (const operation of ['save', 'import', 'delete'] as const) {
+  test(`a failed read cannot turn a proof ${operation} into a replacement of the log`, t => {
+    const f = storageFixture(t);
+    f.failures.write = false;
+    f.failures.read = true;
+    t.mock.method(console, 'warn', () => {});
+    if (operation === 'save') assert.equal(saveProof(incoming), null);
+    if (operation === 'import') {
+      const result = importProofs([incoming]);
+      assert.equal(result.added, 0);
+      assert.match(result.error ?? '', /read/i);
+    }
+    if (operation === 'delete') deleteProof(incoming.id);
+    assert.deepEqual(f.events, []);
+    f.failures.read = false;
+    assert.deepEqual(getStoredProofs(), [existing]);
+    assert.equal(saveProof(incoming)?.id, incoming.id);
+    assert.deepEqual(f.events, [[incoming, existing]]);
+  });
+}
