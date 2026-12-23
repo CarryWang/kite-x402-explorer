@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   Zap,
   CheckCircle2,
@@ -76,6 +76,17 @@ export const TestnetE2ESuite: React.FC = () => {
   const [logs, setLogs] = useState<string[]>([
     `[${new Date().toLocaleTimeString()}] Kite Testnet E2E Suite initialized. Ready for execution.`,
   ]);
+
+  const logPanel = useRef<HTMLDivElement>(null);
+  const followLogs = useRef(true);
+
+  useLayoutEffect(() => {
+    const panel = logPanel.current;
+    // 用户正在回看旧日志时保持阅读位置；列表清空后恢复跟随。
+    if (!panel) return;
+    if (panel.scrollHeight <= panel.clientHeight) followLogs.current = true;
+    if (followLogs.current) panel.scrollTop = panel.scrollHeight;
+  }, [logs]);
 
   const addLog = (msg: string) => {
     setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
@@ -404,6 +415,14 @@ export const TestnetE2ESuite: React.FC = () => {
             </div>
 
             <div
+              ref={logPanel}
+              role="region"
+              aria-label="Execution logs"
+              tabIndex={0}
+              onScroll={({ currentTarget }) => {
+                const { scrollHeight, clientHeight, scrollTop } = currentTarget;
+                followLogs.current = scrollHeight - clientHeight - scrollTop <= 2;
+              }}
               style={{
                 height: '420px',
                 overflowY: 'auto',
