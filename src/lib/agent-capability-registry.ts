@@ -149,7 +149,8 @@ export class AgentCapabilityRegistry {
       throw new Error(`Reputation score must be between 0 and 100: ${input.reputationScore}`);
     }
     validateToolSchema(input.toolSchema);
-    if (!this.verifyRegistration?.(structuredClone(input))) {
+    // 同步验证器必须明确返回 true；Promise 等真值不能跳过注册校验。
+    if (this.verifyRegistration?.(structuredClone(input)) !== true) {
       throw new Error('Provider and reputation verification failed');
     }
 
