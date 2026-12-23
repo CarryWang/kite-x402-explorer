@@ -327,11 +327,15 @@ export function finalizeWithdrawal(
   if (bond.status !== 'unbonding') {
     throw new Error(`Cannot finalize withdrawal on bond with status '${bond.status}'`);
   }
-  if (bond.unbondingCooldownDeadline === null || now < bond.unbondingCooldownDeadline) {
-    const remainingSeconds =
-      bond.unbondingCooldownDeadline !== null
-        ? Math.ceil((bond.unbondingCooldownDeadline - now) / 1000)
-        : 0;
+  const deadline = bond.unbondingCooldownDeadline;
+  if (deadline === null) {
+    throw new Error('Unbonding cooldown period has not elapsed yet. 0 seconds remaining.');
+  }
+  if (!Number.isSafeInteger(deadline) || deadline < 0) {
+    throw new Error('Unbonding cooldown deadline is invalid');
+  }
+  if (now < deadline) {
+    const remainingSeconds = Math.ceil((deadline - now) / 1000);
     throw new Error(
       `Unbonding cooldown period has not elapsed yet. ${remainingSeconds} seconds remaining.`
     );
