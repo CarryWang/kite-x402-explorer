@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CodeSnippetGenerator } from '../src/components/common/CodeSnippetGenerator.js';
+import { CodeSnippetGenerator, PrototypeSnippetNotice } from '../src/components/common/CodeSnippetGenerator.js';
 import type { ServiceManifest, ServiceEndpoint } from '../src/types/service.js';
 
 const service: ServiceManifest = {
@@ -29,4 +29,21 @@ test('prototype-only snippet tabs are visibly labeled and explain the limitation
   // published SDK example.
   assert.match(html, /not a published Kite SDK/);
   assert.match(html, /Explorer&#x27;s own stream-channel-router/);
+});
+
+test('the selected prototype tab shows a visible limitation notice', () => {
+  const swarm = renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'swarm' }));
+  assert.match(swarm, /role="note"/);
+  assert.match(swarm, /Local prototype example only/);
+  assert.match(swarm, /illustrative, not a published Kite SDK or service schema/);
+
+  const channel = renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'channel' }));
+  assert.match(channel, /role="note"/);
+  assert.match(channel, /stream-channel-router is Explorer-local source/);
+  assert.match(channel, /not an installable package or published Kite SDK/);
+
+  assert.equal(
+    renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'curl' })),
+    '',
+  );
 });
