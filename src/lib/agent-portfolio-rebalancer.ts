@@ -56,6 +56,9 @@ export class AgentPortfolioRebalancer {
       if (!Number.isInteger(alloc.targetWeightBps) || alloc.targetWeightBps < 0 || alloc.targetWeightBps > 10000) {
         throw new Error(`Target weight must be an integer between 0 and 10000 for ${alloc.tokenSymbol}`);
       }
+      if (typeof alloc.minReserveAmount !== 'bigint' || alloc.minReserveAmount < 0n) {
+        throw new Error(`Minimum reserve must be a non-negative bigint for ${alloc.tokenSymbol}`);
+      }
       totalWeight += alloc.targetWeightBps;
       this.allocations.set(symbol, { ...alloc });
     }
@@ -140,20 +143,32 @@ export class AgentPortfolioRebalancer {
         : 0n;
 
       if (weightDeltaBps > 0 && weightDeltaBps >= this.rebalanceThresholdBps) {
-        shouldRebalance = true;
         if (currentWeightBps > targetWeightBps) {
           const sellable = asset.balance > allocation.minReserveAmount
             ? asset.balance - allocation.minReserveAmount : 0n;
           const sellAmount = deltaTokens < sellable ? deltaTokens : sellable;
-          instructions.push({
-            action: sellAmount > 0n ? 'SELL' : 'HOLD',
-            tokenSymbol: asset.tokenSymbol,
-            tokenAddress: asset.tokenAddress,
-            amountAtomic: sellAmount,
-            approxUsdValue: (sellAmount * asset.priceUsdAtomic) / divisor,
-            reason: `Weight ${currentWeightBps} bps exceeds target ${targetWeightBps} bps by ${weightDeltaBps} bps`,
-          });
-        } else {
+          if (sellAmount > 0n) {
+            shouldRebalance = true;
+            instructions.push({
+              action: 'SELL',
+              tokenSymbol: asset.tokenSymbol,
+              tokenAddress: asset.tokenAddress,
+              amountAtomic: sellAmount,
+              approxUsdValue: (sellAmount * asset.priceUsdAtomic) / divisor,
+              reason: `Weight ${currentWeightBps} bps exceeds target ${targetWeightBps} bps by ${weightDeltaBps} bps`,
+            });
+          } else {
+            instructions.push({
+              action: 'HOLD',
+              tokenSymbol: asset.tokenSymbol,
+              tokenAddress: asset.tokenAddress,
+              amountAtomic: 0n,
+              approxUsdValue: 0n,
+              reason: `Weight ${currentWeightBps} bps exceeds target ${targetWeightBps} bps by ${weightDeltaBps} bps, but no balance is available above the minimum reserve`,
+            });
+          }
+        } else if (deltaTokens > 0n) {
+          shouldRebalance = true;
           instructions.push({
             action: 'BUY',
             tokenSymbol: asset.tokenSymbol,
@@ -161,6 +176,15 @@ export class AgentPortfolioRebalancer {
             amountAtomic: deltaTokens,
             approxUsdValue: deltaUsdValue,
             reason: `Weight ${currentWeightBps} bps below target ${targetWeightBps} bps by ${weightDeltaBps} bps`,
+          });
+        } else {
+          instructions.push({
+            action: 'HOLD',
+            tokenSymbol: asset.tokenSymbol,
+            tokenAddress: asset.tokenAddress,
+            amountAtomic: 0n,
+            approxUsdValue: 0n,
+            reason: `Weight ${currentWeightBps} bps below target ${targetWeightBps} bps by ${weightDeltaBps} bps, but the deviation is below one atomic unit`,
           });
         }
       } else {
