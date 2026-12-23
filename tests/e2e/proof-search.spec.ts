@@ -10,7 +10,7 @@ test('proof search finds receipt service names and distinguishes methods on the 
     };
     localStorage.setItem('kite_x402_proof_records_v1', JSON.stringify([
       { ...common, id: 'a', serviceName: 'catalog-api', serviceDisplayName: 'Inventory', httpMethod: 'GET' },
-      { ...common, id: 'b', serviceName: 'stock-api', serviceDisplayName: 'Warehouse', httpMethod: 'POST' },
+      { ...common, id: 'b', status: 'failed', responseStatus: 500, serviceName: 'stock-api', serviceDisplayName: 'Warehouse', httpMethod: 'POST' },
     ]));
   });
   await page.goto('/');
@@ -30,4 +30,15 @@ test('proof search finds receipt service names and distinguishes methods on the 
   await search.fill('/v1/items');
   await expect(inventory).toBeVisible();
   await expect(warehouse).toBeVisible();
+
+  const failed = drawer.getByRole('button', { name: 'Failed', exact: true });
+  await failed.click();
+  await expect(failed).toHaveAttribute('aria-pressed', 'true');
+  await expect(inventory).toBeHidden();
+  await expect(warehouse).toBeVisible();
+  await search.fill('catalog-api');
+  await expect(drawer.getByText('No Payment Proofs Found')).toBeVisible();
+  await drawer.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(inventory).toBeVisible();
+  await expect(warehouse).toBeHidden();
 });
