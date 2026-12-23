@@ -67,6 +67,14 @@ function isTimestamp(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+/** Keeps discounted prices finite for large valid base prices; divide before multiplying. */
+function discountedPrice(basePriceUsd: number, discountBps: number): number {
+  const raw = basePriceUsd * ((10000 - discountBps) / 10000);
+  const rounded = Number(raw.toPrecision(15));
+  // toPrecision can round values near Number.MAX_VALUE up to Infinity.
+  return Number.isFinite(rounded) ? rounded : raw;
+}
+
 export class SemanticCacheOracle {
   constructor(private readonly signingKey?: string) {}
 
@@ -105,6 +113,11 @@ export class SemanticCacheOracle {
     const discountBps = params.discountBps ?? 8000;
     if (!Number.isInteger(discountBps) || discountBps < 0 || discountBps > 9500) {
       throw new Error(`Discount BPS must be between 0 and 9500 (received ${discountBps})`);
+    }
+
+    const effectivePrice = discountedPrice(params.basePriceUsd, discountBps);
+    if (!Number.isFinite(effectivePrice) || effectivePrice <= 0) {
+      throw new Error('Discounted price must be a positive finite number');
     }
 
     const ttl = params.ttlSeconds ?? 3600;
@@ -176,7 +189,7 @@ export class SemanticCacheOracle {
     this.totalHits++;
     entry.hitCount++;
 
-    const effectivePriceUsd = Number((entry.basePriceUsd * (10000 - entry.discountBps) / 10000).toPrecision(15));
+    const effectivePriceUsd = discountedPrice(entry.basePriceUsd, entry.discountBps);
     const savingsUsd = Number((entry.basePriceUsd - effectivePriceUsd).toPrecision(15));
 
     entry.totalSavingsUsd += savingsUsd;
