@@ -92,6 +92,8 @@ ${readmeContent}README_EOF
 git add services/${manifest.name}/README.md
 
 # 4. Commit and push to your fork
+# A service that is already listed keeps its own README.md; the generated one is only for new services.
+if git cat-file -e upstream/main:services/${manifest.name}/README.md 2>/dev/null; then git checkout upstream/main -- services/${manifest.name}/README.md; fi
 git add services/${manifest.name}/service.yaml
 git commit -m "feat(services): add ${manifest.name} manifest"
 git push -u origin add-service-${manifest.name}
@@ -294,7 +296,7 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               <code>services/{manifest.name}/service.yaml</code> and your validated YAML pre-filled.
               The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
               cannot create in the same step: before opening the pull request, add it to the same branch with
-              GitHub's <em>Add file</em> button, using the README below.
+              GitHub's <em>Add file</em> button, using the README below. If this service is already listed, keep its README.md instead and edit its existing service.yaml on GitHub.
             </p>
           </div>
 
