@@ -203,7 +203,7 @@ export function attestBridgeFulfillment(
   if (params.destinationChainId !== intent.destinationChainId || params.destinationRecipient?.toLowerCase() !== intent.destinationRecipient.toLowerCase() || params.destinationAmountWei === undefined || params.destinationAmountWei < intent.minDestinationAmountWei || !/^0x[0-9a-fA-F]{64}$/.test(params.destinationTxHash)) {
     throw new Error('Destination proof does not match bridge intent');
   }
-  if (!verifyFulfillment?.({ ...intent }, { ...params })) {
+  if (verifyFulfillment?.({ ...intent }, { ...params }) !== true) {
     throw new Error('Verified cross-chain fulfillment proof required');
   }
 

@@ -95,6 +95,19 @@ describe('cross-chain-settlement-bridge', () => {
     expect(expired.status).toBe('expired');
   });
 
+  it('requires the fulfillment verifier to return literal true synchronously', () => {
+    const intent = createBridgeIntent({ sourceChainId: 1, sourceToken: token, sourceAmountWei: 100n,
+      destinationRecipient: recipient, nonce: 1n, timestamp: 1000 });
+    const proof = { relayerAddress: relayer, destinationTxHash: txHash,
+      destinationChainId: intent.destinationChainId, destinationRecipient: recipient,
+      destinationAmountWei: intent.minDestinationAmountWei, timestamp: 2000 };
+    for (const result of [Promise.resolve(true), {}, 'true', 1]) {
+      expect(() => attestBridgeFulfillment(intent, proof, () => result as any))
+        .toThrow(/verif|proof/i);
+    }
+    expect(intent.status).toBe('pending');
+  });
+
   it('rejects invalid intent timestamps and TTLs before deriving an expiry', () => {
     for (const timestamp of [NaN, Infinity, -Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER]) {
       expect(() => createBridgeIntent({
