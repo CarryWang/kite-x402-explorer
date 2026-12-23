@@ -132,25 +132,15 @@ export function authorizeSessionSpend(
   spend = { ...spend };
   const grantCopy = () => ({ ...allowance, allowedRecipients: allowance.allowedRecipients && [...allowance.allowedRecipients] });
   const now = policy?.currentTimestamp ?? Math.floor(Date.now() / 1000);
-  let trusted = false;
-  try {
-    trusted = policy !== undefined && Number.isSafeInteger(now) &&
-      policy.verifyGrant(grantCopy()) === true && policy.verifySpend(grantCopy(), { ...spend }) === true;
-  } catch {
-    trusted = false;
-  }
-  // 若回调通过闭包或重入改了共享授权，旧快照不能继续批准消费。
-  const unchanged = (Object.keys(allowance) as (keyof DelegatedAllowanceConfig)[]).every((key) =>
-    key === 'allowedRecipients'
-      ? JSON.stringify(liveAllowance.allowedRecipients) === JSON.stringify(allowance.allowedRecipients)
-      : liveAllowance[key] === allowance[key]);
-  if (!trusted || !unchanged) {
-    return {
-      isAuthorized: false,
-      sessionId: allowance.sessionId,
-      remainingUnits: allowance.totalAllowanceUnits - allowance.spentUnits,
-      rejectionReason: 'Trusted grant and delegate-spend verification is required',
-    };
+  // 无效或不可信的验证上下文不能在本地预算和时效校验前触发验证回调。
+  const trustedRejection = (remainingUnits: bigint): SessionVerificationResult => ({
+    isAuthorized: false,
+    sessionId: allowance.sessionId,
+    remainingUnits,
+    rejectionReason: 'Trusted grant and delegate-spend verification is required',
+  });
+  if (policy === undefined || !Number.isSafeInteger(now)) {
+    return trustedRejection(allowance.totalAllowanceUnits - allowance.spentUnits);
   }
 
   if (spend.sessionId !== allowance.sessionId ||
@@ -239,6 +229,21 @@ export function authorizeSessionSpend(
       remainingUnits: remaining,
       rejectionReason: `Spend amount (${spend.amountUnits}) exceeds remaining session allowance (${remaining})`,
     };
+  }
+
+  let trusted = false;
+  try {
+    trusted = policy.verifyGrant(grantCopy()) === true && policy.verifySpend(grantCopy(), { ...spend }) === true;
+  } catch {
+    trusted = false;
+  }
+  // 若回调通过闭包或重入改了共享授权，旧快照不能继续批准消费。
+  const unchanged = (Object.keys(allowance) as (keyof DelegatedAllowanceConfig)[]).every((key) =>
+    key === 'allowedRecipients'
+      ? JSON.stringify(liveAllowance.allowedRecipients) === JSON.stringify(allowance.allowedRecipients)
+      : liveAllowance[key] === allowance[key]);
+  if (!trusted || !unchanged) {
+    return trustedRejection(remaining);
   }
 
   const receiptHash = hashSpendReceipt(
