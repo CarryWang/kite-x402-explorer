@@ -314,6 +314,18 @@ export function createMarketOracle(
       return { valid: false, reason: 'TAMPERED_DIGEST' };
     }
 
+    // Serialization can turn bigint fee amounts into strings whose digest input is unchanged.
+    if (typeof quote.baseFeeUnits !== 'bigint' || quote.baseFeeUnits < 0n ||
+        typeof quote.priorityTipUnits !== 'bigint' || quote.priorityTipUnits < 0n ||
+        typeof quote.totalFeeUnits !== 'bigint' || quote.totalFeeUnits < 0n) {
+      return { valid: false, reason: 'TAMPERED_DIGEST' };
+    }
+    if (typeof quote.priorityTier !== 'string' || !Object.hasOwn(PRIORITY_TIP_BPS, quote.priorityTier) ||
+        quote.priorityTipUnits !== (quote.baseFeeUnits * BigInt(PRIORITY_TIP_BPS[quote.priorityTier])) / 10000n ||
+        quote.totalFeeUnits !== quote.baseFeeUnits + quote.priorityTipUnits) {
+      return { valid: false, reason: 'TAMPERED_DIGEST' };
+    }
+
     return {
       valid: true,
       effectiveFeeUnits: quote.totalFeeUnits,
