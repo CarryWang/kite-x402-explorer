@@ -23,9 +23,9 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
   }, Infinity);
 
   return (
-    <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflowWrap: 'anywhere' }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.75rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
             <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -41,7 +41,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
           </div>
         </div>
 
-        <div style={{ textAlign: 'right' }}>
+        <div style={{ textAlign: 'right', flexShrink: 0, maxWidth: '50%' }}>
           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Pricing</div>
           <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
             ${minPrice < Infinity ? minPrice : '0.001'}
@@ -106,6 +106,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: '0.5rem',
               fontSize: '0.78rem',
               fontFamily: 'var(--font-mono)',
               padding: '2px 0',
@@ -117,7 +118,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
               </strong>
               {ep.path}
             </span>
-            <span style={{ color: 'var(--text-muted)' }}>${ep.price_usd}</span>
+            <span style={{ color: 'var(--text-muted)', flexShrink: 0, maxWidth: '50%' }}>${ep.price_usd}</span>
           </div>
         ))}
       </div>
