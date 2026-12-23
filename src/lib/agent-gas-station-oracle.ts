@@ -30,11 +30,18 @@ export class AgentGasStationOracle {
     ['kite-testnet', 5],
   ]);
 
+  private requireNetwork(network: string): void {
+    if (!this.networkBaseFeesGwei.has(network)) {
+      throw new RangeError('Unsupported gas network: ' + String(network));
+    }
+  }
+
   /**
    * Returns gas recommendations for all speed tiers on a network.
    */
   public getRecommendations(network: string = 'kite-mainnet'): GasPriceRecommendation[] {
-    const baseFee = this.networkBaseFeesGwei.get(network) ?? 15;
+    this.requireNetwork(network);
+    const baseFee = this.networkBaseFeesGwei.get(network)!;
 
     return [
       {
@@ -112,6 +119,7 @@ export class AgentGasStationOracle {
    * Updates base fee for a network based on recent block feedback.
    */
   public updateBaseFee(network: string, newBaseFeeGwei: number): void {
+    this.requireNetwork(network);
     if (!Number.isSafeInteger(newBaseFeeGwei)) {
       throw new Error('Base fee must be a finite safe integer in Gwei');
     }
