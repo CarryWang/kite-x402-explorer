@@ -18,6 +18,21 @@ test('latency tracker reports only supplied observations', () => {
   assert.match(renderToStaticMarkup(React.createElement(P95LatencyTracker, { metrics: [] })), /No observations/);
 });
 
+test('latency tracker keeps median and mean finite for large finite observations', () => {
+  const metrics = (values: number[]) => values.map((propagationTimeMs, i) => ({
+    blockNumber: i + 1, propagationTimeMs, gasUsedPercent: 50, timestamp: i + 1,
+  }));
+  const single = renderToStaticMarkup(React.createElement(P95LatencyTracker, {
+    metrics: metrics([Number.MAX_VALUE]),
+  }));
+  assert.doesNotMatch(single, /Infinity/);
+  const pair = renderToStaticMarkup(React.createElement(P95LatencyTracker, {
+    metrics: metrics([Number.MAX_VALUE, Number.MAX_VALUE]),
+  }));
+  assert.doesNotMatch(pair, /Infinity/);
+});
+
+
 test('gas badge does not label invalid observations normal', () => {
   const html = renderToStaticMarkup(React.createElement(GasSpikeAlertBadge, {
     currentGasGwei: Number.NaN, baselineGasGwei: 1,
