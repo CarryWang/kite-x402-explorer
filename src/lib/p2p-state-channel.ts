@@ -99,7 +99,7 @@ export function openStateChannel(params: {
   requireSafeTimestamp(createdAt, 'timestamp');
   requireChallengePeriod(challengePeriodSeconds);
 
-  if (!verifyFunding?.({ ...params })) {
+  if (verifyFunding?.({ ...params }) !== true) {
     throw new Error('Verified channel funding required');
   }
 
@@ -178,7 +178,7 @@ export function generateCloseProof(
   if (finalUpdate.transferredAmountWei < 0n || finalUpdate.nonce !== channel.currentNonce || finalUpdate.transferredAmountWei !== channel.settledAmountWei || finalUpdate.digest !== computeStateDigest(channel.channelId, finalUpdate.nonce, finalUpdate.transferredAmountWei)) {
     throw new Error('Invalid channel state update');
   }
-  if (!verifyState?.({ ...channel }, { ...finalUpdate })) {
+  if (verifyState?.({ ...channel }, { ...finalUpdate }) !== true) {
     throw new Error('Verified signed channel state required');
   }
 
