@@ -41,7 +41,10 @@ function readStoredSandboxKey(): Hex | null {
   try {
     if (typeof sessionStorage === 'undefined') return null;
     const saved = sessionStorage.getItem(SANDBOX_KEY_STORAGE);
-    return saved && saved.startsWith('0x') ? saved as Hex : null;
+    if (!saved) return null;
+    // A malformed or out-of-range stored key cannot sign; treat it as unavailable.
+    privateKeyToAccount(saved as Hex);
+    return saved as Hex;
   } catch {
     // Storage can be blocked in sandboxed frames or full in private contexts.
     return null;
