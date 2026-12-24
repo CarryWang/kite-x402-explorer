@@ -32,6 +32,30 @@ export interface ReceiptReplayStore {
   claim(receiptId: string): Promise<boolean>;
 }
 
+function sameCaseInsensitiveText(a: unknown, b: unknown): boolean {
+  return typeof a === 'string' && typeof b === 'string' &&
+    a.toLowerCase() === b.toLowerCase();
+}
+
+function matchesConfirmedReceipt(confirmed: PaymentReceipt | null, receipt: PaymentReceipt): boolean {
+  if (!confirmed || typeof confirmed !== 'object' ||
+      typeof confirmed.chainId !== 'number' ||
+      typeof confirmed.txHash !== 'string' ||
+      typeof confirmed.blockNumber !== 'number' ||
+      typeof confirmed.timestamp !== 'number' ||
+      typeof confirmed.amount !== 'bigint') {
+    return false;
+  }
+  return confirmed.chainId === receipt.chainId &&
+    sameCaseInsensitiveText(confirmed.txHash, receipt.txHash) &&
+    confirmed.blockNumber === receipt.blockNumber &&
+    confirmed.timestamp === receipt.timestamp &&
+    sameCaseInsensitiveText(confirmed.payer, receipt.payer) &&
+    sameCaseInsensitiveText(confirmed.recipient, receipt.recipient) &&
+    sameCaseInsensitiveText(confirmed.tokenAddress, receipt.tokenAddress) &&
+    confirmed.amount === receipt.amount;
+}
+
 export class CrossChainReceiptProver {
   constructor(
     private readonly reader: TrustedReceiptReader,
@@ -102,14 +126,8 @@ export class CrossChainReceiptProver {
     } catch {
       // A failed chain query cannot establish settlement.
     }
-    const same = confirmed && confirmed.chainId === receipt.chainId &&
-      confirmed.txHash.toLowerCase() === receipt.txHash.toLowerCase() &&
-      confirmed.blockNumber === receipt.blockNumber && confirmed.timestamp === receipt.timestamp &&
-      confirmed.payer.toLowerCase() === receipt.payer.toLowerCase() &&
-      confirmed.recipient.toLowerCase() === receipt.recipient.toLowerCase() &&
-      confirmed.tokenAddress.toLowerCase() === receipt.tokenAddress.toLowerCase() &&
-      confirmed.amount === receipt.amount;
-    if (!same) {
+    // A malformed trusted-reader response is not a matching confirmation.
+    if (!matchesConfirmedReceipt(confirmed, receipt)) {
       return {
         isValid: false,
         receiptId,
