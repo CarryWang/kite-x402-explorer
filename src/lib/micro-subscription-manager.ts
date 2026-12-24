@@ -527,6 +527,12 @@ export function disputeRenewalInvoice(
   updatedInvoice: RenewalInvoice;
   updatedSubscription: SubscriptionRecord;
 } {
+  if (invoice.subscriptionId !== subscription.subscriptionId) {
+    throw new Error('Invoice does not belong to this subscription');
+  }
+  if (subscription.status === 'cancelled' || subscription.status === 'expired') {
+    throw new Error(`Cannot dispute invoice for subscription in '${subscription.status}' state`);
+  }
   if (!reason || reason.trim() === '') {
     throw new Error('Dispute reason must be provided');
   }
