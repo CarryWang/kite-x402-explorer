@@ -13,6 +13,17 @@ export type ConsensusStatus =
   | 'consensus_failed'
   | 'expired';
 
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const BYTES32_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+
+function isValidNonZeroAddress(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && EVM_ADDRESS_PATTERN.test(value) && !/^0x0{40}$/i.test(value);
+}
+
+function isValidBytes32(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && BYTES32_PATTERN.test(value);
+}
+
 export interface AgentCommitment {
   agentAddress: `0x${string}`;
   resultHash: `0x${string}`;
@@ -80,7 +91,7 @@ export function createConsensusProposal(params: CreateProposalParams): Consensus
     throw new Error('Proposal ID must not be empty');
   }
 
-  if (!clientAddress || !clientAddress.startsWith('0x')) {
+  if (!isValidNonZeroAddress(clientAddress)) {
     throw new Error('Valid client EVM address required');
   }
 
@@ -142,11 +153,11 @@ export function submitAgentCommitment(
     throw new Error(`Maximum node participation limit (${proposal.maxNodes}) reached`);
   }
 
-  if (!commitment.agentAddress || !commitment.agentAddress.startsWith('0x')) {
+  if (!isValidNonZeroAddress(commitment.agentAddress)) {
     throw new Error('Invalid agent EVM address');
   }
 
-  if (!commitment.resultHash || !commitment.resultHash.startsWith('0x')) {
+  if (!isValidBytes32(commitment.resultHash)) {
     throw new Error('Invalid cryptographic result hash');
   }
 
