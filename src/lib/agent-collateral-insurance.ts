@@ -124,7 +124,7 @@ export function createInsurancePolicy(params: {
 
   const createdAt = params.timestamp ?? Date.now();
   const duration = params.coverageDurationSeconds ?? 3600; // 1 hour coverage default
-  if (!Number.isSafeInteger(createdAt) || !Number.isSafeInteger(duration) || duration <= 0) {
+  if (!Number.isSafeInteger(createdAt) || createdAt < 0 || !Number.isSafeInteger(duration) || duration <= 0) {
     throw new Error('Invalid policy time or coverage duration');
   }
   const coverageDeadline = createdAt + duration * 1000;
