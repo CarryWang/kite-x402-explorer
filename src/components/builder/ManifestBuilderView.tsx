@@ -194,6 +194,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   // Keep unfinished JSON with its editor across deletions and path edits, outside service.yaml.
   const [endpointKeys, setEndpointKeys] = useState(() => formData.endpoints.map((_, index) => index));
   const nextEndpointKey = React.useRef(endpointKeys.length);
+  const addEndpointButton = React.useRef<HTMLButtonElement>(null);
+  const removeEndpointButtons = React.useRef(new Map<number, HTMLButtonElement>());
   const [isPrModalOpen, setIsPrModalOpen] = useState(false);
 
   // Convert current form data to YAML
@@ -248,8 +250,16 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
     });
   };
 
-  const handleRemoveEndpoint = (index: number) => {
+  const handleRemoveEndpoint = (index: number, restoreFocus: boolean) => {
     if (formData.endpoints.length <= 1) return;
+    if (restoreFocus) {
+      // 用稳定的端点键找到删除后仍在页面上的相邻按钮。
+      const neighborKey = endpointKeys[index + 1] ?? endpointKeys[index - 1];
+      const neighborButton = formData.endpoints.length > 2
+        ? removeEndpointButtons.current.get(neighborKey)
+        : undefined;
+      (neighborButton ?? addEndpointButton.current)?.focus();
+    }
     setEndpointKeys(keys => keys.filter((_, i) => i !== index));
     setFormData((prev) => ({
       ...prev,
@@ -645,6 +655,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               <button
                 type="button"
                 className="btn btn-secondary"
+                ref={addEndpointButton}
                 onClick={handleAddEndpoint}
                 style={{ fontSize: '0.75rem', padding: '0.35rem 0.65rem' }}
               >
@@ -731,7 +742,12 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         <button
                           type="button"
                           aria-label={`Remove endpoint ${idx + 1}`}
-                          onClick={() => handleRemoveEndpoint(idx)}
+                          ref={button => {
+                            const key = endpointKeys[idx];
+                            if (button) removeEndpointButtons.current.set(key, button);
+                            else removeEndpointButtons.current.delete(key);
+                          }}
+                          onClick={event => handleRemoveEndpoint(idx, event.detail === 0)}
                           style={{
                             background: 'none',
                             border: 'none',
