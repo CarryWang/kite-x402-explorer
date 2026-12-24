@@ -38,11 +38,21 @@ interface ProofLogDrawerProps {
   onClose: () => void;
 }
 
+const statusFilters: Record<ProofStatus | 'all', string> = {
+  all: 'All',
+  settled: 'Settled',
+  simulated: 'Simulated',
+  aborted_502: '502 Guarded',
+  expired_sig: 'Expired',
+  failed: 'Failed',
+};
+
 export function proofStatusLabel(status: ProofStatus): string {
   switch (status) {
     case 'settled': return 'Settlement Reported';
     case 'simulated': return 'Simulated';
     case 'aborted_502': return '502 Abort Reported';
+    case 'failed': return 'Failed';
     case 'expired_sig': return 'Expired Signature';
     default: return status;
   }
@@ -202,6 +212,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
         return <span className="badge badge-cyan">{proofStatusLabel(status)}</span>;
       case 'aborted_502':
         return <span className="badge badge-amber">{proofStatusLabel(status)}</span>;
+      case 'failed':
       case 'expired_sig':
         return <span className="badge badge-rose">{proofStatusLabel(status)}</span>;
       default:
@@ -482,9 +493,10 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           {/* Status filter pills */}
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>STATUS:</span>
-            {(['all', 'settled', 'simulated', 'aborted_502', 'expired_sig'] as const).map((st) => (
+            {(Object.keys(statusFilters) as (keyof typeof statusFilters)[]).map((st) => (
               <button
                 key={st}
+                aria-pressed={filterStatus === st}
                 onClick={() => setFilterStatus(st)}
                 style={{
                   padding: '2px 8px',
@@ -497,15 +509,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                   fontWeight: filterStatus === st ? 600 : 400,
                 }}
               >
-                {st === 'all'
-                  ? 'All'
-                  : st === 'settled'
-                  ? 'Settled'
-                  : st === 'simulated'
-                  ? 'Simulated'
-                  : st === 'aborted_502'
-                  ? '502 Guarded'
-                  : 'Expired'}
+                {statusFilters[st]}
               </button>
             ))}
             {proofs.length > 0 && (filterStatus !== 'all' || searchQuery.trim() !== '') && (

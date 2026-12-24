@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
+async function openProofs(page: Page, failed = false) {
+  await page.addInitScript((failed) => {
     const common = {
       timestamp: '2026-12-01T00:00:00Z', network: 'eip155:2368', status: 'simulated',
       tokenSymbol: 'pieUSD', tokenAddress: '0x' + '1'.repeat(40), amountRaw: '1000',
@@ -11,16 +11,17 @@ test.beforeEach(async ({ page }) => {
     };
     localStorage.setItem('kite_x402_proof_records_v1', JSON.stringify([
       { ...common, id: 'a', serviceName: 'catalog-api', serviceDisplayName: 'Inventory', httpMethod: 'GET' },
-      { ...common, id: 'b', serviceName: 'stock-api', serviceDisplayName: 'Warehouse', httpMethod: 'POST' },
+      { ...common, id: 'b', ...(failed ? { status: 'failed', responseStatus: 500 } : {}), serviceName: 'stock-api', serviceDisplayName: 'Warehouse', httpMethod: 'POST' },
       { ...common, id: 'c', serviceName: 'catalog-api', serviceDisplayName: 'Archived', httpMethod: 'GET',
         status: 'aborted_502', responseStatus: 502 },
     ]));
-  });
+  }, failed);
   await page.goto('/');
   await page.getByRole('button', { name: /^Proofs/ }).click();
-});
+}
 
 test('proof search finds receipt service names and distinguishes methods on the same path', async ({ page }) => {
+  await openProofs(page, true);
   const drawer = page.getByRole('dialog');
   const search = drawer.getByPlaceholder(/Search by service/);
   const inventory = drawer.getByText('Inventory', { exact: true });
@@ -36,9 +37,21 @@ test('proof search finds receipt service names and distinguishes methods on the 
   await search.fill('/v1/items');
   await expect(inventory).toBeVisible();
   await expect(warehouse).toBeVisible();
+
+  const failed = drawer.getByRole('button', { name: 'Failed', exact: true });
+  await failed.click();
+  await expect(failed).toHaveAttribute('aria-pressed', 'true');
+  await expect(inventory).toBeHidden();
+  await expect(warehouse).toBeVisible();
+  await search.fill('catalog-api');
+  await expect(drawer.getByText('No Payment Proofs Found')).toBeVisible();
+  await drawer.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(inventory).toBeVisible();
+  await expect(warehouse).toBeHidden();
 });
 
 test('filtered exports follow search and status while Export All keeps every receipt', async ({ page }) => {
+  await openProofs(page);
   const drawer = page.getByRole('dialog');
   const search = drawer.getByPlaceholder(/Search by service/);
   const filtered = drawer.getByRole('button', { name: /Export Filtered/ });
