@@ -322,9 +322,10 @@ export class AgentCapabilityRegistry {
     const schema = capability.toolSchema;
 
     for (const param of schema.parameters) {
-      const val = args[param.name];
+      // Arguments must own the key; inherited Object.prototype values are not supplied arguments.
+      const val = Object.hasOwn(args, param.name) ? args[param.name] : undefined;
 
-      if (val === undefined || val === null) {
+      if (val === undefined) {
         if (param.required) {
           errors.push(`Missing required parameter: '${param.name}'`);
         }
