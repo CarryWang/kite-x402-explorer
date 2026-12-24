@@ -508,6 +508,18 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                   : 'Expired'}
               </button>
             ))}
+            {proofs.length > 0 && (filterStatus !== 'all' || searchQuery.trim() !== '') && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={filteredProofs.length === 0}
+                onClick={() => handleExport(() => downloadBatchReceiptsAsJson(filteredProofs))}
+                style={{ marginLeft: 'auto', fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+                title="Export matching records as a single JSON report"
+              >
+                <Download size={13} /> Export Filtered ({filteredProofs.length})
+              </button>
+            )}
           </div>
         </div>
 
