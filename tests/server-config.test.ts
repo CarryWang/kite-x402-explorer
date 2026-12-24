@@ -46,6 +46,11 @@ test('server config rejects outbound values that are not HTTPS origins', () => {
     'https://api.example/path',
     'https://api.example?token=secret',
     'https://api.example#section',
+    'https://api.example?',
+    'https://api.example#',
+    'https://api.example:',
+    'https://api.example:/',
+    'https://api.example\\path',
     'not a URL',
   ]) {
     assert.throws(

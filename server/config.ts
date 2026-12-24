@@ -11,6 +11,11 @@ export type ServerConfig = {
 };
 
 function parseOrigin(value: string, setting: string): string {
+  // URL parsing silently drops a bare trailing ?/# or an empty port.
+  const authority = value.replace(/^https:\/\//i, '').split('/')[0];
+  if (/[?#\\]/.test(value) || authority.endsWith(':')) {
+    throw new Error(setting + ' must contain only HTTPS origins');
+  }
   let url: URL;
   try {
     url = new URL(value);
