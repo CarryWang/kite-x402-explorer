@@ -139,6 +139,7 @@ app.get('/api/probe/:serviceName', async (req: Request, res: Response) => {
 
 // Local mock x402 simulator endpoint for end-to-end sandbox testing
 app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   const { serviceName } = req.params;
   const srv = INITIAL_SERVICES.find((s) => s.name === serviceName);
   if (!srv) {
@@ -172,9 +173,16 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
   }
 
   const paymentSignature = req.headers['payment-signature'];
+  if (
+    Array.isArray(paymentSignature) ||
+    (typeof paymentSignature === 'string' && Buffer.byteLength(paymentSignature, 'utf8') > MAX_PAYMENT_SIGNATURE_BYTES)
+  ) {
+    res.status(400).json({ error: 'Invalid payment signature header' });
+    return;
+  }
 
-  // If no payment signature is supplied, answer with HTTP 402 + PAYMENT-REQUIRED header
-  if (!paymentSignature) {
+  // If no non-empty payment signature is supplied, answer with HTTP 402 + PAYMENT-REQUIRED header
+  if (typeof paymentSignature !== 'string' || paymentSignature.trim().length === 0) {
     const challenge = buildDemoChallenge(srv, endpoint);
 
     const base64Challenge = Buffer.from(JSON.stringify(challenge)).toString('base64');
