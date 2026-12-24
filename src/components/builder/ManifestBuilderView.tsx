@@ -821,6 +821,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                       }}
                     />
                     <ExampleRequestField
+                      draftKey={ep}
                       value={ep.example_request}
                       required={exampleRequestRequired(formData.status)}
                       onChange={(value) => handleUpdateExampleRequest(idx, value)}
