@@ -93,8 +93,9 @@ export function auditX402ChallengeTarget(
     riskScore += 40;
   }
 
-  // 3. Asset contract check against known Kite chain configs
-  const kiteConfig = KITE_CHAINS[accept.network];
+  // 3. Asset contract check against known Kite chain configs.
+  // Untrusted network names such as "constructor" must not resolve Object.prototype members.
+  const kiteConfig = Object.hasOwn(KITE_CHAINS, accept.network) ? KITE_CHAINS[accept.network] : undefined;
   // 已知 Kite 网络缺少 asset 也必须拒绝，不能跳过官方代币合约校验。
   const asset = accept.asset;
   if (kiteConfig) {
