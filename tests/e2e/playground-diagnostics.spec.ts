@@ -158,3 +158,62 @@ test('legacy proof migration and file imports keep only unsigned evidence after 
     expect(proof.txHash).toBeUndefined();
   }
 });
+
+test('a blocked proof write warns separately from the current demo response', async ({ page }) => {
+  const key = 'kite_x402_proof_records_v1';
+  await startPlayground(page);
+  await page.evaluate(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key && !sessionStorage.getItem('allowProofWrite')) {
+        throw new DOMException('Blocked', 'QuotaExceededError');
+      }
+      write.call(this, name, value);
+    };
+  }, key);
+  const warning = page.getByRole('alert').filter({ hasText: 'Proof not saved' });
+  const reset = page.getByRole('button', { name: 'Reset Flow' });
+  const send = page.getByRole('button', { name: '3. Settle & Execute' });
+  const scenario = page.getByRole('combobox').filter({ has: page.getByRole('option', { name: 'Expired Signature Rejection' }) });
+  for (const [mode, status] of [
+    ['none', 'HTTP 200 OK'], ['fallback', 'HTTP 200 OK'],
+    ['expired-sig', 'HTTP 400 Error'], ['upstream-502', 'HTTP 502 Error'],
+  ] as const) {
+    await scenario.selectOption(mode === 'fallback' ? 'none' : mode);
+    await signDemoChallenge(page);
+    if (mode === 'fallback') await page.route('**/api/mock-x402/**', route => route.abort(), { times: 1 });
+    await send.click();
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+    await expect(warning).toBeVisible();
+    expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
+    if (mode === 'upstream-502') {
+      // The error scenario allows another attempt without a reset.
+      await page.evaluate(() => sessionStorage.setItem('allowProofWrite', 'yes'));
+      await send.click();
+      await expect(warning).toHaveCount(0);
+      expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]'), key)).toHaveLength(1);
+    }
+    await reset.click();
+    await expect(warning).toHaveCount(0);
+  }
+
+  // Release an in-flight response only after resetting the UI.
+  await page.evaluate(() => sessionStorage.removeItem('allowProofWrite'));
+  await scenario.selectOption('none');
+  await signDemoChallenge(page);
+  const pending = page.waitForEvent('request', request => new URL(request.url()).pathname.startsWith(demoPath));
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/mock-x402/**', async route => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  await send.click();
+  await pending;
+  await reset.click();
+  const failedWrite = page.waitForEvent('console', message => message.text().includes('Failed to write payment proof'));
+  release();
+  await failedWrite;
+  await expect(page.getByRole('button', { name: '1. Send Call (No Auth)' })).toBeEnabled();
+  await expect(warning).toHaveCount(0);
+});

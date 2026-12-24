@@ -74,6 +74,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [raw402Header, setRaw402Header] = useState<string>('');
   const [simulatedSignature, setSimulatedSignature] = useState<string>('');
   const [responseStatus, setResponseStatus] = useState<number | null>(null);
+  const [proofSaveFailed, setProofSaveFailed] = useState(false);
   const [responseBody, setResponseBody] = useState<string>('');
   const [errorMode, setErrorMode] = useState<'none' | 'upstream-502' | 'expired-sig'>('none');
   const [auditVerdict, setAuditVerdict] = useState<SecurityAuditVerdict | null>(null);
@@ -107,6 +108,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setRaw402Header('');
     setSimulatedSignature('');
     setResponseStatus(null);
+    setProofSaveFailed(false);
     setResponseBody('');
     setAuditVerdict(null);
     setChallengeSource(null);
@@ -256,6 +258,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     const t0 = performance.now();
     const auth = extractAuthFromSig();
 
+    // Keep logging completed requests, but never show a late warning on a new flow.
+    const recordProof = (proof: Parameters<typeof saveProof>[0]) => {
+      const saved = saveProof(proof);
+      if (isCurrent()) setProofSaveFailed(saved === null);
+    };
+
     // 1. Simulate Edge Case: Upstream 502 Failure
     if (errorMode === 'upstream-502') {
       setTimeout(() => {
@@ -274,7 +282,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           setResponseBody(JSON.stringify(errorDetail, null, 2));
         }
 
-        saveProof({
+        recordProof({
           serviceName: currentService.name,
           serviceDisplayName: currentService.display_name,
           endpointPath: currentEndpoint.path,
@@ -321,7 +329,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           setResponseBody(JSON.stringify(expiredDetail, null, 2));
         }
 
-        saveProof({
+        recordProof({
           serviceName: currentService.name,
           serviceDisplayName: currentService.display_name,
           endpointPath: currentEndpoint.path,
@@ -367,7 +375,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         setResponseStatus(res.status);
         setResponseBody(JSON.stringify(body, null, 2));
       }
-      saveProof({
+      recordProof({
         serviceName: currentService.name,
         serviceDisplayName: currentService.display_name,
         endpointPath: currentEndpoint.path,
@@ -407,7 +415,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         setResponseBody(JSON.stringify(fallbackData, null, 2));
       }
 
-      saveProof({
+      recordProof({
         serviceName: currentService.name,
         serviceDisplayName: currentService.display_name,
         endpointPath: currentEndpoint.path,
@@ -721,6 +729,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           </div>
 
         </div>
+
+        {proofSaveFailed && (
+          <div role="alert" style={{
+            color: 'var(--accent-amber)', background: 'rgba(245, 158, 11, 0.08)',
+            border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: 'var(--radius-md)',
+            padding: '0.75rem 1rem', marginBottom: '1rem', fontSize: '0.85rem',
+          }}>
+            <strong>Proof not saved.</strong> This response is still visible here, but the browser could not
+            save it to Proof Logs. Check site storage permissions and available space.
+          </div>
+        )}
 
         {/* Breakdown of 402 Challenge if available */}
         {challengePayload && (
