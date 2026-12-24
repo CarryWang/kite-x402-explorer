@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { buildServiceReadme, validateSubmission } from '../../lib/registry-submission.js';
+import { addServicesIndexRowScript, buildPullRequestBody, buildServicesIndexRow } from '../../lib/registry-index.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
@@ -105,6 +106,8 @@ ${yamlDelimiter}
 cat << '${readmeDelimiter}' > services/${manifest.name}/README.md
 ${readmeContent}${readmeDelimiter}
 git add services/${manifest.name}/README.md
+# CONTRIBUTING.md: add a row to services/README.md for a new service
+${addServicesIndexRowScript(manifest)}
 
 # 4. Commit and push to your fork
 # A service that is already listed keeps its own README.md; the generated one is only for new services.
@@ -116,25 +119,8 @@ git push -u origin add-service-${manifest.name}
 # 5. Open the pull request against the official registry (paste the PR body below)
 gh pr create --repo gokite-ai/kite-x402-services --base main --title "feat(services): add ${manifest.name} manifest"`;
 
-  // 构建器只验证清单结构；服务测试须由贡献者实际完成后再勾选。
-  const prBody = `### New x402 Service Registration
-
-#### Service Details
-- **Name**: \`${manifest.name}\`
-- **Display Name**: ${manifest.display_name}
-- **Description**: ${manifest.description}
-- **Network**: \`${manifest.network}\`
-- **Pay To**: \`${manifest.pay_to}\`
-- **Maintainer**: @${manifest.maintainer.github}
-- **Upstream**: ${manifest.upstream.name} (${manifest.upstream.url})
-
-#### Endpoints Included (${manifest.endpoints.length})
-${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd}) — ${ep.summary}`).join('\n')}
-
-#### Verification Checklist
-- [x] Manifest conforms to \`service.schema.json\`
-- [ ] Tested in Kite x402 Explorer & Playground
-- [ ] Endpoints respond with valid HTTP 402 challenge when unpaid`;
+  // The registry's own PR template. The builder only checks the manifest, so every box stays for the author to tick.
+  const prBody = buildPullRequestBody(manifest);
 
   return (
     <dialog
@@ -312,6 +298,8 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
               cannot create in the same step: before opening the pull request, add it to the same branch with
               GitHub's <em>Add file</em> button, using the README below. If this service is already listed, keep its README.md instead and edit its existing service.yaml on GitHub.
+              For a new service, add this row to the table in{' '}
+              <code>services/README.md</code>: <code>{buildServicesIndexRow(manifest)}</code>
             </p>
           </div>
 

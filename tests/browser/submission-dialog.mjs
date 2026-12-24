@@ -91,7 +91,7 @@ async (page) => {
       const href=await card().getByRole('link',{name:'Open Direct GitHub PR',exact:true}).getAttribute('href');
       check(texts.length===3&&texts[0].includes('gh repo fork gokite-ai/kite-x402-services --clone')&&
         texts[0].includes('README.md')&&texts[1].includes('Autonomous Reasoning & Decision Engine')&&
-        texts[2].includes('New x402 Service Registration'),'Generated submission content missing');
+        texts[2].includes('## Checklist for a new or changed service'),'Generated submission content missing');
       const payloadSHA256=await page.evaluate(async value=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join(''),JSON.stringify({texts,href}));
       const geometry=await card().evaluate(element=>{const b=element.getBoundingClientRect();return {width:b.width,height:b.height,left:b.left,top:b.top,fontSize:getComputedStyle(element).fontSize};});
       snapshots.push({width,payloadSHA256,geometry});
