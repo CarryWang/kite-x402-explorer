@@ -38,6 +38,7 @@ export class ReceiptAnomalyAuditor {
     const validTime = isProofTimestamp(proof.timestamp) && proofTime - now <= 5 * 60 * 1000;
     // 1. Check Replay Attack / Nonce Duplication
     const nonce = proof.eip3009Details?.nonce;
+    let nonceScopeToRecord: string | null = null;
     if (validTime && nonce && nonce !== '0x0') {
       // "testnet" and "eip155:2368" name the same chain, so they share one scope.
       const chainId = Object.hasOwn(KITE_CHAINS, proof.network) ? KITE_CHAINS[proof.network].network : proof.network;
@@ -52,7 +53,8 @@ export class ReceiptAnomalyAuditor {
           description: `Nonce collision detected! Nonce ${nonce.slice(0, 10)}... was already authorized in record ${existingProofId}. Potential replay attack.`,
         };
       }
-      this.seenNonces.set(nonceScope, proof.id);
+      // 违反状态不变量的记录不应占用 nonce，避免污染之后的正常审计。
+      nonceScopeToRecord = nonceScope;
     }
 
     // 2. Status invariant checks. Checked before the timestamp warning so a
@@ -83,6 +85,8 @@ export class ReceiptAnomalyAuditor {
         description: 'Proof record timestamp is invalid or too far ahead of the local clock.',
       };
     }
+
+    if (nonceScopeToRecord) this.seenNonces.set(nonceScopeToRecord, proof.id);
 
     return {
       hasAnomaly: false,
