@@ -109,6 +109,34 @@ test('agent tool sends JSON-object bodies for POST endpoints', async () => {
   assert.equal(calls[0].init.body, JSON.stringify({ prompt: 'hello', lang: 'pt' }));
 });
 
+test('agent tool sends the documented example headers with each request', async () => {
+  const queryEndpoint = endpoint({ example_request: { headers: { 'X-Api-Version': '2' }, query: { city: 'Lisbon' } } });
+  const getTool = await loadTool(buildAgentToolSnippet(service(), queryEndpoint), paymentRequired);
+  await getTool.tool.execute({ city: 'São Paulo' });
+  assert.deepEqual(getTool.calls[0].init.headers, { 'X-Api-Version': '2' });
+  assert.equal(getTool.calls[0].url, 'https://demo.sandbox.gokite.ai/v1/demo?city=S%C3%A3o+Paulo');
+
+  const bodyEndpoint = endpoint({
+    method: 'POST',
+    example_request: {
+      headers: { 'X-Api-Version': '2', 'content-type': 'application/json; charset=utf-8' },
+      body: { prompt: 'hi' },
+    },
+  });
+  const postTool = await loadTool(buildAgentToolSnippet(service(), bodyEndpoint), () => new Response('{"ok":true}', { status: 200 }));
+  await postTool.tool.execute({ prompt: 'hello' });
+  assert.deepEqual(postTool.calls[0].init.headers, {
+    'X-Api-Version': '2',
+    'content-type': 'application/json; charset=utf-8',
+  });
+  assert.equal(postTool.calls[0].init.body, JSON.stringify({ prompt: 'hello' }));
+
+  const jsonEndpoint = endpoint({ method: 'POST', example_request: { body: { prompt: 'hi' } } });
+  const jsonTool = await loadTool(buildAgentToolSnippet(service(), jsonEndpoint), () => new Response('{}', { status: 200 }));
+  await jsonTool.tool.execute({ prompt: 'hello' });
+  assert.deepEqual(jsonTool.calls[0].init.headers, { 'Content-Type': 'application/json' });
+});
+
 test('agent tool without example parameters declares none', async () => {
   const { tool, calls } = await loadTool(buildAgentToolSnippet(service(), endpoint()), paymentRequired);
   assert.deepEqual(tool.parameters.properties, {});

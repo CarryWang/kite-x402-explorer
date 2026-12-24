@@ -19,6 +19,15 @@ function argumentShape(endpoint: ServiceEndpoint): { keys: string[]; inBody: boo
   return { keys: Object.keys(endpoint.example_request?.query ?? {}), inBody: false };
 }
 
+function requestHeaders(endpoint: ServiceEndpoint, sendsJsonBody: boolean): [string, string][] {
+  const headers = Object.entries(endpoint.example_request?.headers ?? {})
+    .map(([name, value]): [string, string] => [name, String(value)]);
+  if (sendsJsonBody && !headers.some(([name]) => name.toLowerCase() === 'content-type')) {
+    headers.push(['Content-Type', 'application/json']);
+  }
+  return headers;
+}
+
 /**
  * A self-contained agent tool definition. execute() calls the endpoint and,
  * on HTTP 402, returns the decoded PAYMENT-REQUIRED terms. Like the other
@@ -27,6 +36,10 @@ function argumentShape(endpoint: ServiceEndpoint): { keys: string[]; inBody: boo
 export function buildAgentToolSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
   const { fullUrl, tokenSymbol } = snippetContext(service, endpoint);
   const { keys, inBody } = argumentShape(endpoint);
+  const headers = requestHeaders(endpoint, inBody);
+  const headersLine = headers.length
+    ? `    headers: ${JSON.stringify(Object.fromEntries(headers))},\n`
+    : '';
   const method = endpoint.method.toUpperCase();
   const properties = keys.length
     ? `{\n${keys.map((k) => `      ${JSON.stringify(k)}: { type: "string" },`).join('\n')}\n    }`
@@ -34,13 +47,15 @@ export function buildAgentToolSnippet(service: ServiceManifest, endpoint: Servic
   const request = inBody
     ? `  const res = await fetch(${JSON.stringify(fullUrl)}, {
     method: "${method}",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(args),
+${headersLine}    body: JSON.stringify(args),
     redirect: "error",
   });`
     : `  const url = new URL(${JSON.stringify(fullUrl)});
   for (const [key, value] of Object.entries(args)) url.searchParams.set(key, String(value));
-  const res = await fetch(url, { method: "${method}", redirect: "error" });`;
+  const res = await fetch(url, {
+    method: "${method}",
+${headersLine}    redirect: "error",
+  });`;
 
   return `// Agent tool definition (OpenAI / LangChain function-calling shape).
 // execute() does not sign or pay. On HTTP 402 it returns the decoded x402 terms;
