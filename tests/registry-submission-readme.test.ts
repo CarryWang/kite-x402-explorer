@@ -108,3 +108,12 @@ test('README probes the documented POST once with its example request', {
     '-d', JSON.stringify({ text: "Kite's API" }),
   ]);
 });
+
+test('README probe respects the documented Accept header', () => {
+  const readme = buildServiceReadme({ ...manifest, endpoints: [{
+    ...manifest.endpoints[0], example_request: { headers: { accept: 'text/csv' } },
+  }] });
+  const command = readme.split('```bash\n')[1].split('\n```')[0];
+  assert.match(command, /accept: text\/csv/);
+  assert.doesNotMatch(command, /accept: application\/json/i);
+});

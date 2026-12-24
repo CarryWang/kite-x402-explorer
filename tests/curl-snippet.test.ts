@@ -32,6 +32,8 @@ const configuredShell = process.env.POSIX_SHELL;
 const shell = configuredShell || (process.platform === 'win32' ? undefined : '/bin/sh');
 
 for (const fixture of [
+  { name: 'explicit response format', method: 'GET', path: '/v1/search',
+    headers: { aCcEpT: 'text/csv' } },
   { name: 'plain GET', method: 'GET', path: '/v1/search' },
   { name: 'empty query', method: 'GET', path: '/v1/search', query: {} },
   { name: 'query parameters', method: 'GET', path: '/v1/search', query: { q: "O'Reilly & Kite 中文" } },
@@ -68,7 +70,8 @@ for (const fixture of [
     assert.equal(result.status, 0, result.stderr);
     const url = service.base_url + fixture.path + (fixture.name === 'query parameters'
       ? '?q=O%27Reilly+%26+Kite+%E4%B8%AD%E6%96%87' : '');
-    const base = ['--globoff', '-i', '-X', fixture.method, url, '-H', 'Accept: application/json'];
+    const base = ['--globoff', '-i', '-X', fixture.method, url];
+    if (fixture.name !== 'explicit response format') base.push('-H', 'Accept: application/json');
     const example = Object.entries('headers' in fixture ? fixture.headers : {}).flatMap(([k, v]) => ['-H', `${k}: ${v}`]);
     if (fixture.method !== 'GET' && 'body' in fixture) {
       if (!example.some((arg) => arg.toLowerCase().startsWith('content-type:'))) {
