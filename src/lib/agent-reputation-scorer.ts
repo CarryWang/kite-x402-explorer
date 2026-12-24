@@ -35,7 +35,8 @@ export class AgentReputationScorer {
     if (totalExecutions === 0) {
       return {
         agentAddress: metrics.agentAddress,
-        score: 50,
+        // 60 is the minimum score in the STANDARD tier, keeping score and tier consistent.
+        score: 60,
         tier: 'STANDARD',
         successRate: 0,
         disputeRate: 0,

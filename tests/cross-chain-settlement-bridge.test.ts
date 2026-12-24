@@ -94,4 +94,34 @@ describe('cross-chain-settlement-bridge', () => {
 
     expect(expired.status).toBe('expired');
   });
+
+  it('rejects invalid intent timestamps and TTLs before deriving an expiry', () => {
+    for (const timestamp of [NaN, Infinity, -Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER]) {
+      expect(() => createBridgeIntent({
+        sourceChainId: 1, sourceToken: token, sourceAmountWei: 100n,
+        destinationRecipient: recipient, nonce: 1n, timestamp,
+      })).toThrow(/timestamp|expiry/i);
+    }
+    for (const ttlSeconds of [NaN, Infinity, -Infinity, 0, -60, 0.5, Number.MAX_SAFE_INTEGER]) {
+      expect(() => createBridgeIntent({
+        sourceChainId: 1, sourceToken: token, sourceAmountWei: 100n,
+        destinationRecipient: recipient, nonce: 1n, timestamp: 1000, ttlSeconds,
+      })).toThrow(/ttl|expiry/i);
+    }
+  });
+
+  it('rejects a non-finite attestation timestamp instead of settling or expiring', () => {
+    const intent = createBridgeIntent({
+      sourceChainId: 1, sourceToken: token, sourceAmountWei: 100n,
+      destinationRecipient: recipient, nonce: 1n, timestamp: 1000, ttlSeconds: 60,
+    });
+    for (const timestamp of [NaN, Infinity, -1, 0.5]) {
+      expect(() => attestBridgeFulfillment(intent, {
+        relayerAddress: relayer, destinationTxHash: txHash,
+        destinationChainId: intent.destinationChainId,
+        destinationRecipient: recipient, destinationAmountWei: intent.minDestinationAmountWei,
+        timestamp,
+      }, () => true)).toThrow(/timestamp/i);
+    }
+  });
 });

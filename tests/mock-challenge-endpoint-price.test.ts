@@ -89,6 +89,7 @@ test('requests for unlisted services or endpoints are not charged someone else\'
   const listed = service.endpoints[0];
   assert.equal((await challengeFor('no-such-service', listed.method, listed.path)).status, 404);
   assert.equal((await challengeFor(service.name, listed.method, '/v1/not-listed')).status, 404);
+  assert.equal((await challengeFor(service.name, listed.method, '/v1/not-listed/healthz')).status, 404);
   const otherMethod = listed.method === 'GET' ? 'DELETE' : 'GET';
   assert.equal((await challengeFor(service.name, otherMethod, listed.path)).status, 404);
   // Free health checks keep working.

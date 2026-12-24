@@ -169,7 +169,7 @@ export function routeComputeRequest(
     };
   }
 
-  if (request.network === 'eip155:2366') {
+  if (request.network !== undefined && request.network !== 'eip155:2368') {
     return {
       requestId: request.requestId,
       isRoutable: false,
@@ -178,7 +178,9 @@ export function routeComputeRequest(
       tokenCostUnits: 0n,
       estimatedLatencyMs: 0,
       fallbackTriggered: false,
-      rejectionReason: 'Mainnet USDC.e pricing requires a separate six-decimal tier table',
+      rejectionReason: request.network === 'eip155:2366'
+        ? 'Mainnet USDC.e pricing requires a separate six-decimal tier table'
+        : `Unsupported compute pricing network: ${String(request.network)}`,
     };
   }
 

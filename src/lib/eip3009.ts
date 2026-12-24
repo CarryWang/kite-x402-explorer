@@ -13,6 +13,10 @@ export const EIP3009_TYPES = {
   ],
 } as const;
 
+// secp256k1 group order and its low-s half, as required by EIP-2.
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const SECP256K1_HALF_N = SECP256K1_N >> 1n;
+
 /**
  * Generates a cryptographically secure 32-byte hex nonce.
  */
@@ -33,8 +37,16 @@ export function splitSignature(sigHex: Hex): { r: Hex; s: Hex; v: number } {
     throw new Error('Expected a 65-byte hex signature');
   }
   const clean = sigHex.slice(2);
-  const r = ('0x' + clean.slice(0, 64)) as Hex;
-  const s = ('0x' + clean.slice(64, 128)) as Hex;
+  const rHex = clean.slice(0, 64);
+  const sHex = clean.slice(64, 128);
+  const rValue = BigInt('0x' + rHex);
+  const sValue = BigInt('0x' + sHex);
+  if (rValue === 0n || rValue >= SECP256K1_N ||
+      sValue === 0n || sValue > SECP256K1_HALF_N) {
+    throw new Error('Signature must use canonical nonzero r and low-s values');
+  }
+  const r = ('0x' + rHex) as Hex;
+  const s = ('0x' + sHex) as Hex;
   let v = hexToNumber(('0x' + clean.slice(128, 130)) as Hex);
   if (v === 0 || v === 1) v += 27;
   if (v !== 27 && v !== 28) throw new Error('Invalid signature recovery value');

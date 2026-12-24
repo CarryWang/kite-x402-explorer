@@ -4,6 +4,15 @@ export interface AgentBudgetAllocation {
   assignedAddress: string;
 }
 
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isValidRecipientAddress(address: unknown): address is string {
+  return typeof address === 'string' &&
+    EVM_ADDRESS_PATTERN.test(address) &&
+    !ZERO_ADDRESS_PATTERN.test(address);
+}
+
 export interface SplitShare {
   agentRole: string;
   recipient: string;
@@ -60,6 +69,15 @@ export function calculateSwarmBountySplit(
       shares: [],
       isValid: false,
       error: 'Each agent weight must be an integer from 1 to 10000 basis points',
+    };
+  }
+  if (allocations.some((a) => !isValidRecipientAddress(a.assignedAddress))) {
+    return {
+      totalAmountUnits: totalBountyUnits,
+      totalDustRefundUnits: 0n,
+      shares: [],
+      isValid: false,
+      error: 'Each agent must specify a valid nonzero EVM recipient address',
     };
   }
 

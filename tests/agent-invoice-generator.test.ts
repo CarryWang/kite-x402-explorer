@@ -69,6 +69,31 @@ describe('AgentInvoiceGenerator', () => {
     expect(() => generator.markSettled(first.invoiceId, 'other', () => true)).toThrow(/SETTLED/);
   });
 
+  it('does not settle when verification returns a Promise or non-boolean truthy value', () => {
+    const generator = new AgentInvoiceGenerator();
+    const params = { issuerAgent: 'issuer', payerAgent: 'payer', recipientAddress: 'recipient', network: 'kite-mainnet', items: [{ id: 'item', description: 'service', quantity: 1, unitPriceAtomic: 10n }] };
+    const asyncTrue = generator.createInvoice(params);
+    const asyncFalse = generator.createInvoice(params);
+    const truthy = generator.createInvoice(params);
+
+    expect(() =>
+      generator.markSettled(asyncTrue.invoiceId, 'tx-async-true', (async () => true) as unknown as () => boolean)
+    ).toThrow(/verification failed/);
+    expect(() =>
+      generator.markSettled(asyncFalse.invoiceId, 'tx-async-false', (async () => false) as unknown as () => boolean)
+    ).toThrow(/verification failed/);
+    expect(() =>
+      generator.markSettled(truthy.invoiceId, 'tx-truthy', () => 1 as unknown as boolean)
+    ).toThrow(/verification failed/);
+
+    expect(generator.getInvoice(asyncTrue.invoiceId)?.status).toBe('ISSUED');
+    expect(generator.getInvoice(asyncFalse.invoiceId)?.status).toBe('ISSUED');
+    expect(generator.getInvoice(truthy.invoiceId)?.status).toBe('ISSUED');
+
+    // 验证失败后临时预留会释放，仍可用同步 true 完成结算。
+    expect(generator.markSettled(asyncTrue.invoiceId, 'tx-async-true', () => true).status).toBe('SETTLED');
+  });
+
   it('does not expose mutable stored invoices through create, get, or list', () => {
     const generator = new AgentInvoiceGenerator();
     const invoice = generator.createInvoice({

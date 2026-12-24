@@ -116,3 +116,34 @@ test('server probe slots stay occupied until both upstream requests settle', asy
   assert.equal((await probe()).status, 200);
   assert.equal(requests, 10);
 });
+
+test('a reachable service with a non-JSON error response is observed as down, not unavailable', async () => {
+  const config = parseServerConfig({REGISTRY_SOURCE:'official', OFFICIAL_PROBE_ALLOWED_ORIGINS:approvedOrigins});
+  const request = async (url: string) => url === serviceOrigin + '/healthz'
+    ? {status:503, headers:{'content-type':'text/html'}, body:Buffer.from('<html>Service Unavailable</html>')}
+    : {status:200, headers:{}, body:Buffer.from(JSON.stringify({kinds:[{network:'eip155:2368', scheme:'exact', x402Version:2}]}))};
+  const {status, result} = await probeRegisteredService(service.name, config, async () => snapshot(), request);
+  assert.equal(status, 502);
+  assert.ok(isProbeResult(result) && result.kind === 'observed');
+  assert.equal(result.httpStatus, 503);
+  assert.equal(result.network, null);
+  assert.equal(result.asset, null);
+  assert.equal(result.networkMatched, false);
+  assert.equal(result.assetMatched, false);
+  assert.equal(result.facilitatorReachable, true);
+});
+
+test('a malformed facilitator response preserves the observed service evidence', async () => {
+  const config = parseServerConfig({REGISTRY_SOURCE:'official', OFFICIAL_PROBE_ALLOWED_ORIGINS:approvedOrigins});
+  const request = async (url: string) => url === serviceOrigin + '/healthz'
+    ? {status:200, headers:{}, body:Buffer.from(JSON.stringify({network:'eip155:2368', asset:'0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A'}))}
+    : {status:502, headers:{'content-type':'text/html'}, body:Buffer.from('<html>Bad Gateway</html>')};
+  const {status, result} = await probeRegisteredService(service.name, config, async () => snapshot(), request);
+  assert.equal(status, 200);
+  assert.ok(isProbeResult(result) && result.kind === 'observed');
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.network, 'eip155:2368');
+  assert.equal(result.networkMatched, true);
+  assert.equal(result.assetMatched, true);
+  assert.equal(result.facilitatorReachable, false);
+});

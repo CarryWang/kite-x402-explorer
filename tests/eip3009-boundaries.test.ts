@@ -53,3 +53,28 @@ test('signature encoding, length and recovery values are checked', () => {
   assert.equal(splitSignature((signature.slice(0, -2) + '00') as `0x${string}`).v, 27);
   assert.equal(splitSignature((signature.slice(0, -2) + '01') as `0x${string}`).v, 28);
 });
+
+test('signature r and s must be nonzero, in range, and low-s canonical', async () => {
+  const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  const halfOrder = order >> 1n;
+  const hex64 = (value: bigint) => value.toString(16).padStart(64, '0');
+  const validR = '22'.repeat(32);
+  const validS = '22'.repeat(32);
+  const withScalars = (r: string, s: string) => ('0x' + r + s + '1b') as `0x${string}`;
+
+  for (const [r, s] of [
+    ['00'.repeat(32), validS],
+    [hex64(order), validS],
+    [validR, '00'.repeat(32)],
+    [validR, hex64(order)],
+    [validR, hex64(halfOrder + 1n)],
+  ]) {
+    assert.throws(() => splitSignature(withScalars(r, s)), /canonical nonzero r and low-s/);
+  }
+
+  assert.equal(splitSignature(withScalars(validR, hex64(halfOrder))).s, '0x' + hex64(halfOrder));
+  await assert.rejects(
+    createSignedEIP3009Payload({ ...params(), signTypedDataFn: async () => withScalars(validR, hex64(halfOrder + 1n)) }),
+    /canonical nonzero r and low-s/,
+  );
+});

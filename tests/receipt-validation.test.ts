@@ -110,3 +110,25 @@ test('storage recovers from wrong shapes and excludes invalid imported records',
   assert.deepEqual(getStoredProofs(), [proof]);
   assert.deepEqual(importProofs([{ ...proof, id: 'new' }, { id: 'bad' } as PaymentProofRecord]), { added: 1, skipped: 0, total: 2 });
 });
+
+test('a no-authorization placeholder cannot silently discard authorization evidence', () => {
+  const receipt = buildVerifiableReceipt(proof);
+  const placeholder = receipt.payment.authorization;
+  assert.equal(placeholder.nonce, '0x0');
+  assert.equal(parseAndValidateReceipt(JSON.parse(JSON.stringify(receipt))).valid, true);
+
+  const legacy = {...receipt.payment, authorization: {nonce: '0x0'}};
+  assert.equal(parseAndValidateReceipt({...receipt, payment: legacy}).valid, true);
+
+  for (const fields of [{validAfter: 1}, {validBefore: 60}, {v: 0},
+    {r: '0x' + '11'.repeat(32)}, {s: '0x' + '22'.repeat(32)}]) {
+    const authorization = {...placeholder, ...fields};
+    const result = parseAndValidateReceipt({...receipt, payment: {...receipt.payment, authorization}});
+    assert.equal(result.valid, false, JSON.stringify(fields));
+    assert.match(result.errors.join(' '), /authorization/i);
+  }
+  const nonce = '0x' + '00'.repeat(32);
+  const authorization = {...placeholder, nonce, validBefore: 60, v: 0};
+  const imported = parseAndValidateReceipt({...receipt, payment: {...receipt.payment, authorization}});
+  assert.equal(imported.proofRecord?.eip3009Details?.nonce, nonce);
+});

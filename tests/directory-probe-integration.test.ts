@@ -175,3 +175,62 @@ test('a cancelled demo batch cannot replace official cached evidence for the sam
     await cancelled;
   }
 });
+
+test('official cold start stays unavailable through backoff and probes the recovered snapshot', async t => {
+  const {state, outbound, fetcher} = directoryFixture();
+  t.mock.method(globalThis, 'fetch', fetcher);
+  state.offline = true;
+  const cold = {registry: {
+    source: 'official', commit: null, fetchedAt: null, stale: true,
+    error: 'Official registry returned HTTP 503', errors: [],
+  }};
+  await assert.rejects(loadDirectory(), cold);
+  state.offline = false;
+  state.now += 29_999;
+  await assert.rejects(loadDirectory(), cold);
+  const unavailable = await probeServiceHealth(demoService);
+  assert.match(unavailable.details ?? '', /registry unavailable/i);
+  assert.deepEqual(outbound, []);
+
+  state.now++;
+  const recovered = await loadDirectory();
+  assert.equal(recovered.registry.commit, firstCommit);
+  assert.equal(recovered.registry.stale, false);
+  const results = await batchProbeServices(recovered.services, undefined, recovered.registry.source);
+  assert.equal(results[demoService.name].endpointChecked, firstOrigin + '/healthz');
+  assert.deepEqual(outbound, [firstOrigin + '/healthz', facilitatorEndpoint]);
+});
+
+test('an invalid Official manifest identifies the switch without claiming a fresh snapshot', async () => {
+  const invalid = async () => Response.json({
+    registry: {source: 'official', commit: firstCommit, fetchedAt: new Date(0).toISOString(), stale: false},
+    services: [{}],
+  });
+  await assert.rejects(loadDirectory(invalid), {registry: {
+    source: 'official', commit: null, fetchedAt: null, stale: true,
+    error: 'Service directory returned invalid manifests', errors: [],
+  }});
+});
+
+test('the official probe deadline covers registry work and parallel checks while Demo stays short', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const signals: AbortSignal[] = [];
+  t.mock.method(globalThis, 'fetch', (_input: unknown, init: RequestInit) => new Promise<Response>((_, reject) => {
+    const signal = init.signal!;
+    signals.push(signal);
+    signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+  }));
+  const demo = batchProbeServices([demoService], undefined, 'demo');
+  const official = batchProbeServices([demoService], undefined, 'official');
+  t.mock.timers.tick(4_499);
+  assert.equal(signals[0].aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(signals[0].aborted, true);
+  t.mock.timers.tick(11_999);
+  assert.equal(signals[1].aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(signals[1].aborted, true);
+  for (const result of await Promise.all([demo, official])) {
+    assert.equal(result[demoService.name].httpStatus, null);
+  }
+});

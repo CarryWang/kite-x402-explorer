@@ -29,6 +29,8 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({ steps }) =
       <div className="relative border-l border-neutral-800 ml-4 space-y-4">
         {steps.map((step) => {
           const gasPercent = Math.min(100, Math.round((step.gasUsed / Math.max(step.gasLimit, 1)) * 100));
+          const isExpanded = expandedId === step.id;
+          const toggleExpanded = () => setExpandedId(isExpanded ? null : step.id);
           return (
             <div key={step.id} className="relative pl-6">
               <span
@@ -37,8 +39,16 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({ steps }) =
                 }`}
               />
               <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={isExpanded}
                 className="cursor-pointer rounded-lg border border-neutral-800 bg-neutral-800/40 p-3 hover:border-neutral-700 transition"
-                onClick={() => setExpandedId(expandedId === step.id ? null : step.id)}
+                onClick={toggleExpanded}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  toggleExpanded();
+                }}
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono font-bold text-cyan-400">{step.type}</span>

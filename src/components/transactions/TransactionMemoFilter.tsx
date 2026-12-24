@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 
 export interface FilterState {
   methodId: string;
@@ -6,21 +6,31 @@ export interface FilterState {
   status: 'ALL' | 'SUCCESS' | 'FAILED';
 }
 
+type FilterStatus = FilterState['status'];
+
 interface TransactionMemoFilterProps {
   onFilterChange: (filters: FilterState) => void;
 }
 
 export const TransactionMemoFilter: React.FC<TransactionMemoFilterProps> = ({ onFilterChange }) => {
+  const methodIdInputId = useId();
+  const memoKeywordInputId = useId();
+  const statusSelectId = useId();
   const [methodId, setMethodId] = useState('');
   const [memoKeyword, setMemoKeyword] = useState('');
-  const [status, setStatus] = useState<'ALL' | 'SUCCESS' | 'FAILED'>('ALL');
+  const [status, setStatus] = useState<FilterStatus>('ALL');
+  const onFilterChangeRef = useRef(onFilterChange);
+
+  useEffect(() => {
+    onFilterChangeRef.current = onFilterChange;
+  }, [onFilterChange]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
-      onFilterChange({ methodId, memoKeyword, status });
+      onFilterChangeRef.current({ methodId, memoKeyword, status });
     }, 300);
     return () => clearTimeout(handler);
-  }, [methodId, memoKeyword, status, onFilterChange]);
+  }, [methodId, memoKeyword, status]);
 
   const handleClear = () => {
     setMethodId('');
@@ -31,8 +41,9 @@ export const TransactionMemoFilter: React.FC<TransactionMemoFilterProps> = ({ on
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 p-3 text-xs">
       <div className="flex items-center gap-2">
-        <label className="text-neutral-400 font-medium">Method 4B:</label>
+        <label htmlFor={methodIdInputId} className="text-neutral-400 font-medium">Method 4B:</label>
         <input
+          id={methodIdInputId}
           type="text"
           placeholder="0xa9059cbb"
           value={methodId}
@@ -42,8 +53,9 @@ export const TransactionMemoFilter: React.FC<TransactionMemoFilterProps> = ({ on
       </div>
 
       <div className="flex items-center gap-2">
-        <label className="text-neutral-400 font-medium">Memo / Msg:</label>
+        <label htmlFor={memoKeywordInputId} className="text-neutral-400 font-medium">Memo / Msg:</label>
         <input
+          id={memoKeywordInputId}
           type="text"
           placeholder="e.g. x402-settle"
           value={memoKeyword}
@@ -53,10 +65,11 @@ export const TransactionMemoFilter: React.FC<TransactionMemoFilterProps> = ({ on
       </div>
 
       <div className="flex items-center gap-2">
-        <label className="text-neutral-400 font-medium">Status:</label>
+        <label htmlFor={statusSelectId} className="text-neutral-400 font-medium">Status:</label>
         <select
+          id={statusSelectId}
           value={status}
-          onChange={(e) => setStatus(e.target.value as any)}
+          onChange={(e) => setStatus(e.target.value as FilterStatus)}
           className="rounded border border-neutral-700 bg-neutral-800 px-2 py-1 text-neutral-200 focus:border-cyan-500 focus:outline-none"
         >
           <option value="ALL">All</option>
@@ -67,6 +80,7 @@ export const TransactionMemoFilter: React.FC<TransactionMemoFilterProps> = ({ on
 
       {(methodId || memoKeyword || status !== 'ALL') && (
         <button
+          type="button"
           onClick={handleClear}
           className="ml-auto text-neutral-400 hover:text-neutral-200 underline text-xs"
         >

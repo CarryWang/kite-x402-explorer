@@ -55,7 +55,7 @@ async (page) => {
     await expectNames(['Zeta Data', 'Beta AI', 'Alpha Data']);
     // 使用原生下拉框关闭定时刷新，后续命名检查仍从实际浏览器可访问名称定位。
     await page.locator('main select').first().selectOption('0');
-    await page.getByText('3 Offline', { exact: true }).waitFor();
+    await page.getByText('3 Probe unavailable', { exact: true }).waitFor();
     if (!controlGeometry) {
       controlGeometry = await page.locator('main input, main select').evaluateAll(elements => elements.map(element => {
         const box = element.getBoundingClientRect();
@@ -132,13 +132,13 @@ async (page) => {
   await scenario('health selection and reset announce all current filter values', async () => {
     const health = await requireGroup('Health filters');
     await pressed(health, 'all', true);
-    await health.getByRole('button', { name: 'down', exact: true }).click();
+    await health.getByRole('button', { name: 'Probe unavailable', exact: true }).click();
     await expectNames(['Zeta Data', 'Beta AI', 'Alpha Data']);
-    await pressed(health, 'down', true);
+    await pressed(health, 'Probe unavailable', true);
     await pressed(health, 'all', false);
     await page.getByRole('button', { name: 'Reset all filters', exact: true }).click();
     await pressed(health, 'all', true);
-    await pressed(health, 'down', false);
+    await pressed(health, 'Probe unavailable', false);
     await pressed(await requireGroup('Category filters'), 'All Categories', true);
     await pressed(await requireGroup('Service status filters'), 'all', true);
     await expectNames(['Zeta Data', 'Beta AI', 'Alpha Data']);

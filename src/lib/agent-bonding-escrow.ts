@@ -37,6 +37,9 @@ export interface BondTierInfo {
 export const MIN_BOND_AMOUNT_WEI = 10_000_000n; // 10 units at 6 decimals (e.g., 10 USDC)
 export const DEFAULT_UNBONDING_COOLDOWN_SECONDS = 7 * 86400; // 7 days
 
+const SLASH_REASONS: readonly SlashReason[] = ['sla_breach', 'invalid_attestation', 'byzantine_disagreement'];
+const EVIDENCE_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+
 // 时锁只接受精确的毫秒时钟，非法值不能绕过冷却期或产生无限期记录。
 function assertBondTimestamp(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -231,11 +234,17 @@ export function slashBond(
   if (!Number.isInteger(slashBps) || slashBps <= 0 || slashBps > 10000) {
     throw new Error(`Slash basis points must be between 1 and 10000, received ${slashBps}`);
   }
-  if (!evidenceHash.startsWith('0x') || evidenceHash.length !== 66) {
-    throw new Error(`Invalid 32-byte cryptographic evidence hash: ${evidenceHash}`);
+  if (!SLASH_REASONS.includes(reason)) {
+    throw new Error(`Unknown slash reason: ${String(reason)}`);
+  }
+  if (typeof evidenceHash !== 'string' || !EVIDENCE_HASH_PATTERN.test(evidenceHash)) {
+    throw new Error('Invalid 32-byte cryptographic evidence hash');
   }
 
   const totalSlashable = bond.stakedAmountWei + bond.unbondingAmountWei;
+  if (totalSlashable <= 0n) {
+    throw new Error('Bond has no slashable stake');
+  }
   const slashFraction = (totalSlashable * BigInt(slashBps)) / 10000n;
   const slashedWei = slashFraction > 0n ? slashFraction : 1n;
   const slashFromUnbonding = bond.unbondingAmountWei < slashedWei ? bond.unbondingAmountWei : slashedWei;

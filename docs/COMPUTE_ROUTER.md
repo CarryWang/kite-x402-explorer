@@ -26,7 +26,7 @@ The `ComputeTierRouter` is a local routing and testnet cost-estimation prototype
 1. **Parameter Validation**: Ensures prompt tokens $> 0$, max completion tokens $\ge 0$, and positive maximum budget.
 2. **Capability Filtering**: If `requireReasoning` is enabled, non-reasoning tiers (`nano`, `balanced`) are automatically disqualified.
 3. **Constraint Check**:
-   - $\text{promptTokens} \le \text{tier.maxContextTokens}$
+   - $\text{promptTokens} + \text{maxCompletionTokens} \le \text{tier.maxContextTokens}$ (the context budget includes both the prompt and reserved output tokens)
    - $\text{maxCompletionTokens} \le \text{tier.maxOutputTokens}$
    - $\text{tier.p95LatencyMs} \le \text{request.maxAllowedLatencyMs}$ (if SLA latency is specified)
 4. **Dynamic Cost Calculation**:

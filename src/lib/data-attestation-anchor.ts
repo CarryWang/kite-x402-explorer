@@ -129,6 +129,17 @@ export function evaluateDataAttestation(
     };
   }
 
+  if (!Number.isSafeInteger(record.timestamp) || record.timestamp < 0) {
+    return {
+      isValid: false,
+      datasetId: record.datasetId,
+      computedFeeUnits: 0n,
+      qualityTier: 'unverified',
+      isEligibleForDispute: false,
+      rejectionReason: 'Attestation timestamp must be a nonnegative safe integer',
+    };
+  }
+
   if (record.recordCount <= 0 || !Number.isInteger(record.recordCount)) {
     return {
       isValid: false,

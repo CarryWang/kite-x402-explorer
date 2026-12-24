@@ -110,6 +110,13 @@ export function evaluateBatchThresholds(
   if (!Number.isInteger(minAcceptableQualityBps) || minAcceptableQualityBps < 0 || minAcceptableQualityBps > 10000) {
     throw new RangeError('Quality threshold must be an integer between 0 and 10000 bps');
   }
+  // 批次摘要字段自身无效时也必须拒绝，避免 NaN 比较落入放行分支。
+  if (!Number.isSafeInteger(batch.totalContributors) || batch.totalContributors < 0) {
+    throw new RangeError('Batch totalContributors must be a non-negative integer');
+  }
+  if (!Number.isInteger(batch.averageQualityBps) || batch.averageQualityBps < 0 || batch.averageQualityBps > 10000) {
+    throw new RangeError('Batch average quality must be an integer between 0 and 10000 bps');
+  }
   if (batch.totalContributors === 0) {
     return { isAcceptable: false, reason: 'No contributors met minimum qualification criteria' };
   }

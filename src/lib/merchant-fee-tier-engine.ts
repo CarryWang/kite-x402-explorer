@@ -47,7 +47,17 @@ export class MerchantFeeTierEngine {
     }
   }
 
+  private validateVolume(volumeUsd: number): void {
+    if (!Number.isFinite(volumeUsd)) {
+      throw new Error('Volume must be finite');
+    }
+    if (volumeUsd < 0) {
+      throw new Error('Volume must be non-negative');
+    }
+  }
+
   public getTierForVolume(volumeUsd: number): FeeTier {
+    this.validateVolume(volumeUsd);
     let currentTier = this.tiers[0];
     for (const tier of this.tiers) {
       if (volumeUsd >= tier.minVolumeUsd) {
@@ -60,6 +70,7 @@ export class MerchantFeeTierEngine {
   }
 
   public getNextTier(volumeUsd: number): FeeTier | null {
+    this.validateVolume(volumeUsd);
     for (const tier of this.tiers) {
       if (tier.minVolumeUsd > volumeUsd) {
         return { ...tier };
