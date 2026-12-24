@@ -4,6 +4,7 @@ import { decodePaymentRequiredHeader } from '../../lib/x402-decoder.js';
 import type { X402ChallengePayload } from '../../types/x402.js';
 import { WalletConnector, type WalletSigner } from './WalletConnector.js';
 import { ProtocolVisualizer } from './ProtocolVisualizer.js';
+import { unsignedAuthorization } from '../../lib/proof-privacy.js';
 import { createSignedEIP3009Payload } from '../../lib/eip3009.js';
 import { buildDemoChallenge } from '../../lib/demo-challenge.js';
 import { CheckCircle2, RefreshCw, AlertTriangle, ShieldCheck, History, ShieldAlert } from 'lucide-react';
@@ -71,8 +72,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loading, setLoading] = useState(false);
   const [challengePayload, setChallengePayload] = useState<X402ChallengePayload | null>(null);
-  const [raw402Header, setRaw402Header] = useState<string>('');
-  const [simulatedSignature, setSimulatedSignature] = useState<string>('');
+  // Keep signing material out of the inspector, visualizer and proof records.
+  const signedRequest = useRef<Awaited<ReturnType<typeof createSignedEIP3009Payload>>>();
+  const [auth, setAuth] = useState<ReturnType<typeof unsignedAuthorization>>();
   const [responseStatus, setResponseStatus] = useState<number | null>(null);
   const [proofSaveFailed, setProofSaveFailed] = useState(false);
   const [responseBody, setResponseBody] = useState<string>('');
@@ -105,8 +107,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setLoading(false);
     setLatencyTimers({});
     setChallengePayload(null);
-    setRaw402Header('');
-    setSimulatedSignature('');
+    signedRequest.current = undefined;
+    setAuth(undefined);
     setResponseStatus(null);
     setProofSaveFailed(false);
     setResponseBody('');
@@ -152,7 +154,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       const header402 = res.headers.get('payment-required') || res.headers.get('PAYMENT-REQUIRED');
       if (header402) {
         setChallengeSource('server');
-        setRaw402Header(header402);
         const decoded = decodePaymentRequiredHeader(header402);
         setChallengePayload(decoded);
         if (decoded?.accepts && decoded.accepts[0]) {
@@ -171,8 +172,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       setChallengeSource('fallback');
       // Same endpoint-priced challenge the server simulator issues.
       const fallbackChallenge: X402ChallengePayload = buildDemoChallenge(currentService, currentEndpoint);
-      const base64Header = btoa(JSON.stringify(fallbackChallenge));
-      setRaw402Header(base64Header);
       setChallengePayload(fallbackChallenge);
       const verdict = auditX402ChallengeTarget(fallbackChallenge.accepts[0]);
       setAuditVerdict(verdict);
@@ -226,7 +225,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       });
       if (!isCurrent()) return;
 
-      setSimulatedSignature(result.base64Header);
+      signedRequest.current = result;
+      const { authorization } = result.payload;
+      setAuth(unsignedAuthorization({ ...authorization, value: String(authorization.value) }));
       setStep(3);
     } catch (err) {
       console.error('Signing failed:', err);
@@ -240,23 +241,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
   };
 
-  const extractAuthFromSig = () => {
-    if (!simulatedSignature) return undefined;
-    try {
-      const parsed = JSON.parse(atob(simulatedSignature));
-      return parsed.authorization;
-    } catch {
-      return undefined;
-    }
-  };
-
   // Step 3: Settle with PAYMENT-SIGNATURE and retrieve 200 OK (with failure protection handling)
   const handleSendPaidRequest = async () => {
-    if (!simulatedSignature) return;
+    const signed = signedRequest.current;
+    if (!signed || !auth) return;
     const isCurrent = beginOperation();
     setLoading(true);
     const t0 = performance.now();
-    const auth = extractAuthFromSig();
 
     // Keep logging completed requests, but never show a late warning on a new flow.
     const recordProof = (proof: Parameters<typeof saveProof>[0]) => {
@@ -300,10 +291,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           payToAddress: currentService.pay_to,
           source: 'simulation',
           status: 'aborted_502',
-          signedAuthorizationPayload: simulatedSignature,
           eip3009Details: auth,
           responseStatus: 502,
-          responseBodySnippet: JSON.stringify(errorDetail),
         });
 
         if (isCurrent()) setLoading(false);
@@ -347,10 +336,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           payToAddress: currentService.pay_to,
           source: 'simulation',
           status: 'expired_sig',
-          signedAuthorizationPayload: simulatedSignature,
           eip3009Details: auth,
           responseStatus: 400,
-          responseBodySnippet: JSON.stringify(expiredDetail),
         });
 
         if (isCurrent()) setLoading(false);
@@ -365,7 +352,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         method: currentEndpoint.method,
         headers: {
           Accept: 'application/json',
-          'PAYMENT-SIGNATURE': simulatedSignature,
+          'PAYMENT-SIGNATURE': signed.base64Header,
         },
       });
 
@@ -373,7 +360,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
       if (isCurrent()) {
         setResponseStatus(res.status);
-        setResponseBody(JSON.stringify(body, null, 2));
+        // A mock or misconfigured endpoint can echo the header even inside a message.
+        const output = JSON.stringify(body, null, 2);
+        const { r, s } = signed.payload.authorization;
+        const echoesSignature = [signed.base64Header, r, s].some(secret => output.includes(secret));
+        setResponseBody(echoesSignature ? 'Response hidden because it contains signing data.' : output);
       }
       recordProof({
         serviceName: currentService.name,
@@ -393,10 +384,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         payToAddress: currentService.pay_to,
         source: 'simulation',
         status: res.ok ? 'simulated' : 'failed',
-        signedAuthorizationPayload: simulatedSignature,
         eip3009Details: auth,
         responseStatus: res.status,
-        responseBodySnippet: JSON.stringify(body),
       });
     } catch {
       // Fallback response simulation
@@ -433,10 +422,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         payToAddress: currentService.pay_to,
         source: 'simulation',
         status: 'simulated',
-        signedAuthorizationPayload: simulatedSignature,
         eip3009Details: auth,
         responseStatus: 200,
-        responseBodySnippet: JSON.stringify(fallbackData),
       });
     } finally {
       const settleElapsed = Math.round(performance.now() - t0);
@@ -834,25 +821,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           </div>
         )}
 
-        {/* Raw Headers Inspector */}
-        {(raw402Header || simulatedSignature) && (
-          <div style={{ marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {raw402Header && (
-              <div style={{ fontSize: '0.75rem', background: 'rgba(0,0,0,0.3)', padding: '0.5rem 0.75rem', borderRadius: '4px', border: '1px solid var(--border-glass)' }}>
-                <span style={{ color: 'var(--accent-cyan)', fontWeight: 600, marginRight: '8px' }}>PAYMENT-REQUIRED (Base64):</span>
-                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{raw402Header}</span>
-              </div>
-            )}
-            {simulatedSignature && (
-              <div style={{ fontSize: '0.75rem', background: 'rgba(0,0,0,0.3)', padding: '0.5rem 0.75rem', borderRadius: '4px', border: '1px solid var(--border-glass)' }}>
-                <span style={{ color: '#c084fc', fontWeight: 600, marginRight: '8px' }}>PAYMENT-SIGNATURE (Base64):</span>
-                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{simulatedSignature}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Raw Response Viewer */}
+        {/* Response preview */}
         <pre className="code-block" style={{ maxHeight: '320px', overflowY: 'auto' }}>
           {responseBody || '// Console output will appear here after triggering step 1...'}
         </pre>
@@ -862,7 +831,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       <ProtocolVisualizer
         step={step}
         challengePayload={challengePayload}
-        rawSignaturePayload={simulatedSignature}
+        authorization={auth}
         responseStatus={responseStatus}
         txHash=""
         network={currentService.network}

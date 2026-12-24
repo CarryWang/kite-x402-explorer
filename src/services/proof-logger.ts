@@ -1,5 +1,6 @@
 import type { PaymentProofRecord } from '../types/proof.js';
-import { isProofRecord, proofTextFields } from '../lib/proof-schema.js';
+import { isProofRecord } from '../lib/proof-schema.js';
+import { hasPrivateFields, redactProof } from '../lib/proof-privacy.js';
 
 const STORAGE_KEY = 'kite_x402_proof_records_v1';
 type ProofUpdateListener = (proofs: PaymentProofRecord[]) => void;
@@ -7,37 +8,6 @@ const listeners: Set<ProofUpdateListener> = new Set();
 let storageWindow: Window | null = null;
 
 export const MAX_STORED_PROOFS = 100;
-
-// Raw challenges, responses and extensions can echo the entire signed header.
-// Only validated scalar metadata and the unsigned authorization belong in the log.
-const storedFields = [...proofTextFields, 'responseStatus', 'source', 'txHash', 'eip3009Details'] as const;
-const authorizationFields = ['from', 'to', 'value', 'validAfter', 'validBefore', 'nonce'] as const;
-
-function hasExtraKeys(value: unknown, fields: readonly string[]): boolean {
-  return !!value && typeof value === 'object' && Object.keys(value).some(key => !fields.includes(key));
-}
-
-function hasPrivateFields(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  return hasExtraKeys(value, storedFields) ||
-    ('eip3009Details' in value && hasExtraKeys(value.eip3009Details, authorizationFields));
-}
-
-function pick<T extends object, K extends keyof T>(record: T, fields: readonly K[]): Pick<T, K> {
-  const result = {} as Pick<T, K>;
-  for (const key of fields) {
-    if (record[key] !== undefined) result[key] = record[key];
-  }
-  return result;
-}
-
-function forStorage(record: PaymentProofRecord): PaymentProofRecord {
-  const clean = pick(record, storedFields);
-  if (record.eip3009Details) {
-    clean.eip3009Details = pick(record.eip3009Details, authorizationFields);
-  }
-  return clean;
-}
 
 /** Read existing v1 records, scrubbing legacy signatures even on a read-only visit. */
 export function getStoredProofs(): PaymentProofRecord[] {
@@ -57,7 +27,7 @@ function readProofSnapshot(): PaymentProofRecord[] | null {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    const proofs = parsed.filter(isProofRecord).slice(0, MAX_STORED_PROOFS).map(forStorage);
+    const proofs = parsed.filter(isProofRecord).slice(0, MAX_STORED_PROOFS).map(redactProof);
     if (parsed.some(hasPrivateFields)) {
       try {
         // Do not replace a newer snapshot written by another tab during migration.
@@ -95,7 +65,7 @@ export function saveProof(
   };
 
   if (!isProofRecord(candidate)) throw new Error('Invalid payment proof');
-  const newRecord = forStorage(candidate);
+  const newRecord = redactProof(candidate);
   const updated = [newRecord, ...current].slice(0, MAX_STORED_PROOFS);
 
   try {
@@ -133,7 +103,7 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
   for (const record of incoming) {
     if (!isProofRecord(record)) continue;
     if (!existingIds.has(record.id)) {
-      newRecords.push(forStorage(record));
+      newRecords.push(redactProof(record));
       existingIds.add(record.id);
     }
   }

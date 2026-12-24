@@ -1,5 +1,6 @@
 import React from 'react';
 import { buildVerifiableReceipt, validateReceiptEvidence } from '../../lib/receipt-exporter.js';
+import { redactProof } from '../../lib/proof-privacy.js';
 import type { PaymentProofRecord } from '../../types/proof.js';
 
 export interface TxReceiptExportModalProps {
@@ -27,7 +28,8 @@ function csvCell(value: string): string {
 
 export function serializeReceiptsCsv(items: PaymentProofRecord[]): string {
   const rows = items.map((item) => {
-    const evidence = {...item, source: validateReceiptEvidence(item)};
+    const source = validateReceiptEvidence(item);
+    const evidence = { ...redactProof(item), source };
     return csvHeaders.map((key) => csvCell(String(evidence[key] ?? ''))).join(',');
   });
   return [csvHeaders.join(','), ...rows].join('\r\n') + '\r\n';

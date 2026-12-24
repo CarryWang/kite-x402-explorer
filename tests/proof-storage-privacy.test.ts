@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { getStoredProofs, importProofs, saveProof, subscribeToProofs } from '../src/services/proof-logger.js';
-import { buildVerifiableReceipt, parseAndValidateReceipt } from '../src/lib/receipt-exporter.js';
+import { buildVerifiableReceipt, copyReceiptJson, parseAndValidateReceipt } from '../src/lib/receipt-exporter.js';
+import { buildReceiptExportJson, serializeReceiptsCsv } from '../src/components/common/TxReceiptExportModal.js';
 import type { PaymentProofRecord } from '../src/types/proof.js';
 
 const key = 'kite_x402_proof_records_v1';
@@ -121,4 +122,42 @@ test('migration leaves a newer snapshot written by another tab untouched', t => 
   assert.deepEqual(getStoredProofs(), [unsigned]);
   assert.deepEqual(getStoredProofs(), [newer]);
   assert.equal(state.writes, 0);
+});
+
+test('live signed records expose only unsigned authorization metadata in every receipt output', async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let copied = '';
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+    clipboard: { writeText: async (text: string) => { copied = text; } },
+  } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  });
+
+  const single = buildVerifiableReceipt(signed);
+  const batch = buildReceiptExportJson([signed]);
+  const csv = serializeReceiptsCsv([signed]);
+  assert.equal(await copyReceiptJson(signed), true);
+  for (const output of [JSON.stringify(single), batch, csv, copied]) {
+    for (const secret of [marker, signed.eip3009Details.r, signed.eip3009Details.s]) {
+      assert.equal(output.includes(secret), false);
+    }
+    assert.match(output, /weather/);
+  }
+  const { nonce, validAfter, validBefore } = metadata;
+  assert.deepEqual(single.payment.authorization, { nonce, validAfter, validBefore });
+  const serialized = JSON.parse(JSON.stringify(single));
+  assert.deepEqual(JSON.parse(batch).receipts, [serialized]);
+  assert.deepEqual(JSON.parse(copied), serialized);
+  assert.equal(signed.eip3009Details.v, 27);
+});
+
+test('legacy receipt signatures are checked before redaction', () => {
+  const receipt = buildVerifiableReceipt(unsigned);
+  const authorization = { ...receipt.payment.authorization, v: 27, r: signed.eip3009Details.r, s: signed.eip3009Details.s };
+  const legacy = { ...receipt, payment: { ...receipt.payment, authorization } };
+  assert.deepEqual(parseAndValidateReceipt(legacy).proofRecord?.eip3009Details, metadata);
+  authorization.r = 'malformed';
+  assert.equal(parseAndValidateReceipt(legacy).valid, false);
 });

@@ -1,6 +1,7 @@
 import type { PaymentProofRecord, ProofSource, VerifiablePaymentReceipt } from '../types/proof.js';
 import { KITE_CHAINS } from '../types/kite.js';
 import { keccak256, toHex } from 'viem';
+import { redactProof } from './proof-privacy.js';
 import { proofRecordErrors } from './proof-schema.js';
 
 function receiptSource(proof: PaymentProofRecord): ProofSource {
@@ -44,12 +45,13 @@ export function validateReceiptEvidence(proof: PaymentProofRecord): ProofSource 
 /**
  * Builds a standardized, verifiable JSON receipt for an x402 payment proof record.
  */
-export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePaymentReceipt {
+export function buildVerifiableReceipt(record: PaymentProofRecord): VerifiablePaymentReceipt {
   // 未知网络不能借用 Kite 测试网名称、浏览器或 facilitator 生成误导性回执。
-  if (!Object.prototype.hasOwnProperty.call(KITE_CHAINS, proof.network)) {
+  if (!Object.prototype.hasOwnProperty.call(KITE_CHAINS, record.network)) {
     throw new Error('Unsupported receipt network');
   }
-  const source = validateReceiptEvidence(proof);
+  const source = validateReceiptEvidence(record);
+  const proof = redactProof(record);
   const chainConfig = KITE_CHAINS[proof.network];
 
   return {
@@ -81,9 +83,6 @@ export function buildVerifiableReceipt(proof: PaymentProofRecord): VerifiablePay
         nonce: proof.eip3009Details?.nonce || '0x0',
         validAfter: proof.eip3009Details?.validAfter ?? 0,
         validBefore: proof.eip3009Details?.validBefore ?? 0,
-        v: proof.eip3009Details?.v,
-        r: proof.eip3009Details?.r,
-        s: proof.eip3009Details?.s,
       },
       settlement: {
         settled: proof.status === 'settled',
@@ -218,6 +217,6 @@ export function parseAndValidateReceipt(rawJson: unknown): ReceiptValidationResu
   }
   const errors = receiptEvidenceErrors(candidate);
   return errors.length ? { valid: false, errors } : {
-    valid: true, errors: [], proofRecord: candidate as PaymentProofRecord,
+    valid: true, errors: [], proofRecord: redactProof(candidate as PaymentProofRecord),
   };
 }

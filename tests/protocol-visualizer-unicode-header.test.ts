@@ -33,7 +33,6 @@ test('the protocol visualizer renders a 402 challenge containing Unicode text', 
   const html = renderToStaticMarkup(React.createElement(ProtocolVisualizer, {
     step: 2,
     challengePayload,
-    rawSignaturePayload: '',
     responseStatus: 402,
     txHash: '',
     network: KITE_TESTNET.network,

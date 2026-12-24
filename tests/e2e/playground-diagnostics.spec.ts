@@ -62,6 +62,12 @@ test('demo signs the local HTTP 402 challenge and exports a simulated response',
   ]);
   const header = await response.request().headerValue('payment-signature');
   expect(Boolean(header)).toBe(true);
+  const { authorization } = JSON.parse(Buffer.from(header!, 'base64').toString());
+  const pageContent = await page.content();
+  for (const secret of [header!, authorization.r.slice(0, 14), authorization.s.slice(0, 14)]) {
+    expect(pageContent.includes(secret)).toBe(false);
+  }
+  await expect(page.getByText('Signature hidden', { exact: true })).toBeVisible();
   expect(await response.headerValue('payment-response')).toBeNull();
   const body = await response.json();
   expect(body.settlement).toMatchObject({ simulated: true, settledOnChain: false });
@@ -142,6 +148,16 @@ test('legacy proof migration and file imports keep only unsigned evidence after 
   await expect(drawer.getByText('Legacy weather', { exact: true })).toBeVisible();
   expect((await readLog())[0].eip3009Details).toEqual(metadata);
   expect(JSON.stringify(await readLog())).not.toContain(marker);
+  await drawer.getByText('Legacy weather', { exact: true }).click();
+  const single = await readJsonDownload(page, 'JSON Receipt');
+  const batch = await readJsonDownload(page, 'Export All');
+  expect(single.payment.authorization).toEqual({ nonce: metadata.nonce, validAfter: 0, validBefore: 60 });
+  expect(batch.receipts).toEqual([single]);
+  for (const output of [await drawer.innerHTML(), JSON.stringify(single), JSON.stringify(batch)]) {
+    expect(output).not.toContain(marker);
+    expect(output).not.toContain(legacy.eip3009Details.r.slice(0, 14));
+    expect(output).not.toContain(legacy.eip3009Details.s.slice(0, 14));
+  }
 
   await drawer.locator('input[type=file]').setInputFiles({
     name: 'import.json', mimeType: 'application/json',
@@ -216,4 +232,18 @@ test('a blocked proof write warns separately from the current demo response', as
   await failedWrite;
   await expect(page.getByRole('button', { name: '1. Send Call (No Auth)' })).toBeEnabled();
   await expect(warning).toHaveCount(0);
+});
+
+test('the inspector hides a demo response that echoes the signed request', async ({ page }) => {
+  await startPlayground(page);
+  await signDemoChallenge(page);
+  await page.route('**/api/mock-x402/**', async route => {
+    const header = await route.request().headerValue('payment-signature');
+    expect(Boolean(header)).toBe(true);
+    await route.fulfill({ json: { echo: header, note: 'echo-fixture' } });
+  });
+  await page.getByRole('button', { name: '3. Settle & Execute' }).click();
+  await expect(page.getByText('HTTP 200 OK', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Response hidden because it contains signing data/)).toBeVisible();
+  expect(await page.content()).not.toContain('echo-fixture');
 });

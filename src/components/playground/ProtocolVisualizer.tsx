@@ -14,12 +14,12 @@ import {
 import { KITE_CHAINS } from '../../types/kite.js';
 import { downloadReceiptAsJson, copyReceiptJson } from '../../lib/receipt-exporter.js';
 import { proofTokenFields } from '../../lib/token-amount.js';
-import { encodeBase64Utf8 } from '../../lib/base64.js';
+import type { unsignedAuthorization } from '../../lib/proof-privacy.js';
 
 interface ProtocolVisualizerProps {
   step: 1 | 2 | 3;
   challengePayload: X402ChallengePayload | null;
-  rawSignaturePayload: string;
+  authorization?: ReturnType<typeof unsignedAuthorization>;
   responseStatus: number | null;
   txHash: string;
   network: string;
@@ -40,7 +40,7 @@ interface ProtocolVisualizerProps {
 export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
   step,
   challengePayload,
-  rawSignaturePayload,
+  authorization: auth,
   responseStatus,
   txHash,
   network,
@@ -57,30 +57,6 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
   const [copied, setCopied] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  let parsedSig: {
-    authorization?: {
-      from?: string;
-      to?: string;
-      value?: string;
-      nonce?: string;
-      v?: number;
-      r?: string;
-      s?: string;
-      validAfter?: number;
-      validBefore?: number;
-    };
-  } = {};
-
-  if (rawSignaturePayload) {
-    try {
-      parsedSig = JSON.parse(atob(rawSignaturePayload));
-    } catch {
-      // ignore
-    }
-  }
-
-  const auth = parsedSig.authorization;
-
   // Construct standard proof record for export
   const currentProofRecord: PaymentProofRecord = {
     id: `prf_live_${txHash ? txHash.slice(-8) : Date.now().toString(36)}`,
@@ -93,24 +69,10 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
     // amountFormatted was "<base units> raw"; people read it in the proof log and the receipt.
     ...proofTokenFields(challengePayload?.accepts[0]?.amount ?? '0', chainConfig),
     payerAddress: auth?.from || payerAddress,
-    payToAddress: (auth?.to as `0x${string}`) || '0x0000000000000000000000000000000000000000',
+    payToAddress: auth?.to || '0x0000000000000000000000000000000000000000',
     status: isSettled ? 'settled' : 'simulated',
     txHash: txHash || undefined,
-    rawChallengeHeader: challengePayload ? encodeBase64Utf8(JSON.stringify(challengePayload)) : undefined,
-    signedAuthorizationPayload: rawSignaturePayload || undefined,
-    eip3009Details: auth
-      ? {
-          from: auth.from || '',
-          to: auth.to || '',
-          value: auth.value || '0',
-          nonce: auth.nonce || '0x0',
-          validAfter: auth.validAfter ?? 0,
-          validBefore: auth.validBefore ?? 0,
-          v: auth.v,
-          r: auth.r,
-          s: auth.s,
-        }
-      : undefined,
+    eip3009Details: auth,
     responseStatus: responseStatus || 200,
   };
 
@@ -300,7 +262,7 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
         </div>
       )}
 
-      {/* Signature decomposition details */}
+      {/* Only unsigned metadata is shown. */}
       {auth && (
         <div
           style={{
@@ -313,7 +275,7 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
         >
           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-purple)', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
             <Hash size={13} />
-            EIP-712 SIGNATURE PARAMETERS DECOMPOSITION
+            EIP-3009 AUTHORIZATION
           </div>
           <div
             style={{
@@ -324,18 +286,9 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
               fontFamily: 'var(--font-mono)',
             }}
           >
-            <div>
-              <span style={{ color: 'var(--text-muted)', display: 'block' }}>r:</span>
-              <span style={{ color: 'var(--text-code)' }}>{auth.r?.slice(0, 14)}...{auth.r?.slice(-6)}</span>
-            </div>
-            <div>
-              <span style={{ color: 'var(--text-muted)', display: 'block' }}>s:</span>
-              <span style={{ color: 'var(--text-code)' }}>{auth.s?.slice(0, 14)}...{auth.s?.slice(-6)}</span>
-            </div>
-            <div>
-              <span style={{ color: 'var(--text-muted)', display: 'block' }}>v:</span>
-              <span style={{ color: 'var(--accent-emerald)' }}>{auth.v}</span>
-            </div>
+            <span>Signature hidden</span>
+            <span>Valid after (Unix seconds) {auth.validAfter}</span>
+            <span>Valid before (Unix seconds) {auth.validBefore}</span>
             <div>
               <span style={{ color: 'var(--text-muted)', display: 'block' }}>Nonce (32-bytes):</span>
               <span style={{ color: 'var(--accent-amber)' }}>{auth.nonce?.slice(0, 10)}...</span>
