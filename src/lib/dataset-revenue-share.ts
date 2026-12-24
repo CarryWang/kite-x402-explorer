@@ -28,6 +28,15 @@ export interface DatasetBatchSummary {
   payouts: ContributorPayout[];
 }
 
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isValidContributorAddress(address: unknown): address is string {
+  return typeof address === 'string' &&
+    EVM_ADDRESS_PATTERN.test(address) &&
+    !ZERO_ADDRESS_PATTERN.test(address);
+}
+
 /**
  * Calculates quality-weighted revenue share allocations for dataset contributors.
  * Weight = tokensCount * qualityScoreBps.
@@ -37,6 +46,13 @@ export function calculateWeightedRevenueShare(
   totalPoolWei: bigint,
   contributors: DataContributor[]
 ): DatasetBatchSummary {
+  // 负资金池会产生负的退款/分配额；贡献者地址无效时付款无法安全执行。
+  if (typeof totalPoolWei !== 'bigint' || totalPoolWei < 0n) {
+    throw new RangeError('Total revenue pool must be a non-negative bigint');
+  }
+  if (!Array.isArray(contributors) || contributors.some((c) => !isValidContributorAddress(c.contributorAddress))) {
+    throw new Error('Each contributor must specify a valid nonzero EVM address');
+  }
   if (contributors.some((c) => !Number.isSafeInteger(c.acceptedTokensCount) || c.acceptedTokensCount < 0 || !Number.isInteger(c.qualityScoreBps) || c.qualityScoreBps < 0 || c.qualityScoreBps > 10000)) {
     throw new Error('Contributor token count or quality score is invalid');
   }
