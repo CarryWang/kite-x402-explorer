@@ -67,13 +67,13 @@ export async function probeRegisteredService(
     const [healthRequest, facilitatorRequest] = await Promise.allSettled(
       [endpoint, facilitatorEndpoint].map(async url => request(url, options)),
     );
-    if (healthRequest.status === 'rejected' || facilitatorRequest.status === 'rejected') {
+    if (healthRequest.status === 'rejected') {
       return unavailable(502, 'upstream_error');
     }
     const health = healthRequest.value;
-    const supported = facilitatorRequest.value;
+    const supported = facilitatorRequest.status === 'fulfilled' ? facilitatorRequest.value : null;
     const data = parseJsonBody(health.body);
-    const capabilities = parseJsonBody(supported.body);
+    const capabilities = supported ? parseJsonBody(supported.body) : null;
     const healthData = isJsonObject(data) ? data : null;
     // An invalid 2xx health payload is not evidence of a live service; keep it unavailable.
     if (!healthData && health.status >= 200 && health.status < 300) {
@@ -84,10 +84,10 @@ export async function probeRegisteredService(
     const asset = typeof healthData?.asset === 'string' ? healthData.asset : null;
     const networkMatched = healthData?.network === service.network;
     const assetMatched = asset !== null && asset.toLowerCase() === expectedAsset.toLowerCase();
-    // A reachable upstream with a malformed/failed facilitator response is still observed,
+    // A reachable upstream with a malformed or unreachable facilitator response is still observed,
     // with facilitatorReachable false, instead of turning the whole probe unavailable.
     const kinds = isJsonObject(capabilities) && Array.isArray(capabilities.kinds) ? capabilities.kinds : [];
-    const facilitatorReachable = supported.status === 200 && kinds.some(
+    const facilitatorReachable = supported?.status === 200 && kinds.some(
       (kind: unknown) => isJsonObject(kind) &&
         kind.network === service.network && kind.scheme === 'exact' && kind.x402Version === 2);
     return {

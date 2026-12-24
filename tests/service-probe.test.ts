@@ -117,6 +117,39 @@ test('server probe slots stay occupied until both upstream requests settle', asy
   assert.equal(requests, 10);
 });
 
+test('a facilitator transport failure preserves the observed service evidence', async () => {
+  const config = parseServerConfig({REGISTRY_SOURCE:'official', OFFICIAL_PROBE_ALLOWED_ORIGINS:approvedOrigins});
+  const request = async (url: string) => {
+    if (url === serviceOrigin + '/healthz') {
+      return {status:200, headers:{}, body:Buffer.from(JSON.stringify({
+        network:'eip155:2368', asset:'0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A',
+      }))};
+    }
+    throw new Error('Facilitator request failed');
+  };
+  const {status, result} = await probeRegisteredService(service.name, config, async () => snapshot(), request);
+  assert.equal(status, 200);
+  assert.ok(isProbeResult(result) && result.kind === 'observed');
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.networkMatched, true);
+  assert.equal(result.assetMatched, true);
+  assert.equal(result.facilitatorReachable, false);
+});
+
+test('a health probe transport failure stays unavailable even when the facilitator responds', async () => {
+  const config = parseServerConfig({REGISTRY_SOURCE:'official', OFFICIAL_PROBE_ALLOWED_ORIGINS:approvedOrigins});
+  const request = async (url: string) => {
+    if (url === serviceOrigin + '/healthz') throw new Error('Health request failed');
+    return {status:200, headers:{}, body:Buffer.from(JSON.stringify({
+      kinds:[{network:'eip155:2368', scheme:'exact', x402Version:2}],
+    }))};
+  };
+  const {status, result} = await probeRegisteredService(service.name, config, async () => snapshot(), request);
+  assert.equal(status, 502);
+  assert.ok(isProbeResult(result) && result.kind === 'unavailable');
+  assert.equal(result.reason, 'upstream_error');
+});
+
 test('a reachable service with a non-JSON error response is observed as down, not unavailable', async () => {
   const config = parseServerConfig({REGISTRY_SOURCE:'official', OFFICIAL_PROBE_ALLOWED_ORIGINS:approvedOrigins});
   const request = async (url: string) => url === serviceOrigin + '/healthz'
