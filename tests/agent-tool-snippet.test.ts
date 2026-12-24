@@ -109,6 +109,24 @@ test('agent tool sends JSON-object bodies for POST endpoints', async () => {
   assert.equal(calls[0].init.body, JSON.stringify({ prompt: 'hello', lang: 'pt' }));
 });
 
+test('agent tool keeps documented query arguments on POST endpoints with JSON-object bodies', async () => {
+  const ep = endpoint({
+    method: 'POST',
+    example_request: { query: { version: '2' }, body: { prompt: 'hi', lang: 'en' } },
+  });
+  const { tool, calls } = await loadTool(
+    buildAgentToolSnippet(service(), ep),
+    () => new Response('{"ok":true}', { status: 200 }),
+  );
+
+  assert.deepEqual(Object.keys(tool.parameters.properties), ['version', 'prompt', 'lang']);
+  await tool.execute({ version: '2', prompt: 'hello', lang: 'pt', extra: 'ignored' });
+
+  assert.equal(calls[0].url, 'https://demo.sandbox.gokite.ai/v1/demo?version=2');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.body, JSON.stringify({ prompt: 'hello', lang: 'pt' }));
+});
+
 test('agent tool without example parameters declares none', async () => {
   const { tool, calls } = await loadTool(buildAgentToolSnippet(service(), endpoint()), paymentRequired);
   assert.deepEqual(tool.parameters.properties, {});

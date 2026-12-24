@@ -9,14 +9,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 /**
  * The tool arguments go in the request body for POST/PUT/PATCH endpoints whose
- * example body is a JSON object, and in the query string otherwise.
+ * example body is a JSON object; documented query arguments are kept in the URL
+ * both for those endpoints and for all other methods.
  */
-function argumentShape(endpoint: ServiceEndpoint): { keys: string[]; inBody: boolean } {
+function argumentShape(endpoint: ServiceEndpoint): {
+  keys: string[];
+  queryKeys: string[];
+  bodyKeys: string[];
+  inBody: boolean;
+} {
   const body = endpoint.example_request?.body;
-  if (BODY_METHODS.has(endpoint.method.toUpperCase()) && isPlainObject(body)) {
-    return { keys: Object.keys(body), inBody: true };
-  }
-  return { keys: Object.keys(endpoint.example_request?.query ?? {}), inBody: false };
+  const inBody = BODY_METHODS.has(endpoint.method.toUpperCase()) && isPlainObject(body);
+  const queryKeys = Object.keys(endpoint.example_request?.query ?? {});
+  const bodyKeys = inBody ? Object.keys(body) : [];
+  return { keys: [...new Set([...queryKeys, ...bodyKeys])], queryKeys, bodyKeys, inBody };
 }
 
 /**
@@ -26,16 +32,30 @@ function argumentShape(endpoint: ServiceEndpoint): { keys: string[]; inBody: boo
  */
 export function buildAgentToolSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
   const { fullUrl, tokenSymbol } = snippetContext(service, endpoint);
-  const { keys, inBody } = argumentShape(endpoint);
+  const { keys, queryKeys, bodyKeys, inBody } = argumentShape(endpoint);
   const method = endpoint.method.toUpperCase();
   const properties = keys.length
     ? `{\n${keys.map((k) => `      ${JSON.stringify(k)}: { type: "string" },`).join('\n')}\n    }`
     : '{}';
+  const urlSetup = inBody && queryKeys.length
+    ? `  const url = new URL(${JSON.stringify(fullUrl)});
+  for (const key of ${JSON.stringify(queryKeys)}) {
+    const value = args[key];
+    if (typeof value === "string") url.searchParams.set(key, value);
+  }`
+    : `  const url = ${JSON.stringify(fullUrl)};`;
+  const bodySetup = `  const bodyArgs: Record<string, string> = {};
+  for (const key of ${JSON.stringify(bodyKeys)}) {
+    const value = args[key];
+    if (typeof value === "string") bodyArgs[key] = value;
+  }`;
   const request = inBody
-    ? `  const res = await fetch(${JSON.stringify(fullUrl)}, {
+    ? `${urlSetup}
+${bodySetup}
+  const res = await fetch(url, {
     method: "${method}",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(args),
+    body: JSON.stringify(bodyArgs),
     redirect: "error",
   });`
     : `  const url = new URL(${JSON.stringify(fullUrl)});
