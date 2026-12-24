@@ -44,6 +44,7 @@ export function buildPullRequestBody(manifest: ServiceManifest): string {
   return [
     '## What',
     '',
+    '<!-- Updating a service that is already listed? Say what changed instead. -->',
     `Adds \`${manifest.name}\` (${manifest.status}, \`${manifest.network}\`): ${manifest.description.replace(/\s+/g, ' ').trim()}`,
     '',
     `Endpoints: ${endpoints}. **Upstream**: ${manifest.upstream.name} (${manifest.upstream.url}).`,
