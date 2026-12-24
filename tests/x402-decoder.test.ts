@@ -34,6 +34,26 @@ test('ignores surrounding whitespace in the header value', () => {
   assert.deepEqual(decodePaymentRequiredHeader(`  ${encode(challenge)}\n`), challenge);
 });
 
+test('rejects JSON that is not a complete challenge payload', () => {
+  const accept = challenge.accepts[0];
+  for (const payload of [
+    null,
+    'Payment required',
+    42,
+    [],
+    {},
+    { x402Version: 2, accepts: [] },
+    { x402Version: 2, accepts: { 0: accept, length: 1 } },
+    { x402Version: 2, accepts: [null] },
+    { x402Version: 2, accepts: [{ ...accept, amount: 100 }] },
+    { x402Version: 2, accepts: [{ ...accept, asset: undefined }] },
+    { x402Version: 2, accepts: [{ ...accept, payTo: 42 }] },
+    { x402Version: '2', accepts: [accept] },
+  ]) {
+    assert.equal(decodePaymentRequiredHeader(encode(payload)), null, JSON.stringify(payload));
+  }
+});
+
 test('returns null for headers that are not base64 JSON or not valid UTF-8', () => {
   const quiet = console.error;
   console.error = () => {};
