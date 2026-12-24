@@ -82,8 +82,13 @@ export function aggregateProbeMetrics(results: EndpointProbeResult[]): BatchHeal
   const degradedCount = results.filter((r) => r.status === 'degraded').length;
   const unreachableCount = results.filter((r) => r.status === 'unreachable').length;
 
-  const totalLatency = results.reduce((acc, curr) => acc + curr.latencyMs, 0);
-  const averageLatencyMs = Math.round((totalLatency / results.length) * 10) / 10;
+  // 逐项累计均值并按比例缩放取整，避免大而有限的延迟样本相加或乘 10 后溢出为 Infinity。
+  let averageLatencyMs = 0;
+  for (let index = 0; index < results.length; index++) {
+    averageLatencyMs += (results[index].latencyMs - averageLatencyMs) / (index + 1);
+  }
+  const scaledAverage = averageLatencyMs * 10;
+  if (Number.isFinite(scaledAverage)) averageLatencyMs = Math.round(scaledAverage) / 10;
   const availabilityRatio = Math.round((healthyCount / results.length) * 1000) / 1000;
 
   return {
