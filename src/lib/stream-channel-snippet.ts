@@ -24,7 +24,8 @@ export function buildStreamChannelSnippet(service: ServiceManifest, chainId: num
   const capacity = 10n ** BigInt(chain.assetDecimals);
   const chunkCost = capacity / 1000n;
 
-  return `// Kite Stream Channel Micropayment Ticket (EIP-155: ${chain.chainId})
+  return `// Local prototype only: ./stream-channel-router is Explorer-local source, not an installable package or published Kite SDK.
+// Kite Stream Channel Micropayment Ticket (EIP-155: ${chain.chainId})
 // Amounts are ${chain.assetSymbol} base units (${chain.assetDecimals} decimals).
 import { openStreamChannel, allocateStreamTicket } from './stream-channel-router';
 

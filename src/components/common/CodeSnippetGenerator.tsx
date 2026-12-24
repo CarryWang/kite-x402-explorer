@@ -33,7 +33,8 @@ export const PrototypeSnippetNotice: React.FC<{ tab: LangTab }> = ({ tab }) => {
 };
 
 export function buildSwarmSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
-  return `// Kite Agent Swarm Orchestrator DAG Node Definition
+  return `// Local prototype only: this Swarm task shape is illustrative, not a published Kite SDK or service schema.
+// Kite Agent Swarm Orchestrator DAG Node Definition
 export interface SwarmAgentTask {
   taskId: string;
   targetEndpoint: string;
