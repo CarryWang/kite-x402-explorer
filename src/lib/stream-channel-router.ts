@@ -44,12 +44,15 @@ export function openStreamChannel(
   payer: `0x${string}`,
   recipient: `0x${string}`,
   capacityWei: bigint,
-  thresholdWei: bigint = capacityWei / 2n
+  thresholdWei?: bigint
 ): StreamChannelState {
   if (capacityWei <= 0n) {
     throw new Error('Channel capacity must be positive');
   }
-  if (thresholdWei <= 0n || thresholdWei > capacityWei) {
+  // 1 单位容量时 capacityWei / 2n 会截断为 0，默认阈值至少为 1 才可触发结算。
+  const defaultThresholdWei = capacityWei / 2n > 0n ? capacityWei / 2n : 1n;
+  const threshold = thresholdWei ?? defaultThresholdWei;
+  if (threshold <= 0n || threshold > capacityWei) {
     throw new Error('Settlement threshold must be positive and within channel capacity');
   }
   return {
@@ -60,7 +63,7 @@ export function openStreamChannel(
     totalCumulativeWei: 0n,
     settledCumulativeWei: 0n,
     maxChannelCapacityWei: capacityWei,
-    settlementThresholdWei: thresholdWei,
+    settlementThresholdWei: threshold,
     lastSettledAt: Date.now(),
     isOpen: true,
   };
