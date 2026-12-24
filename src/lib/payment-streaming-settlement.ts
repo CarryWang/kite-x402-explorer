@@ -17,15 +17,35 @@ export interface StreamChannel {
 
 export class PaymentStreamingSettlement {
   private streams: Map<string, StreamChannel> = new Map();
+  private creatingStreams: Set<string> = new Set();
   private claimsInProgress: Set<string> = new Set();
+  private readonly verifyDeposit?: (params: Readonly<{
+    id: string; sender: string; recipient: string; tokenAddress: string;
+    depositAmount: bigint; durationSeconds: number; now?: number;
+  }>) => boolean;
 
   constructor(
-    private readonly verifyDeposit?: (params: Readonly<{
+    verifyDeposit?: (params: Readonly<{
       id: string; sender: string; recipient: string; tokenAddress: string;
       depositAmount: bigint; durationSeconds: number; now?: number;
     }>) => boolean,
     private readonly verifyClaim?: (stream: Readonly<StreamChannel>, amount: bigint) => boolean
-  ) {}
+  ) {
+    if (verifyDeposit) {
+      this.verifyDeposit = (params) => {
+        const streamId = params.id;
+        if (this.streams.has(streamId) || this.creatingStreams.has(streamId)) {
+          throw new Error('Stream channel already exists');
+        }
+        this.creatingStreams.add(streamId);
+        try {
+          return verifyDeposit.call(this, params);
+        } finally {
+          this.creatingStreams.delete(streamId);
+        }
+      };
+    }
+  }
 
   public createStream(params: {
     id: string;
