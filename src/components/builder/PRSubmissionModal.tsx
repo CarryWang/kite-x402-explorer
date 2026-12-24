@@ -93,9 +93,14 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
 gh repo fork gokite-ai/kite-x402-services --clone
 cd kite-x402-services
 
-# 2. Branch from the latest upstream main, not your fork's possibly stale copy
+# 2. Branch from the latest upstream main, not your fork's possibly stale copy.
+#    A service that is already listed is an update. The branch name is new each
+#    time, so an older branch of yours for this service (from an earlier PR)
+#    does not make the push fail.
 git fetch upstream
-git checkout -b add-service-${manifest.name} upstream/main
+if git cat-file -e upstream/main:services/${manifest.name}/service.yaml 2>/dev/null; then change=update; else change=add; fi
+branch="$change-service-${manifest.name}-$(date +%Y%m%d%H%M%S)"
+git checkout -b "$branch" upstream/main
 
 # 3. Create service directory and paste service.yaml
 mkdir -p services/${manifest.name}
@@ -113,11 +118,11 @@ ${addServicesIndexRowScript(manifest)}
 # A service that is already listed keeps its own README.md; the generated one is only for new services.
 if git cat-file -e upstream/main:services/${manifest.name}/README.md 2>/dev/null; then git checkout upstream/main -- services/${manifest.name}/README.md; fi
 git add services/${manifest.name}/service.yaml
-git commit -m "feat(services): add ${manifest.name} manifest"
-git push -u origin add-service-${manifest.name}
+git commit -m "feat(services): $change ${manifest.name} manifest"
+git push -u origin "$branch"
 
 # 5. Open the pull request against the official registry (paste the PR body below)
-gh pr create --repo gokite-ai/kite-x402-services --base main --title "feat(services): add ${manifest.name} manifest"`;
+gh pr create --repo gokite-ai/kite-x402-services --base main --head "$branch" --title "feat(services): $change ${manifest.name} manifest"`;
 
   // The registry's own PR template. The builder only checks the manifest, so every box stays for the author to tick.
   const prBody = buildPullRequestBody(manifest);
