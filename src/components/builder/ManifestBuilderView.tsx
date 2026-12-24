@@ -200,6 +200,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onAddToDirectory,
 }) => {
   const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
+  // Preserve separators and the caret while the manifest stores individual tags.
+  const [tagText, setTagText] = useState(() => formData.tags?.join(', ') ?? '');
   // Keep unfinished JSON with its editor across deletions and path edits, outside service.yaml.
   const [endpointKeys, setEndpointKeys] = useState(() => formData.endpoints.map((_, index) => index));
   const nextEndpointKey = React.useRef(endpointKeys.length);
@@ -224,6 +226,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   const handleApplyTemplate = (key: string) => {
     if (TEMPLATES[key]) {
+      setTagText(TEMPLATES[key].data.tags?.join(', ') ?? '');
       setEndpointKeys(TEMPLATES[key].data.endpoints.map(() => nextEndpointKey.current++));
       setFormData(JSON.parse(JSON.stringify(TEMPLATES[key].data)));
     }
@@ -289,6 +292,12 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
       updated[index] = value === undefined ? rest : { ...rest, example_request: value };
       return { ...prev, endpoints: updated };
     });
+  };
+
+  const handleTags = (text: string) => {
+    setTagText(text);
+    const tags = text.split(',').map(tag => tag.trim()).filter(Boolean);
+    setFormData(({ tags: _previous, ...rest }) => tags.length ? { ...rest, tags } : rest);
   };
 
   const handleToggleCategory = (cat: ServiceCategory) => {
@@ -499,6 +508,29 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                   );
                 })}
               </div>
+            </div>
+
+            <div style={{ marginTop: '1rem' }}>
+              <label htmlFor={`${formId}-tags`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                Search tags
+              </label>
+              <input
+                id={`${formId}-tags`}
+                aria-describedby={`${formId}-tags-help`}
+                aria-invalid={validationResult.errors.some(error => error.path === '/tags' || error.path.startsWith('/tags/'))}
+                type="text"
+                value={tagText}
+                onChange={event => handleTags(event.target.value)}
+                placeholder="weather, sea-level"
+                style={{
+                  width: '100%', padding: '0.5rem 0.75rem', background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-glass)', borderRadius: 'var(--radius-sm)',
+                  color: 'var(--text-primary)', fontSize: '0.82rem',
+                }}
+              />
+              <small id={`${formId}-tags-help`} style={{ color: 'var(--text-muted)' }}>
+                Up to 10 comma-separated tags. Use 2–30 lowercase letters, digits or hyphens per tag.
+              </small>
             </div>
           </div>
 
