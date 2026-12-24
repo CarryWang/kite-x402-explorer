@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test';
 
+test('clearing proof search returns focus for the next query', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Proofs/ }).click();
+  const drawer = page.getByRole('dialog');
+  const search = drawer.getByRole('textbox', { name: 'Search proof logs' });
+  await search.fill('catalog');
+  await search.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('stock');
+  await expect(search).toHaveValue('stock');
+  await expect(drawer.getByRole('button', { name: 'Clear proof search' })).toBeVisible();
+});
+
 test('proof search finds receipt service names and distinguishes methods on the same path', async ({ page }) => {
   await page.addInitScript(() => {
     const common = {

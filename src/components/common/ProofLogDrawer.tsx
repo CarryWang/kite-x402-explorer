@@ -57,6 +57,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [importStatus, setImportStatus] = useState<{ message: string; invalid: number } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -450,6 +451,8 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             <Search size={14} color="var(--text-muted)" />
             <input
               type="text"
+              ref={searchInputRef}
+              aria-label="Search proof logs"
               placeholder="Search by service, endpoint, or txHash..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -464,7 +467,11 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
+                aria-label="Clear proof search"
+                onClick={() => {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                }}
                 style={{
                   background: 'none',
                   border: 'none',
