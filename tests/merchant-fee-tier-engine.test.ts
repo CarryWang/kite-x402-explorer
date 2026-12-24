@@ -33,6 +33,9 @@ describe('MerchantFeeTierEngine', () => {
   it('rejects invalid settlement amounts', () => {
     expect(() => engine.calculateFee(0, -1)).toThrow(/non-negative/);
     expect(() => engine.calculateFee(0, Number.NaN)).toThrow(/finite/);
+    expect(() => engine.calculateFee(0, Number.POSITIVE_INFINITY)).toThrow(/finite/);
+    expect(() => engine.calculateFee(-1, 100)).toThrow(/non-negative/);
+    expect(() => engine.calculateFee(Number.NaN, 100)).toThrow(/finite/);
   });
 
   it('rejects custom tiers with negative fees or oversized rebates', () => {
