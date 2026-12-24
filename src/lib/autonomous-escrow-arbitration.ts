@@ -3,6 +3,15 @@ import { isAddress, keccak256, stringToHex } from 'viem';
 export type EscrowStatus = 'funded' | 'released' | 'disputed' | 'resolved' | 'refunded';
 export type VoteVerdict = 'release_to_provider' | 'refund_to_buyer';
 
+const HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+const VOTE_VERDICTS: readonly VoteVerdict[] = ['release_to_provider', 'refund_to_buyer'];
+
+function assertBytes32(value: unknown, label: string): void {
+  if (typeof value !== 'string' || !HASH_PATTERN.test(value)) {
+    throw new Error(`${label} must be a 32-byte hex value`);
+  }
+}
+
 export interface EscrowContract {
   escrowId: string;
   buyer: `0x${string}`;
@@ -77,6 +86,7 @@ export function createEscrowContract(params: {
   if (params.escrowAmountWei <= 0n) {
     throw new Error('Escrow amount must be positive');
   }
+  assertBytes32(params.taskSpecHash, 'Task spec hash');
   const fundingInput = { ...params, arbiters: [...params.arbiters] };
   if (!verifyFunding?.(fundingInput)) {
     throw new Error('Verified escrow funding required');
@@ -131,6 +141,10 @@ export function openEscrowDispute(
   if (escrow.status !== 'funded') {
     throw new Error(`Cannot dispute escrow in status: ${escrow.status}`);
   }
+  if (typeof params.disputeReason !== 'string' || params.disputeReason.trim().length === 0) {
+    throw new Error('Dispute reason must not be empty');
+  }
+  assertBytes32(params.evidenceHash, 'Evidence hash');
   const isParty =
     escrow.buyer.toLowerCase() === params.initiator.toLowerCase() ||
     escrow.provider.toLowerCase() === params.initiator.toLowerCase();
@@ -185,6 +199,9 @@ export function castArbitrationVote(
   }
   if (dispute.escrowId !== escrow.escrowId || dispute.resolvedVerdict) {
     throw new Error('Dispute does not match escrow or is already resolved');
+  }
+  if (!VOTE_VERDICTS.includes(verdict)) {
+    throw new Error(`Invalid arbitration verdict: ${String(verdict)}`);
   }
   if (!verifyVote?.(escrow, dispute, arbiter, verdict)) {
     throw new Error('Verified arbiter vote required');
