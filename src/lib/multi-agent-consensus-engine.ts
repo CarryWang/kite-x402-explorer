@@ -219,29 +219,34 @@ export function evaluateConsensus(
     // 十六进制大小写不改变承诺字节，不能将同一结果拆成不同选票。
     const hash = c.resultHash.toLowerCase() as `0x${string}`;
     const list = votes.get(hash) ?? [];
-    list.push(c);
+    list.push({ ...c });
     votes.set(hash, list);
   }
 
-  // Find majority hash
-  let winningHash: `0x${string}` | undefined;
-  let winningList: AgentCommitment[] = [];
-  for (const list of votes.values()) {
-    if (list.length >= proposal.quorumThreshold) {
-      if (list.length > winningList.length) {
-        // 返回值保留首个获胜承诺的原编码，只将分组和比较按相同字节处理。
-        winningHash = list[0].resultHash;
-        winningList = list;
-      }
-    }
-  }
+  // Require an unambiguous majority that meets minNodes and cannot be tied or overtaken
+  // by remaining open node slots before the proposal deadline.
+  const rankedGroups = [...votes.values()].sort((a, b) => b.length - a.length);
+  const leadingList = rankedGroups[0] ?? [];
+  const runnerUpCount = rankedGroups[1]?.length ?? 0;
+  const remainingCapacity = isExpired
+    ? 0
+    : Math.max(0, proposal.maxNodes - proposal.commitments.length);
+
+  const hasUnambiguousQuorum =
+    proposal.commitments.length >= proposal.minNodes &&
+    leadingList.length >= proposal.quorumThreshold &&
+    leadingList.length > runnerUpCount + remainingCapacity;
+
+  // 返回值保留首个获胜承诺的原编码，只将分组和比较按相同字节处理。
+  const winningHash = hasUnambiguousQuorum ? leadingList[0].resultHash : undefined;
+  const winningList = hasUnambiguousQuorum ? leadingList : [];
 
   const payouts: Record<`0x${string}`, bigint> = {};
 
   if (winningHash && winningList.length >= proposal.quorumThreshold) {
     const agreeingNodes = winningList.map((c) => c.agentAddress);
     const dissentingNodes = proposal.commitments
-      .filter((c) => c.resultHash.toLowerCase() !== winningHash!.toLowerCase())
+      .filter((c) => c.resultHash.toLowerCase() !== winningHash.toLowerCase())
       .map((c) => c.agentAddress);
 
     // Compute total compute units among agreeing nodes for weighted distribution
@@ -271,6 +276,7 @@ export function evaluateConsensus(
     const updatedProposal: ConsensusProposal = {
       ...proposal,
       status: 'consensus_reached',
+      commitments: proposal.commitments.map((entry) => ({ ...entry })),
       winningHash,
     };
 
@@ -295,6 +301,7 @@ export function evaluateConsensus(
     const updatedProposal: ConsensusProposal = {
       ...proposal,
       status: 'consensus_failed',
+      commitments: proposal.commitments.map((entry) => ({ ...entry })),
     };
 
     return {
