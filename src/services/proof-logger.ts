@@ -41,8 +41,19 @@ function forStorage(record: PaymentProofRecord): PaymentProofRecord {
 
 /** Read existing v1 records, scrubbing legacy signatures even on a read-only visit. */
 export function getStoredProofs(): PaymentProofRecord[] {
+  return readProofSnapshot() ?? [];
+}
+
+// A failed read is safe to display as an empty list, but never safe to write back.
+function readProofSnapshot(): PaymentProofRecord[] | null {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    console.warn('Failed to read stored payment proofs from localStorage');
+    return null;
+  }
+  try {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -74,7 +85,8 @@ export function saveProof(
     timestamp?: string;
   }
 ): PaymentProofRecord | null {
-  const current = getStoredProofs();
+  const current = readProofSnapshot();
+  if (current === null) return null;
 
   const candidate = {
     ...proofData,
@@ -111,7 +123,10 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
     return { added: 0, skipped: 0, total: getStoredProofs().length };
   }
 
-  const current = getStoredProofs();
+  const current = readProofSnapshot();
+  if (current === null) {
+    return { added: 0, skipped: 0, total: 0, error: 'Failed to read existing proofs' };
+  }
   const existingIds = new Set(current.map((p) => p.id));
   const newRecords: PaymentProofRecord[] = [];
 
@@ -148,7 +163,8 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
  * Deletes a single proof record by ID.
  */
 export function deleteProof(id: string): void {
-  const current = getStoredProofs();
+  const current = readProofSnapshot();
+  if (current === null) return;
   const updated = current.filter((p) => p.id !== id);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
