@@ -451,7 +451,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   };
 
   return (
-    <div style={{ maxWidth: '1080px', margin: '0 auto' }}>
+    <div style={{ maxWidth: '1080px', margin: '0 auto', overflowWrap: 'anywhere' }}>
       <div style={{ marginBottom: '2rem', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', fontWeight: 800, marginBottom: '0.5rem' }}>
@@ -475,10 +475,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
       {/* Target Selector & Error Simulation Bar */}
       <div
-        className="glass-card"
+        className="glass-card playground-targets"
         style={{
           display: 'grid',
-          gridTemplateColumns: '1.2fr 1fr 1fr auto',
           gap: '1rem',
           alignItems: 'center',
           marginBottom: '1.5rem',
@@ -595,7 +594,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       />
 
       {/* 3-Step Interactive Process */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '2rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {/* Step 1 Card */}
         <div
           style={{
@@ -742,7 +741,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: '0.4rem' }}>
               PARSED 402 PAYMENT-REQUIRED HEADER
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem', fontSize: '0.8rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 12rem), 1fr))', gap: '0.75rem', fontSize: '0.8rem' }}>
               <div>
                 <span style={{ color: 'var(--text-muted)', display: 'block' }}>Network</span>
                 <code>{challengePayload.accepts[0].network}</code>

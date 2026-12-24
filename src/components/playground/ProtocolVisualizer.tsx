@@ -102,12 +102,12 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
         marginTop: '1.5rem',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
           <ShieldCheck size={18} color="var(--accent-cyan)" />
           <h4 style={{ fontSize: '1rem', fontWeight: 700 }}>Protocol Audit Trail & Cryptographic Verification</h4>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           {onOpenProofLogs && (
             <button
               onClick={onOpenProofLogs}
