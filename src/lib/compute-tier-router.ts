@@ -216,6 +216,20 @@ export function routeComputeRequest(
     };
   }
 
+  if (request.preferredTier !== undefined &&
+      (typeof request.preferredTier !== 'string' || !Object.hasOwn(tierSpecs, request.preferredTier))) {
+    return {
+      requestId: request.requestId,
+      isRoutable: false,
+      estimatedCostUnits: 0n,
+      baseCostUnits: 0n,
+      tokenCostUnits: 0n,
+      estimatedLatencyMs: 0,
+      fallbackTriggered: false,
+      rejectionReason: `Unsupported preferred compute tier: ${String(request.preferredTier)}`,
+    };
+  }
+
   // Determine starting preferred tier
   let targetTierOrder: ComputeTier[];
   if (request.preferredTier && tierSpecs[request.preferredTier]) {
