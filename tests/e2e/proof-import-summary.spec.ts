@@ -61,3 +61,44 @@ test('proof import distinguishes invalid entries, duplicate IDs and older record
   await expect(status).toHaveCount(0);
   expect(await storedIds()).not.toContain('new');
 });
+
+test('an unreadable receipt file can be retried without disturbing saved proofs', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Proofs/ }).click();
+  const drawer = page.getByRole('dialog');
+  const input = drawer.locator('input[type=file]');
+  const address = '0x' + '11'.repeat(20);
+  const upload = (id: string) => input.setInputFiles({
+    name: 'proof.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      id, timestamp: '2026-12-01T00:00:00Z', serviceName: 'weather', serviceDisplayName: 'Weather',
+      endpointPath: '/v1/weather', httpMethod: 'GET', network: 'eip155:2368', tokenSymbol: 'pieUSD',
+      tokenAddress: address, amountFormatted: '0.001 pieUSD', amountRaw: '1000000000000000',
+      payerAddress: address, payToAddress: address, status: 'simulated', responseStatus: 200,
+    })),
+  });
+  await upload('first');
+  await expect(drawer.getByRole('status')).toContainText('Imported 1');
+  const ids = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('kite_x402_proof_records_v1')!).map((row: { id: string }) => row.id));
+
+  // Fail just the next file read. The retry uses the browser's real reader.
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsText;
+    FileReader.prototype.readAsText = function () {
+      FileReader.prototype.readAsText = read;
+      queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
+    };
+  });
+  await upload('second');
+  await expect(drawer.getByRole('alert')).toContainText(/read.*file/i);
+  await expect(drawer.getByRole('status')).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  expect(await ids()).toEqual(['first']);
+
+  await upload('second');
+  await expect(drawer.getByRole('status')).toContainText('Imported 1');
+  await expect(drawer.getByRole('alert')).toHaveCount(0);
+  expect(await ids()).toEqual(['first', 'second']);
+});

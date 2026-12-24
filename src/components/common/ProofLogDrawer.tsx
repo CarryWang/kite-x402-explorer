@@ -65,6 +65,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [importStatus, setImportStatus] = useState<{ message: string; invalid: number } | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const searchInputRef = React.useRef<HTMLInputElement>(null);
@@ -79,9 +80,13 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Keep the File, but reset the input so selecting it again fires change even after a read error.
+    e.currentTarget.value = '';
     setImportStatus(null);
+    setReadFailed(false);
 
     const reader = new FileReader();
+    reader.onerror = () => setReadFailed(true);
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
@@ -120,10 +125,6 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
         }
       } catch (err) {
         alert('Invalid JSON file format: ' + String(err));
-      } finally {
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
       }
     };
     reader.readAsText(file);
@@ -385,6 +386,11 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           }}
         >
           {exportError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{exportError}</p>}
+          {readFailed && (
+            <p role="alert" style={{ color: 'var(--accent-rose)' }}>
+              Could not read the receipt file. Check that it is accessible and select it again.
+            </p>
+          )}
           {importStatus && (
             <div
               role="status"
