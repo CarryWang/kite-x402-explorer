@@ -18,6 +18,19 @@ interface PRSubmissionModalProps {
   yamlContent: string;
 }
 
+/**
+ * Picks a heredoc delimiter that cannot terminate the body early. A manifest
+ * description or body may contain a line equal to EOF/README_EOF; without a
+ * unique delimiter the remaining generated script would run as shell commands.
+ */
+function uniqueHeredocDelimiter(base: string, contents: readonly string[]): string {
+  const lines = new Set(contents.flatMap((content) => content.split(/\r?\n/)));
+  let delimiter = base;
+  let suffix = 2;
+  while (lines.has(delimiter)) delimiter = `${base}_${suffix++}`;
+  return delimiter;
+}
+
 export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   isOpen,
   onClose,
@@ -69,6 +82,8 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   const readmeContent = buildServiceReadme(manifest);
 
   // Contributors cannot push to gokite-ai/kite-x402-services, so the script works from a fork.
+  const yamlDelimiter = uniqueHeredocDelimiter('EOF', [yamlContent]);
+  const readmeDelimiter = uniqueHeredocDelimiter('README_EOF', [readmeContent]);
   const cliCommands = `# Requires the GitHub CLI, signed in (gh auth login).
 # Without it: fork gokite-ai/kite-x402-services on github.com, clone your fork, and push there.
 
@@ -83,12 +98,12 @@ git checkout -b add-service-${manifest.name} upstream/main
 
 # 3. Create service directory and paste service.yaml
 mkdir -p services/${manifest.name}
-cat << 'EOF' > services/${manifest.name}/service.yaml
+cat << '${yamlDelimiter}' > services/${manifest.name}/service.yaml
 ${yamlContent}
-EOF
+${yamlDelimiter}
 # The registry CI also requires a README.md next to service.yaml
-cat << 'README_EOF' > services/${manifest.name}/README.md
-${readmeContent}README_EOF
+cat << '${readmeDelimiter}' > services/${manifest.name}/README.md
+${readmeContent}${readmeDelimiter}
 git add services/${manifest.name}/README.md
 
 # 4. Commit and push to your fork
