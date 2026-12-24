@@ -13,7 +13,8 @@ export const GasSpikeAlertBadge: React.FC<GasSpikeAlertBadgeProps> = ({
 }) => {
   if (!Number.isFinite(currentGasGwei) || currentGasGwei < 0 ||
       !Number.isFinite(baselineGasGwei) || baselineGasGwei <= 0 ||
-      !Number.isFinite(anomalyThresholdPercent) || anomalyThresholdPercent < 0) {
+      !Number.isFinite(anomalyThresholdPercent) || anomalyThresholdPercent < 0 ||
+      !Number.isFinite(((currentGasGwei - baselineGasGwei) / baselineGasGwei) * 100)) {
     return <span>Gas data unavailable</span>;
   }
 
