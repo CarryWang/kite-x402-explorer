@@ -6,7 +6,7 @@ import type {ServiceHealthStatus} from '../src/types/health.ts';
 import type {ServiceManifest} from '../src/types/service.ts';
 
 const services = INITIAL_SERVICES.slice(0, 2);
-const cacheKey = 'kite_x402_health_cache_v1';
+const cacheKey = 'kite_x402_health_cache_v2';
 
 function setup(t: TestContext, blockedStorage = false) {
   let state: Record<string, ServiceHealthStatus> = {};

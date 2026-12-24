@@ -54,3 +54,14 @@ test('healthy and degraded services are both averaged', () => {
 test('no average is shown when every probe failed', () => {
   assert.equal(averageLatency([health('a', 'down', 3), health('b', 'down', 4500)]), '--');
 });
+
+test('the average excludes invalid samples, placeholders, stale results and probe errors', () => {
+  const ignored = [
+    health('unchecked', 'unprobed', 22), health('blocked', 'unavailable', 45), health('old', 'stale', 42),
+    health('invalid', 'healthy', Infinity), health('negative', 'healthy', -1),
+    health('missing', 'degraded', NaN), health('zero', 'healthy', 0),
+    {...health('invalid-http', 'degraded', 20), httpStatus: 503},
+  ];
+  assert.equal(averageLatency(ignored), '--');
+  assert.equal(averageLatency([...ignored, health('slow', 'degraded', 920)]), '920ms');
+});

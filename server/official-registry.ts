@@ -1,3 +1,4 @@
+import { REGISTRY_REFRESH_TIMEOUT_MS } from '../src/services/probe-timeouts.js';
 import {parseAndValidateManifest} from '../src/services/manifest-loader.js';
 import type {ServiceManifest} from '../src/types/service.js';
 
@@ -45,7 +46,7 @@ export class OfficialRegistry {
   private nextRefresh=0;
   private pending:Promise<RegistrySnapshot>|undefined;
   constructor(private readonly options:{fetcher?:typeof fetch;now?:()=>number;commit?:string;ttlMs?:number} = {}) {
-    if(options.commit && !/^[a-f0-9]{40}$/i.test(options.commit)) throw new Error('REGISTRY_COMMIT must be a full Git commit SHA');
+    if(options.commit !== undefined && !/^[a-f0-9]{40}$/i.test(options.commit)) throw new Error('REGISTRY_COMMIT must be a full Git commit SHA');
   }
   isReady(): boolean {
     return this.snapshot.registry.commit !== null && !this.snapshot.registry.stale;
@@ -59,7 +60,7 @@ export class OfficialRegistry {
   private async refresh():Promise<RegistrySnapshot> {
     const now=this.options.now ?? Date.now;
     const fetcher=this.options.fetcher ?? fetch;
-    const signal=AbortSignal.timeout(12000);
+    const signal=AbortSignal.timeout(REGISTRY_REFRESH_TIMEOUT_MS);
     this.nextRefresh=now()+30_000;
     try {
       let head = this.options.commit;

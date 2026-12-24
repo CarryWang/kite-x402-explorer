@@ -29,8 +29,10 @@ jobs:
         run: docker build -t kite-explorer:test .
       - name: Start production image without external network access
         run: docker run --detach --network none --name kite-explorer-smoke kite-explorer:test
-      - name: Verify production API and SPA
+      - name: Verify Demo production API and SPA
         run: docker exec -i kite-explorer-smoke node --input-type=module < scripts/smoke-production.mjs
+      - name: Verify pinned Official directory and recovery without external network access
+        run: docker run --rm --network none -i kite-explorer:test node --import tsx --input-type=module < scripts/smoke-official.mjs
       - name: Report packaged JavaScript and CSS sizes
         run: docker exec -i kite-explorer-smoke node --input-type=module < scripts/report-bundle-size.mjs
       - name: Show container logs on failure

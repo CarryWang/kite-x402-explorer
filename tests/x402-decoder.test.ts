@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodePaymentRequiredHeader } from '../src/lib/x402-decoder.js';
+import { decodePaymentRequiredHeader, formatTokenAmount } from '../src/lib/x402-decoder.js';
 
 // x402 SDKs base64-encode the UTF-8 bytes of the JSON challenge.
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64');
@@ -45,4 +45,21 @@ test('returns null for headers that are not base64 JSON or not valid UTF-8', () 
   } finally {
     console.error = quiet;
   }
+});
+
+test('formats token amounts with exact bigint decimals beyond floating point precision', () => {
+  // 23-decimal token: 10 ** 23 is not exactly representable as a JS number.
+  const amount = (123456789012345n * 10n ** 23n + 10n ** 19n).toString();
+  assert.equal(formatTokenAmount(amount, 23), '123456789012345.0001');
+  assert.equal(formatTokenAmount('1000000', 6), '1.0000');
+  assert.equal(formatTokenAmount('1000000000000000000', 18), '1.0000');
+  assert.equal(formatTokenAmount('42', 0), '42');
+});
+
+test('rejects invalid token amount inputs without formatting garbage', () => {
+  assert.equal(formatTokenAmount('-100', 18), '-100');
+  assert.equal(formatTokenAmount('1.5', 18), '1.5');
+  assert.equal(formatTokenAmount('100', -1), '100');
+  assert.equal(formatTokenAmount('100', 23.5), '100');
+  assert.equal(formatTokenAmount('100', 256), '100');
 });

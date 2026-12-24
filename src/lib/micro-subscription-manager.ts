@@ -134,8 +134,8 @@ export function validateSubscriptionPlan(plan: SubscriptionPlan): void {
   if (plan.baseCostWei < 0n) {
     throw new Error('Base plan cost cannot be negative');
   }
-  if (plan.includedUnits < 0) {
-    throw new Error('Included units cannot be negative');
+  if (!Number.isSafeInteger(plan.includedUnits) || plan.includedUnits < 0) {
+    throw new Error('Included units must be a non-negative safe integer');
   }
   if (plan.overageUnitPriceWei < 0n) {
     throw new Error('Overage unit price cannot be negative');
@@ -162,35 +162,42 @@ export function createSubscription(
     verifyInitialPayment?: (plan: SubscriptionPlan, subscriber: `0x${string}`) => boolean;
   }
 ): SubscriptionRecord {
-  validateSubscriptionPlan(plan);
+  // 校验、付款验证和安装使用同一份条款快照，回调不能改写本次订阅的价格或账期。
+  const terms = { ...plan };
+  const settings = options ? { ...options } : undefined;
+  validateSubscriptionPlan(terms);
 
   if (!isValidAddress(subscriber)) {
     throw new Error(`Invalid subscriber address: ${subscriber}`);
   }
-  if (subscriber.toLowerCase() === plan.provider.toLowerCase()) {
+  if (subscriber.toLowerCase() === terms.provider.toLowerCase()) {
     throw new Error('Subscriber cannot be identical to provider');
   }
-  const now = billingTime(options?.startTimestamp);
-  const periodEnd = billingTime(now + plan.periodDurationMs);
-  if (plan.baseCostWei > 0n && !options?.verifyInitialPayment?.(plan, subscriber)) {
+  const now = billingTime(settings?.startTimestamp);
+  const periodEnd = billingTime(now + terms.periodDurationMs);
+  const maxRetryAttempts = settings?.maxRetryAttempts ?? 3;
+  if (!Number.isSafeInteger(maxRetryAttempts) || maxRetryAttempts <= 0) {
+    throw new Error('Maximum renewal retry attempts must be a positive safe integer');
+  }
+  if (terms.baseCostWei > 0n && settings?.verifyInitialPayment?.({ ...terms }, subscriber) !== true) {
     throw new Error('Verified initial payment required before subscription activation');
   }
 
   return {
-    subscriptionId: `sub_${plan.planId}_${subscriber.slice(2, 10)}_${now}`,
-    planId: plan.planId,
+    subscriptionId: `sub_${terms.planId}_${subscriber.slice(2, 10)}_${now}`,
+    planId: terms.planId,
     subscriber,
-    provider: plan.provider,
+    provider: terms.provider,
     status: 'active',
     currentPeriodStart: now,
     currentPeriodEnd: periodEnd,
     periodUnitsConsumed: 0,
-    periodSpendWei: plan.baseCostWei,
+    periodSpendWei: terms.baseCostWei,
     lifetimeSettledWei: 0n,
     consecutiveFailedRenewals: 0,
-    maxRetryAttempts: options?.maxRetryAttempts ?? 3,
-    autoRenew: options?.autoRenew ?? true,
-    delegatedAuthSignature: options?.delegatedAuthSignature,
+    maxRetryAttempts,
+    autoRenew: settings?.autoRenew ?? true,
+    delegatedAuthSignature: settings?.delegatedAuthSignature,
   };
 }
 
@@ -232,18 +239,26 @@ export function recordSubscriptionUsage(
     };
   }
 
-  if (units <= 0 || !Number.isInteger(units)) {
+  if (units <= 0 || !Number.isSafeInteger(units)) {
     return {
       approved: false,
       chargeWei: 0n,
       remainingSpendCapWei: plan.maxSpendCapWei - subscription.periodSpendWei,
-      rejectionReason: 'Units requested must be a strictly positive integer',
+      rejectionReason: 'Units requested must be a strictly positive safe integer',
     };
   }
 
   // Calculate billable overage units
   const previouslyConsumed = subscription.periodUnitsConsumed;
   const newTotalUnits = previouslyConsumed + units;
+  if (!Number.isSafeInteger(newTotalUnits)) {
+    return {
+      approved: false,
+      chargeWei: 0n,
+      remainingSpendCapWei: plan.maxSpendCapWei - subscription.periodSpendWei,
+      rejectionReason: 'Total consumed units exceed the supported safe integer range',
+    };
+  }
 
   let billableOverageUnits = 0;
   if (previouslyConsumed >= plan.includedUnits) {
@@ -415,53 +430,58 @@ export function processSubscriptionRenewal(
   updatedSubscription: SubscriptionRecord;
   invoice: RenewalInvoice;
 } {
+  // 续费从已验证的订阅和套餐快照计价，验证回调不能改写账单金额或下一账期。
+  const currentSubscription = { ...subscription };
+  const currentPlan = { ...plan };
+  const paymentSuccess = options.paymentSuccess;
+  const secretKey = options.secretKey;
   const now = billingTime(options.currentTimestamp);
-  if (subscription.status !== 'active' || !subscription.autoRenew) {
+  if (currentSubscription.status !== 'active' || !currentSubscription.autoRenew) {
     throw new Error('Only active auto-renewing subscriptions can renew');
   }
-  if (now < subscription.currentPeriodEnd) {
+  if (now < currentSubscription.currentPeriodEnd) {
     throw new Error('Subscription renewal is not due');
   }
-  assertSubscriptionPlan(subscription, plan);
-  const nextPeriodEnd = options.paymentSuccess
-    ? billingTime(subscription.currentPeriodEnd + billingTime(plan.periodDurationMs))
-    : subscription.currentPeriodEnd;
-  if (options.paymentSuccess && plan.periodDurationMs === 0) {
+  assertSubscriptionPlan(currentSubscription, currentPlan);
+  const nextPeriodEnd = paymentSuccess
+    ? billingTime(currentSubscription.currentPeriodEnd + billingTime(currentPlan.periodDurationMs))
+    : currentSubscription.currentPeriodEnd;
+  if (paymentSuccess && currentPlan.periodDurationMs === 0) {
     throw new RangeError('Billing period duration must be positive');
   }
-  if (options.paymentSuccess && !options.verifyPayment?.(subscription, subscription.periodSpendWei)) {
+  if (paymentSuccess && options.verifyPayment?.({ ...currentSubscription }, currentSubscription.periodSpendWei) !== true) {
     throw new Error('Payment verification required before renewal');
   }
-  const invoiceId = `inv_${subscription.subscriptionId}_${subscription.currentPeriodEnd}`;
-  const totalAmountWei = subscription.periodSpendWei;
-  const unitsUsed = subscription.periodUnitsConsumed;
+  const invoiceId = `inv_${currentSubscription.subscriptionId}_${currentSubscription.currentPeriodEnd}`;
+  const totalAmountWei = currentSubscription.periodSpendWei;
+  const unitsUsed = currentSubscription.periodUnitsConsumed;
 
   const settlementDigest = generateRenewalDigest(
-    subscription.subscriptionId,
-    subscription.currentPeriodStart,
-    subscription.currentPeriodEnd,
+    currentSubscription.subscriptionId,
+    currentSubscription.currentPeriodStart,
+    currentSubscription.currentPeriodEnd,
     totalAmountWei,
     unitsUsed,
-    options.secretKey
+    secretKey
   );
 
-  if (options.paymentSuccess) {
+  if (paymentSuccess) {
     const updatedSubscription: SubscriptionRecord = {
-      ...subscription,
+      ...currentSubscription,
       status: 'active',
-      currentPeriodStart: subscription.currentPeriodEnd,
+      currentPeriodStart: currentSubscription.currentPeriodEnd,
       currentPeriodEnd: nextPeriodEnd,
       periodUnitsConsumed: 0,
-      periodSpendWei: plan.baseCostWei,
-      lifetimeSettledWei: subscription.lifetimeSettledWei + totalAmountWei,
+      periodSpendWei: currentPlan.baseCostWei,
+      lifetimeSettledWei: currentSubscription.lifetimeSettledWei + totalAmountWei,
       consecutiveFailedRenewals: 0,
     };
 
     const invoice: RenewalInvoice = {
       invoiceId,
-      subscriptionId: subscription.subscriptionId,
-      periodStart: subscription.currentPeriodStart,
-      periodEnd: subscription.currentPeriodEnd,
+      subscriptionId: currentSubscription.subscriptionId,
+      periodStart: currentSubscription.currentPeriodStart,
+      periodEnd: currentSubscription.currentPeriodEnd,
       totalAmountWei,
       unitsUsed,
       settlementDigest,
@@ -471,20 +491,20 @@ export function processSubscriptionRenewal(
 
     return { updatedSubscription, invoice };
   } else {
-    const failedAttempts = subscription.consecutiveFailedRenewals + 1;
-    const isNowDelinquent = failedAttempts >= subscription.maxRetryAttempts;
+    const failedAttempts = currentSubscription.consecutiveFailedRenewals + 1;
+    const isNowDelinquent = failedAttempts >= currentSubscription.maxRetryAttempts;
 
     const updatedSubscription: SubscriptionRecord = {
-      ...subscription,
-      status: isNowDelinquent ? 'delinquent' : subscription.status,
+      ...currentSubscription,
+      status: isNowDelinquent ? 'delinquent' : currentSubscription.status,
       consecutiveFailedRenewals: failedAttempts,
     };
 
     const invoice: RenewalInvoice = {
       invoiceId,
-      subscriptionId: subscription.subscriptionId,
-      periodStart: subscription.currentPeriodStart,
-      periodEnd: subscription.currentPeriodEnd,
+      subscriptionId: currentSubscription.subscriptionId,
+      periodStart: currentSubscription.currentPeriodStart,
+      periodEnd: currentSubscription.currentPeriodEnd,
       totalAmountWei,
       unitsUsed,
       settlementDigest,

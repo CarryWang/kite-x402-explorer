@@ -1,22 +1,66 @@
 import type { PaymentProofRecord } from '../types/proof.js';
-import { isProofRecord } from '../lib/proof-schema.js';
+import { isProofRecord, proofTextFields } from '../lib/proof-schema.js';
 
 const STORAGE_KEY = 'kite_x402_proof_records_v1';
 type ProofUpdateListener = (proofs: PaymentProofRecord[]) => void;
 const listeners: Set<ProofUpdateListener> = new Set();
 let storageWindow: Window | null = null;
 
-/**
- * Retrieves all stored payment proof records from local storage.
- */
+export const MAX_STORED_PROOFS = 100;
+
+// Raw challenges, responses and extensions can echo the entire signed header.
+// Only validated scalar metadata and the unsigned authorization belong in the log.
+const storedFields = [...proofTextFields, 'responseStatus', 'source', 'txHash', 'eip3009Details'] as const;
+const authorizationFields = ['from', 'to', 'value', 'validAfter', 'validBefore', 'nonce'] as const;
+
+function hasExtraKeys(value: unknown, fields: readonly string[]): boolean {
+  return !!value && typeof value === 'object' && Object.keys(value).some(key => !fields.includes(key));
+}
+
+function hasPrivateFields(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  return hasExtraKeys(value, storedFields) ||
+    ('eip3009Details' in value && hasExtraKeys(value.eip3009Details, authorizationFields));
+}
+
+function pick<T extends object, K extends keyof T>(record: T, fields: readonly K[]): Pick<T, K> {
+  const result = {} as Pick<T, K>;
+  for (const key of fields) {
+    if (record[key] !== undefined) result[key] = record[key];
+  }
+  return result;
+}
+
+function forStorage(record: PaymentProofRecord): PaymentProofRecord {
+  const clean = pick(record, storedFields);
+  if (record.eip3009Details) {
+    clean.eip3009Details = pick(record.eip3009Details, authorizationFields);
+  }
+  return clean;
+}
+
+/** Read existing v1 records, scrubbing legacy signatures even on a read-only visit. */
 export function getStoredProofs(): PaymentProofRecord[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isProofRecord).slice(0, 100) : [];
-  } catch (err) {
-    console.warn('Failed to parse stored payment proofs from localStorage', err);
+    if (!Array.isArray(parsed)) return [];
+    const proofs = parsed.filter(isProofRecord).slice(0, MAX_STORED_PROOFS).map(forStorage);
+    if (parsed.some(hasPrivateFields)) {
+      try {
+        // Do not replace a newer snapshot written by another tab during migration.
+        if (localStorage.getItem(STORAGE_KEY) === raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(proofs));
+        }
+      } catch {
+        // Never fall back to exposing signatures if storage is read-only. Retry on the next read.
+        console.warn('Could not remove legacy authorization data from proof storage');
+      }
+    }
+    return proofs;
+  } catch {
+    console.warn('Failed to read stored payment proofs from localStorage');
     return [];
   }
 }
@@ -29,30 +73,30 @@ export function saveProof(
     id?: string;
     timestamp?: string;
   }
-): PaymentProofRecord {
+): PaymentProofRecord | null {
   const current = getStoredProofs();
 
-  const newRecord: PaymentProofRecord = {
+  const candidate = {
     ...proofData,
     id: proofData.id || `prf_${Math.random().toString(36).substring(2, 8)}_${Date.now().toString(36)}`,
     timestamp: proofData.timestamp || new Date().toISOString(),
   };
 
-  // Prepend new record, cap at 100 items to avoid quota issues
-  const updated = [newRecord, ...current].slice(0, 100);
+  if (!isProofRecord(candidate)) throw new Error('Invalid payment proof');
+  const newRecord = forStorage(candidate);
+  const updated = [newRecord, ...current].slice(0, MAX_STORED_PROOFS);
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to write payment proof to localStorage', err);
+    // 写入未提交时不能向订阅者发布不存在的回执，也不能返回已保存的记录。
+    return null;
   }
 
   notifyListeners(updated);
   return newRecord;
 }
-
-/** At most this many records are kept; the oldest are dropped first. */
-export const MAX_STORED_PROOFS = 100;
 
 const newestFirst = (a: PaymentProofRecord, b: PaymentProofRecord) => Date.parse(b.timestamp) - Date.parse(a.timestamp);
 
@@ -62,7 +106,7 @@ const newestFirst = (a: PaymentProofRecord, b: PaymentProofRecord) => Date.parse
  * importing old receipts never pushes out newer local ones. `skipped` counts new records that
  * were not kept because they are older than all retained records.
  */
-export function importProofs(incoming: PaymentProofRecord[]): { added: number; skipped: number; total: number } {
+export function importProofs(incoming: PaymentProofRecord[]): { added: number; skipped: number; total: number; error?: string } {
   if (!incoming || incoming.length === 0) {
     return { added: 0, skipped: 0, total: getStoredProofs().length };
   }
@@ -74,7 +118,7 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
   for (const record of incoming) {
     if (!isProofRecord(record)) continue;
     if (!existingIds.has(record.id)) {
-      newRecords.push(record);
+      newRecords.push(forStorage(record));
       existingIds.add(record.id);
     }
   }
@@ -90,6 +134,8 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (err) {
       console.error('Failed to write imported proofs to localStorage', err);
+      // 导入结果只在存储提交成功后才算已加入，失败时保留现有列表并报告错误。
+      return { added: 0, skipped: 0, total: current.length, error: 'Failed to persist imported proofs' };
     }
     notifyListeners(updated);
     return { added, skipped, total: updated.length };
@@ -135,7 +181,7 @@ function handleProofStorageChange(event: StorageEvent): void {
   } catch {
     return;
   }
-  // 跨页事件只重读当前有效记录；不采用可能过时的newValue，也不回写产生循环。
+  // Read the latest snapshot, never the stale event payload. Clean records need no write.
   notifyListeners(getStoredProofs());
 }
 

@@ -9,6 +9,18 @@ const facilitatorEndpoint = FACILITATOR_URL + '/supported';
 const MAX_CONCURRENT_PROBES = 4;
 let activeProbes = 0;
 
+function parseJsonBody(body: Buffer): unknown {
+  try {
+    return JSON.parse(body.toString());
+  } catch {
+    return null;
+  }
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export async function probeRegisteredService(
   serviceName: string,
   config: ServerConfig,
@@ -60,22 +72,30 @@ export async function probeRegisteredService(
     }
     const health = healthRequest.value;
     const supported = facilitatorRequest.value;
-    const data = JSON.parse(health.body.toString());
-    const capabilities = JSON.parse(supported.body.toString());
+    const data = parseJsonBody(health.body);
+    const capabilities = parseJsonBody(supported.body);
+    const healthData = isJsonObject(data) ? data : null;
+    // An invalid 2xx health payload is not evidence of a live service; keep it unavailable.
+    if (!healthData && health.status >= 200 && health.status < 300) {
+      return unavailable(502, 'upstream_error');
+    }
     const expectedAsset = KITE_CHAINS[service.network].assetAddress;
-    const networkMatched = data.network === service.network;
-    const assetMatched = typeof data.asset === 'string' && data.asset.toLowerCase() === expectedAsset.toLowerCase();
-    const facilitatorReachable = supported.status === 200 && Array.isArray(capabilities.kinds) && capabilities.kinds.some(
-      (kind: {network?: string; scheme?: string; x402Version?: number}) =>
+    const network = typeof healthData?.network === 'string' ? healthData.network : null;
+    const asset = typeof healthData?.asset === 'string' ? healthData.asset : null;
+    const networkMatched = healthData?.network === service.network;
+    const assetMatched = asset !== null && asset.toLowerCase() === expectedAsset.toLowerCase();
+    // A reachable upstream with a malformed/failed facilitator response is still observed,
+    // with facilitatorReachable false, instead of turning the whole probe unavailable.
+    const kinds = isJsonObject(capabilities) && Array.isArray(capabilities.kinds) ? capabilities.kinds : [];
+    const facilitatorReachable = supported.status === 200 && kinds.some(
+      (kind: unknown) => isJsonObject(kind) &&
         kind.network === service.network && kind.scheme === 'exact' && kind.x402Version === 2);
     return {
       status: health.status >= 200 && health.status < 300 ? 200 : 502,
       result: {
         kind:'observed', source:'live', serviceName, checkedAt:new Date().toISOString(), endpoint,
         httpStatus:health.status,
-        network:typeof data.network === 'string' ? data.network : null,
-        asset:typeof data.asset === 'string' ? data.asset : null,
-        networkMatched, assetMatched, facilitatorReachable,
+        network, asset, networkMatched, assetMatched, facilitatorReachable,
       },
     };
   } catch {

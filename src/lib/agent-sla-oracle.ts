@@ -69,6 +69,22 @@ export class AgentSLAOracle {
    * Registers or updates an SLA specification for an agent service.
    */
   public registerSLASpec(spec: SLASpec): void {
+    if (!spec || typeof spec !== 'object') {
+      throw new TypeError('SLA spec must be an object');
+    }
+    if (typeof spec.provider !== 'string' || spec.provider.trim() === '' ||
+        typeof spec.serviceId !== 'string' || spec.serviceId.trim() === '') {
+      throw new Error('SLA provider and serviceId must be non-empty strings');
+    }
+    if (!Number.isFinite(spec.minUptimePercent) || spec.minUptimePercent < 0 || spec.minUptimePercent > 100 ||
+        !Number.isFinite(spec.maxP95LatencyMs) || spec.maxP95LatencyMs < 0 ||
+        !Number.isFinite(spec.maxErrorRatePercent) || spec.maxErrorRatePercent < 0 || spec.maxErrorRatePercent > 100) {
+      throw new RangeError('SLA thresholds must use finite percentages from 0 to 100 and a non-negative latency limit');
+    }
+    if (!Number.isFinite(spec.stakedCollateralKite) || spec.stakedCollateralKite < 0 ||
+        !Number.isFinite(spec.penaltyPerBreachKite) || spec.penaltyPerBreachKite < 0) {
+      throw new RangeError('SLA collateral and breach penalty must be finite non-negative numbers');
+    }
     this.slaConfigs.set(spec.serviceId, { ...spec });
     if (!this.heartbeats.has(spec.serviceId)) {
       this.heartbeats.set(spec.serviceId, []);
@@ -79,6 +95,22 @@ export class AgentSLAOracle {
    * Records an authenticated telemetry heartbeat ping.
    */
   public recordHeartbeat(ping: AgentHeartbeat): void {
+    if (!ping || typeof ping !== 'object') {
+      throw new TypeError('Heartbeat must be an object');
+    }
+    if (typeof ping.serviceId !== 'string' || ping.serviceId.trim() === '') {
+      throw new Error('Heartbeat serviceId must be a non-empty string');
+    }
+    if (typeof ping.latencyMs !== 'number' || !Number.isFinite(ping.latencyMs) || ping.latencyMs < 0) {
+      throw new RangeError('Heartbeat latency must be a finite non-negative number');
+    }
+    if (!Number.isInteger(ping.statusCode) || ping.statusCode < 100 || ping.statusCode > 599) {
+      throw new RangeError('Heartbeat status code must be an integer between 100 and 599');
+    }
+    if (!Number.isSafeInteger(ping.timestamp) || ping.timestamp < 0 ||
+        !Number.isSafeInteger(ping.blockNumber) || ping.blockNumber < 0) {
+      throw new RangeError('Heartbeat timestamp and block number must be non-negative safe integers');
+    }
     const list = this.heartbeats.get(ping.serviceId) || [];
     // 保留观测时的记录，调用方复用对象不能改写历史 SLA 计算依据。
     list.push({ ...ping });
@@ -117,8 +149,8 @@ export class AgentSLAOracle {
 
     const latencies = pings.map((p) => p.latencyMs).sort((a, b) => a - b);
     const avgLatencyMs = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
-    const p95Idx = Math.floor(latencies.length * 0.95);
-    const p95LatencyMs = latencies[Math.min(p95Idx, latencies.length - 1)];
+    const p95Idx = Math.min(Math.ceil(latencies.length * 0.95) - 1, latencies.length - 1);
+    const p95LatencyMs = latencies[p95Idx];
 
     let isCompliant = true;
     if (spec) {

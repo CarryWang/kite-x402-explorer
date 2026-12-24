@@ -1,8 +1,10 @@
 import type { ServiceManifest } from '../types/service.js';
 import type { ServiceHealthStatus } from '../types/health.js';
-import {isProbeResult} from '../types/probe.js';
+import { OUTBOUND_TIMEOUT_MS, REGISTRY_REFRESH_TIMEOUT_MS } from './probe-timeouts.js';
+import {isProbeResult, isProbeTimestamp} from '../types/probe.js';
 
-const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v1';
+// v1 mapped both probe errors and observed endpoint failures to 'down'.
+const HEALTH_CACHE_KEY = 'kite_x402_health_cache_v2';
 const MAX_CONCURRENT_PROBES = 4;
 const waitingForSlot: (() => void)[] = [];
 let activeProbes = 0;
@@ -27,16 +29,33 @@ function observedStatus(verified: boolean, latencyMs: number): 'healthy' | 'degr
 }
 
 /** Failed or unverified probes never become successful simulated observations. */
-export async function probeServiceHealth(service: ServiceManifest, signal?: AbortSignal): Promise<ServiceHealthStatus> {
+export async function probeServiceHealth(
+  service: ServiceManifest,
+  signal?: AbortSignal,
+  source: DirectorySource = null,
+): Promise<ServiceHealthStatus> {
   signal?.throwIfAborted();
   if (activeProbes >= MAX_CONCURRENT_PROBES) {
-    await new Promise<void>(resolve => waitingForSlot.push(resolve));
+    await new Promise<void>((resolve, reject) => {
+      const resume = () => {
+        signal?.removeEventListener('abort', cancel);
+        resolve();
+      };
+      const cancel = () => {
+        waitingForSlot.splice(waitingForSlot.indexOf(resume), 1);
+        reject(signal?.reason);
+      };
+      waitingForSlot.push(resume);
+      signal?.addEventListener('abort', cancel, {once:true});
+    });
   } else {
     activeProbes++;
   }
   try {
     signal?.throwIfAborted();
-    return await requestProbe(service, signal);
+    // Only Demo can skip registry work. Health and facilitator requests run in parallel.
+    const registryMs = source === 'demo' ? 0 : REGISTRY_REFRESH_TIMEOUT_MS;
+    return await requestProbe(service, registryMs + OUTBOUND_TIMEOUT_MS + 1_500, signal);
   } finally {
     const next = waitingForSlot.shift();
     if (next) next();
@@ -44,12 +63,12 @@ export async function probeServiceHealth(service: ServiceManifest, signal?: Abor
   }
 }
 
-async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Promise<ServiceHealthStatus> {
+async function requestProbe(service: ServiceManifest, timeoutMs: number, signal?: AbortSignal): Promise<ServiceHealthStatus> {
   const started = performance.now();
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, {once:true});
-  const timeout = setTimeout(() => controller.abort(), 4500);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const base = {serviceName:service.name, networkMatched:false, assetMatched:false,
     facilitatorReachable:false, lastCheckedAt:new Date().toISOString(),
     endpointChecked:'/healthz'};
@@ -64,7 +83,7 @@ async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Pro
       const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
       if (contentType !== 'application/json' && !contentType?.endsWith('+json')) {
         controller.abort();
-        return {...base,status:'down',httpStatus:response.status,
+        return {...base,status:'unavailable',httpStatus:response.status,
           latencyMs:Math.max(1,Math.round(performance.now()-started)),
           details:'Probe failed with HTTP ' + response.status};
       }
@@ -73,15 +92,18 @@ async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Pro
     const latencyMs = Math.max(1,Math.round(performance.now()-started));
     if (!isProbeResult(data) || data.serviceName !== service.name ||
         (data.kind === 'observed' && data.endpoint !== base.endpointChecked)) {
-      return {...base,status:'down',httpStatus:response.status,latencyMs,
+      return {...base,status:'unavailable',httpStatus:response.status,latencyMs,
         details:response.ok ? 'Invalid or mismatched probe result' : 'Probe failed with HTTP ' + response.status};
     }
-    if (data.kind === 'unavailable') return {...base,status:'down',httpStatus:response.status,latencyMs,
+    if (data.kind === 'unavailable') return {...base,status:'unavailable',httpStatus:response.status,latencyMs,
       lastCheckedAt:data.checkedAt,details:'Probe unavailable: ' + data.reason.replaceAll('_',' ')};
-    if (!response.ok || data.httpStatus < 200 || data.httpStatus >= 300) {
-      const httpStatus = data.httpStatus >= 200 && data.httpStatus < 300 ? response.status : data.httpStatus;
-      return {...base,status:'down',httpStatus,latencyMs,lastCheckedAt:data.checkedAt,
-        details:'Probe failed with HTTP ' + httpStatus};
+    if (data.httpStatus < 200 || data.httpStatus >= 300) {
+      return {...base,status:'down',httpStatus:data.httpStatus,latencyMs,lastCheckedAt:data.checkedAt,
+        details:'Service returned HTTP ' + data.httpStatus};
+    }
+    if (!response.ok) {
+      return {...base,status:'unavailable',httpStatus:response.status,latencyMs,
+        details:'Probe failed with HTTP ' + response.status};
     }
     const networkMatched = data.network === service.network && data.networkMatched === true;
     const assetMatched = typeof data.asset === 'string' &&
@@ -94,7 +116,7 @@ async function requestProbe(service: ServiceManifest, signal?: AbortSignal): Pro
       details:healthy ? (status === 'healthy' ? 'Live service and facilitator checks passed' : 'Live checks passed with high latency')
         : 'Live network, asset or facilitator verification is missing or failed'};
   } catch {
-    return {...base,status:'down',httpStatus:failedHttpStatus,latencyMs:Math.max(1,Math.round(performance.now()-started)),
+    return {...base,status:'unavailable',httpStatus:failedHttpStatus,latencyMs:Math.max(1,Math.round(performance.now()-started)),
       details:failedHttpStatus === null ? 'Live probe unavailable, invalid or timed out' : 'Probe failed with HTTP ' + failedHttpStatus};
   } finally {
     clearTimeout(timeout);
@@ -122,7 +144,7 @@ export async function batchProbeServices(
   const results: CachedHealth[] = [];
   const workers = Array.from({length:Math.min(MAX_CONCURRENT_PROBES, snapshot.length)}, async () => {
     for (const [index, service] of entries) {
-      const result = await probeServiceHealth(service, signal);
+      const result = await probeServiceHealth(service, signal, source);
       results[index] = {...result, targetKey: healthTargetKey(service, source)};
     }
   });
@@ -147,9 +169,12 @@ function isCachedHealthStatus(service: ServiceManifest, source: DirectorySource,
   if (typeof entry.latencyMs !== 'number' || !Number.isSafeInteger(entry.latencyMs) || entry.latencyMs < 1 ||
       typeof entry.networkMatched !== 'boolean' || typeof entry.assetMatched !== 'boolean' ||
       typeof entry.facilitatorReachable !== 'boolean' ||
-      typeof entry.lastCheckedAt !== 'string' || !Number.isFinite(Date.parse(entry.lastCheckedAt)) ||
+      !isProbeTimestamp(entry.lastCheckedAt) ||
       (entry.details !== undefined && typeof entry.details !== 'string')) return false;
-  if (entry.status === 'down') return !entry.networkMatched && !entry.assetMatched && !entry.facilitatorReachable;
+  if (entry.status === 'unavailable' || entry.status === 'down') {
+    if (entry.networkMatched || entry.assetMatched || entry.facilitatorReachable) return false;
+    return entry.status === 'unavailable' || (code !== null && (code < 200 || code >= 300));
+  }
   const verified = entry.networkMatched && entry.assetMatched && entry.facilitatorReachable;
   return code !== null && code >= 200 && code < 300 && entry.status === observedStatus(verified, entry.latencyMs);
 }
@@ -244,7 +269,7 @@ export function createHealthRefreshController(
       for (const service of snapshot) requests.set(service.name, token);
       publish();
       try {
-        const observations = await Promise.all(snapshot.map(service => probeServiceHealth(service, token.signal)));
+        const observations = await Promise.all(snapshot.map(service => probeServiceHealth(service, token.signal, source)));
         if (!active || batch !== token) return;
         observations.forEach((result, index) => accept(snapshot[index], token, result));
         if (source) cacheHealthMap(owner, health);
@@ -268,7 +293,7 @@ export function createHealthRefreshController(
       requests.set(snapshot.name, request);
       cacheOwner = owner;
       try {
-        const result = await probeServiceHealth(snapshot, request.signal);
+        const result = await probeServiceHealth(snapshot, request.signal, source);
         if (accept(snapshot, request, result)) {
           if (source) cacheHealthMap(owner, health);
           publish();

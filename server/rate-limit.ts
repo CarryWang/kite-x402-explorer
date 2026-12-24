@@ -11,6 +11,11 @@ export function createRequestRateLimiter(
   { peerLimit, processLimit }: RateLimits,
   now = () => performance.now(),
 ): RequestHandler {
+  if (!Number.isSafeInteger(peerLimit) || peerLimit <= 0 ||
+      !Number.isSafeInteger(processLimit) || processLimit <= 0) {
+    throw new RangeError('Rate limits must be positive integers');
+  }
+
   let windowEndsAt = 0;
   let totalRequests = 0;
   const requestsByPeer = new Map<string, number>();

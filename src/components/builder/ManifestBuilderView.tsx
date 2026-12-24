@@ -7,7 +7,8 @@ import type {
   HttpMethod,
   ServiceEndpoint,
 } from '../../types/service.js';
-import { validateServiceManifest, type ValidationResult } from '../../services/schema-validator.js';
+import { validateSubmission } from '../../lib/registry-submission.js';
+import type { ValidationResult } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
 import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
 import { BaseUrlField } from './BaseUrlField.js';
@@ -190,6 +191,9 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onAddToDirectory,
 }) => {
   const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
+  // Keep unfinished JSON with its editor across deletions and path edits, outside service.yaml.
+  const [endpointKeys, setEndpointKeys] = useState(() => formData.endpoints.map((_, index) => index));
+  const nextEndpointKey = React.useRef(endpointKeys.length);
   const [isPrModalOpen, setIsPrModalOpen] = useState(false);
 
   // Convert current form data to YAML
@@ -203,7 +207,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   // Live schema validation
   const validationResult = useMemo(() => {
-    return validateServiceManifest(formData);
+    return validateSubmission(formData);
   }, [formData]);
 
   // 实例前缀让可见标签始终关联本表单字段；增删端点后不能指向另一行。
@@ -211,6 +215,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   const handleApplyTemplate = (key: string) => {
     if (TEMPLATES[key]) {
+      setEndpointKeys(TEMPLATES[key].data.endpoints.map(() => nextEndpointKey.current++));
       setFormData(JSON.parse(JSON.stringify(TEMPLATES[key].data)));
     }
   };
@@ -229,6 +234,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   // Endpoint helpers
   const handleAddEndpoint = () => {
+    const key = nextEndpointKey.current++;
+    setEndpointKeys(keys => [...keys, key]);
     setFormData((prev) => {
       // 与实际追加使用同一份最新表单，避免按旧数量生成已占用路径。
       const newEp: ServiceEndpoint = {
@@ -243,6 +250,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   const handleRemoveEndpoint = (index: number) => {
     if (formData.endpoints.length <= 1) return;
+    setEndpointKeys(keys => keys.filter((_, i) => i !== index));
     setFormData((prev) => ({
       ...prev,
       endpoints: prev.endpoints.filter((_, i) => i !== index),
@@ -648,7 +656,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               {formData.endpoints.map((ep, idx) => (
                 <div
                   className="builder-endpoint"
-                  key={idx}
+                  key={endpointKeys[idx]}
                   role="group"
                   aria-label={`Endpoint ${idx + 1}`}
                   style={{

@@ -6,6 +6,8 @@
 
 export type GasSpeedTier = 'SLOW' | 'STANDARD' | 'FAST' | 'INSTANT';
 
+const GAS_SPEED_TIERS: readonly GasSpeedTier[] = ['SLOW', 'STANDARD', 'FAST', 'INSTANT'];
+
 export interface GasPriceRecommendation {
   network: string;
   speed: GasSpeedTier;
@@ -92,8 +94,11 @@ export class AgentGasStationOracle {
     if (typeof gasLimit !== 'bigint' || gasLimit < 0n || !Number.isFinite(nativeTokenPriceUsd) || nativeTokenPriceUsd < 0) {
       throw new RangeError('Gas limit and native price must be nonnegative finite inputs');
     }
+    if (!GAS_SPEED_TIERS.includes(speed)) {
+      throw new RangeError('Unsupported gas speed tier: ' + String(speed));
+    }
     const recs = this.getRecommendations(network);
-    const tier = recs.find((r) => r.speed === speed) ?? recs[1];
+    const tier = recs.find((r) => r.speed === speed)!;
 
     const maxFeeGwei = BigInt(tier.maxFeePerGasGwei);
     const totalGasWei = gasLimit * maxFeeGwei * 1_000_000_000n;

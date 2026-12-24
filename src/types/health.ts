@@ -2,7 +2,7 @@
  * Type definitions for Service Health Probing & Latency Monitoring.
  */
 
-export type HealthStatusType = 'healthy' | 'degraded' | 'down' | 'unprobed';
+export type HealthStatusType = 'healthy' | 'degraded' | 'down' | 'unavailable' | 'stale' | 'unprobed';
 
 export interface ServiceHealthStatus {
   serviceName: string;

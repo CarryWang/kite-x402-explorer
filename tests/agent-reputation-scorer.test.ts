@@ -45,4 +45,17 @@ describe('AgentReputationScorer', () => {
     });
     expect(report.tier === 'TRUSTED').toBe(false);
   });
+
+  it('reports an empty history with a score inside the STANDARD tier band', () => {
+    const report = AgentReputationScorer.calculateReputation({
+      agentAddress: '0xAgent005', totalExecutions: 0, successfulSettlements: 0,
+      failedSettlements: 0, disputeCount: 0, averageLatencyMs: 0,
+    });
+    expect(report.tier).toBe('STANDARD');
+    expect(report.score).toBeGreaterThanOrEqual(60);
+    expect(report.score).toBeLessThan(85);
+    expect(report.penaltyMultiplier).toBe(1.0);
+    expect(report.successRate).toBe(0);
+    expect(report.disputeRate).toBe(0);
+  });
 });

@@ -126,11 +126,19 @@ export function computeReceiptMerkleRoot(receiptHashes: `0x${string}`[]): `0x${s
 
 /**
  * Calculates net debit/credit balance for each participating agent across all receipts.
+ * Every receipt must settle in the same token: raw atomic amounts of different tokens
+ * cannot be netted against each other.
  */
 export function calculateNetBalances(receipts: BundledReceipt[]): Map<string, NetBalanceSummary> {
   const summaries = new Map<string, NetBalanceSummary>();
+  let tokenAddress: string | undefined;
 
   for (const receipt of receipts) {
+    if (tokenAddress === undefined) {
+      tokenAddress = receipt.tokenAddress.toLowerCase();
+    } else if (receipt.tokenAddress.toLowerCase() !== tokenAddress) {
+      throw new Error('All receipts must use the same token address to net balances');
+    }
     const payerKey = receipt.payer.toLowerCase();
     const recipientKey = receipt.recipient.toLowerCase();
 
@@ -421,23 +429,30 @@ export function executeSettlementBundle(
   settledNonceRegistry: Set<string>,
   confirmOnChainSettlement: (bundle: SettlementBundle, txHash: `0x${string}`) => boolean
 ): { settledBundle: SettlementBundle; newlySettledNonces: string[] } {
-  if (bundle.status !== 'pending') {
-    throw new Error(`Cannot settle bundle ${bundle.bundleId} with current status: ${bundle.status}`);
+  // Fix the bundle contents before validation or callbacks can observe them.
+  const snapshot = structuredClone(bundle);
+  if (snapshot.status !== 'pending') {
+    throw new Error(`Cannot settle bundle ${snapshot.bundleId} with current status: ${snapshot.status}`);
   }
   if (!txHash || !txHash.startsWith('0x') || txHash.length !== 66) {
     throw new Error(`Invalid settlement transaction hash: ${txHash}`);
   }
-  if (typeof confirmOnChainSettlement !== 'function' || !confirmOnChainSettlement(bundle, txHash)) {
+  if (typeof confirmOnChainSettlement !== 'function') {
     throw new Error('Trusted on-chain settlement confirmation is required');
   }
-  if (computeReceiptMerkleRoot(bundle.receipts.map(hashReceipt)).toLowerCase() !== bundle.merkleRoot.toLowerCase()) {
+  if (computeReceiptMerkleRoot(snapshot.receipts.map(hashReceipt)).toLowerCase() !== snapshot.merkleRoot.toLowerCase()) {
     throw new Error('Settlement bundle receipts do not match its Merkle root');
   }
 
   const newlySettledNonces: string[] = [];
+  const seenNonces = new Set<string>();
 
-  for (const receipt of bundle.receipts) {
+  for (const receipt of snapshot.receipts) {
     const scopedKey = `${receipt.payer.toLowerCase()}:${receipt.tokenAddress.toLowerCase()}:${receipt.nonce.toLowerCase()}`;
+    if (seenNonces.has(scopedKey)) {
+      throw new Error(`Duplicate nonce detected within bundle: ${receipt.nonce} for ${receipt.payer}`);
+    }
+    seenNonces.add(scopedKey);
     if (settledNonceRegistry.has(scopedKey)) {
       throw new Error(
         `Settlement replay detected: nonce ${receipt.nonce} already finalized on-chain for payer ${receipt.payer}`
@@ -446,8 +461,12 @@ export function executeSettlementBundle(
     newlySettledNonces.push(scopedKey);
   }
 
+  if (confirmOnChainSettlement(structuredClone(snapshot), txHash) !== true) {
+    throw new Error('Trusted on-chain settlement confirmation is required');
+  }
+
   const settledBundle: SettlementBundle = {
-    ...bundle,
+    ...snapshot,
     status: 'settled',
     settlementTxHash: txHash,
     settledAt: Date.now(),

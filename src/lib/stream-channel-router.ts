@@ -21,6 +21,7 @@ export interface StreamChannelState {
   recipient: `0x${string}`;
   currentNonce: number;
   totalCumulativeWei: bigint;
+  settledCumulativeWei: bigint;
   maxChannelCapacityWei: bigint;
   settlementThresholdWei: bigint;
   lastSettledAt: number;
@@ -57,6 +58,7 @@ export function openStreamChannel(
     recipient,
     currentNonce: 0,
     totalCumulativeWei: 0n,
+    settledCumulativeWei: 0n,
     maxChannelCapacityWei: capacityWei,
     settlementThresholdWei: thresholdWei,
     lastSettledAt: Date.now(),
@@ -111,7 +113,9 @@ export function allocateStreamTicket(
  */
 export function shouldTriggerCheckpoint(channel: StreamChannelState): boolean {
   if (!channel.isOpen) return false;
-  return channel.totalCumulativeWei >= channel.settlementThresholdWei;
+  // 只有上次结算后的新增累计额达到阈值才触发下一次 checkpoint，
+  // 避免已结算金额反复触发，同时保留通道 lifetime 累计额用于容量上限。
+  return channel.totalCumulativeWei - channel.settledCumulativeWei >= channel.settlementThresholdWei;
 }
 
 /**
@@ -139,7 +143,9 @@ export function closeOrSettleChannel(
 
   const updatedChannel: StreamChannelState = {
     ...channel,
-    totalCumulativeWei: isFullClose ? 0n : 0n,
+    // 结算不重置 lifetime 累计额：后续 ticket 的 cumulativeWei 保持单调，
+    // 且整个通道生命周期内的总支出仍受 maxChannelCapacityWei 限制。
+    settledCumulativeWei: channel.totalCumulativeWei,
     lastSettledAt: Date.now(),
     isOpen: !isFullClose,
   };

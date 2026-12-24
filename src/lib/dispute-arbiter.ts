@@ -98,7 +98,9 @@ export function formatDisputeDigest(claim: OptimisticDisputeClaim): {
 } {
   const now = Math.floor(Date.now() / 1000);
   const windowEnd = challengeWindowEnd(claim);
-  const remaining = windowEnd === null ? 0 : Math.max(0, windowEnd - now);
+  const remaining = windowEnd !== null && now >= claim.createdAtTimestamp && now <= windowEnd
+    ? windowEnd - now
+    : 0;
 
   return {
     disputeId: claim.disputeId,

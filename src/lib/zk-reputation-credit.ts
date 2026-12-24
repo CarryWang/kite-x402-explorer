@@ -32,6 +32,27 @@ export interface CreditEvaluationOptions {
   currentTimestamp?: number;
 }
 
+function isNonNegativeSafeInteger(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Credit balances are a closed ledger: utilized plus available must always equal
+ * the approved limit. Callers pass profiles between steps (and may persist them),
+ * so a stale or tampered balance must not authorize a draw above the limit.
+ */
+function assertCreditAccounting(profile: CreditLineProfile): void {
+  if (typeof profile.maxCreditLimitWei !== 'bigint' ||
+      typeof profile.utilizedCreditWei !== 'bigint' ||
+      typeof profile.availableCreditWei !== 'bigint' ||
+      profile.maxCreditLimitWei < 0n ||
+      profile.utilizedCreditWei < 0n ||
+      profile.availableCreditWei < 0n ||
+      profile.utilizedCreditWei + profile.availableCreditWei !== profile.maxCreditLimitWei) {
+    throw new Error('Credit profile accounting is inconsistent');
+  }
+}
+
 /**
  * Evaluates an agent's ZK reputation proof and computes their dynamic credit line.
  */
@@ -43,8 +64,9 @@ export function evaluateAgentCreditLine(
   proof = { ...proof };
   const currentTimestamp = options.currentTimestamp ?? Math.floor(Date.now() / 1000);
   const validScore = Number.isInteger(proof.reputationScore) && proof.reputationScore >= 0 && proof.reputationScore <= 1000;
-  const validWindow = Number.isSafeInteger(proof.issuedAtTimestamp) && Number.isSafeInteger(proof.expiresAtTimestamp)
+  const validWindow = isNonNegativeSafeInteger(proof.issuedAtTimestamp) && isNonNegativeSafeInteger(proof.expiresAtTimestamp)
     && proof.issuedAtTimestamp <= proof.expiresAtTimestamp
+    && isNonNegativeSafeInteger(currentTimestamp)
     && currentTimestamp >= proof.issuedAtTimestamp && currentTimestamp <= proof.expiresAtTimestamp;
   if (!validScore || !validWindow || options.verifyAttestation?.({ ...proof }) !== true) {
     return {
@@ -93,7 +115,10 @@ export function consumeCredit(
   profile: CreditLineProfile,
   invoiceAmountWei: bigint
 ): CreditLineProfile {
-  if (invoiceAmountWei < 0n) throw new Error('Credit amount must be non-negative');
+  if (typeof invoiceAmountWei !== 'bigint' || invoiceAmountWei < 0n) {
+    throw new Error('Credit amount must be a non-negative bigint');
+  }
+  assertCreditAccounting(profile);
   if (invoiceAmountWei === 0n) return profile;
   // 评估时有效的证明可能已过期；每次正额提款都须重新检查本地额度的有效状态。
   if (!profile.isEligibleForPostSettlement) throw new Error('Credit profile is not eligible');
@@ -125,7 +150,10 @@ export function settleCreditDebt(
   settledAmountWei: bigint
 ): CreditLineProfile {
   // 负数还款会反向增加债务；过期后的正额还款仍允许清偿原有余额。
-  if (settledAmountWei < 0n) throw new Error('Debt settlement amount must be non-negative');
+  if (typeof settledAmountWei !== 'bigint' || settledAmountWei < 0n) {
+    throw new Error('Debt settlement amount must be a non-negative bigint');
+  }
+  assertCreditAccounting(profile);
   const actualSettled = settledAmountWei > profile.utilizedCreditWei ? profile.utilizedCreditWei : settledAmountWei;
   const newUtilized = profile.utilizedCreditWei - actualSettled;
   const newAvailable = profile.maxCreditLimitWei - newUtilized;

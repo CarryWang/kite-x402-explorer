@@ -38,3 +38,13 @@ test('submission modal withholds the GitHub link, CLI script and PR body for an 
   assert.doesNotMatch(html, /git clone/);
   assert.doesNotMatch(html, /Manifest conforms to/);
 });
+
+test('submission modal blocks a base URL that swallows the endpoint path', () => {
+  const manifest = {...INITIAL_SERVICES[0], base_url:'https://api.example.com?preview'};
+  assert.equal(validateServiceManifest(manifest).valid, true);
+  const html = renderToStaticMarkup(React.createElement(PRSubmissionModal,{
+    isOpen:true, onClose:noop, manifest, yamlContent:'schema: 1',
+  }));
+  assert.ok(html.includes('Submission blocked'));
+  assert.doesNotMatch(html, /github\.com\/gokite-ai\/kite-x402-services\/new/);
+});

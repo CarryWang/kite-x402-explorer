@@ -16,8 +16,8 @@ export const P95LatencyTracker: React.FC<P95LatencyTrackerProps> = ({
   metrics = [], initialWindowSize = 30,
 }) => {
   const windowSize = Number.isInteger(initialWindowSize) && initialWindowSize > 0 ? initialWindowSize : 30;
-  const observed = metrics.slice(-windowSize).map((m) => m.propagationTimeMs)
-    .filter((ms) => Number.isFinite(ms) && ms >= 0).sort((a, b) => a - b);
+  const observed = metrics.map((m) => m.propagationTimeMs)
+    .filter((ms) => Number.isFinite(ms) && ms >= 0).slice(-windowSize).sort((a, b) => a - b);
   const count = observed.length;
   const p50 = count ? (observed[Math.floor((count - 1) / 2)] + observed[Math.floor(count / 2)]) / 2 : null;
   const p95 = count ? observed[Math.ceil(count * 0.95) - 1] : null;

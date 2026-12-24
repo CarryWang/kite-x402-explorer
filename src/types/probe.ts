@@ -29,11 +29,20 @@ export interface UnavailableProbeResult {
 
 export type ProbeResult = ObservedProbeResult | UnavailableProbeResult;
 
+// Date.parse alone normalizes impossible dates such as February 30.
+export function isProbeTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return false;
+  const iso = new Date(time).toISOString();
+  return value === iso || value === iso.replace('.000Z', 'Z');
+}
+
 export function isProbeResult(value: unknown): value is ProbeResult {
   if (typeof value !== 'object' || value === null) return false;
   const result = value as Record<string, unknown>;
   if (typeof result.serviceName !== 'string' || !result.serviceName ||
-      typeof result.checkedAt !== 'string' || !Number.isFinite(Date.parse(result.checkedAt))) return false;
+      !isProbeTimestamp(result.checkedAt)) return false;
   if (result.kind === 'unavailable') {
     return result.source === 'none' && typeof result.reason === 'string' &&
       probeUnavailableReasons.some(reason => reason === result.reason);

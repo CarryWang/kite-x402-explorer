@@ -11,6 +11,20 @@ interface State {
   errorInfo: ErrorInfo | null;
 }
 
+export function downloadDiagnosticReport(report: unknown): void {
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `kite-explorer-error-${Date.now()}.json`;
+  // The anchor must be attached before clicking, and the object URL must stay
+  // alive until the browser has started reading the download.
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export class ExplorerErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
@@ -37,13 +51,7 @@ export class ExplorerErrorBoundary extends Component<Props, State> {
       componentStack: this.state.errorInfo?.componentStack,
     };
 
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kite-explorer-error-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadDiagnosticReport(report);
   };
 
   public render() {
