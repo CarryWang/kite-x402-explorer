@@ -2,6 +2,10 @@ import Ajv, { type ErrorObject } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { ServiceManifest } from '../types/service.js';
 
+// Keep in sync with the builder's base_url field validation (src/lib/base-url.ts).
+const HTTPS_ORIGIN_PATTERN = /^https:\/\/[^/\\\s?#@]+$/;
+const BASE_URL_ERROR = 'Use the https origin only, such as https://api.example.com (no credentials, path, trailing slash, query or fragment)';
+
 export const SERVICE_SCHEMA = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: 'https://github.com/gokite-ai/kite-x402-services/schema/service.schema.json',
@@ -225,6 +229,10 @@ export interface ValidationResult {
  */
 function registryRuleErrors(manifest: ServiceManifest): ValidationResult['errors'] {
   const errors: ValidationResult['errors'] = [];
+  if (manifest.base_url !== undefined &&
+      (!HTTPS_ORIGIN_PATTERN.test(manifest.base_url) || !URL.canParse(manifest.base_url))) {
+    errors.push({ path: '/base_url', message: BASE_URL_ERROR });
+  }
   const seen = new Set<string>();
   manifest.endpoints.forEach((endpoint, index) => {
     const key = `${endpoint.method} ${endpoint.path}`;
