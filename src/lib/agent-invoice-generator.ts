@@ -149,8 +149,11 @@ export class AgentInvoiceGenerator {
     if (this.calculateChecksum(invoice) !== invoice.invoiceChecksum) {
       throw new Error('Invoice checksum mismatch');
     }
+    if (typeof txHash !== 'string' || txHash.trim().length === 0) {
+      throw new Error('Settlement transaction already used or missing');
+    }
     const txKey = `${invoice.network.toLowerCase()}:${txHash.toLowerCase()}`;
-    if (!txHash || this.settledTxHashes.has(txKey)) {
+    if (this.settledTxHashes.has(txKey)) {
       throw new Error('Settlement transaction already used or missing');
     }
     if (this.verifyingTxHashes.has(txKey)) {
