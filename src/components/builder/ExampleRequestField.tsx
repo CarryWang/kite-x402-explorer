@@ -1,11 +1,17 @@
 import React, { useEffect, useState } from 'react';
+import type { ServiceEndpoint } from '../../types/service.js';
 import {
   formatExampleRequest,
   parseExampleRequestInput,
   type ExampleRequest,
 } from '../../lib/example-request.js';
 
+// The page draft retains the endpoint objects across view changes. Keep invalid
+// text out of the manifest and let removed endpoints take their edits with them.
+const unfinished = new WeakMap<ServiceEndpoint, string>();
+
 interface ExampleRequestFieldProps {
+  draftKey?: ServiceEndpoint;
   value: ExampleRequest | undefined;
   required: boolean;
   onChange: (value: ExampleRequest | undefined) => void;
@@ -15,12 +21,22 @@ interface ExampleRequestFieldProps {
  * JSON editor for one endpoint's example_request. The text is kept locally so
  * half-typed JSON is not lost; the manifest only changes when the text parses.
  */
-export const ExampleRequestField: React.FC<ExampleRequestFieldProps> = ({ value, required, onChange }) => {
-  const [text, setText] = useState(() => formatExampleRequest(value));
+export const ExampleRequestField: React.FC<ExampleRequestFieldProps> = ({ draftKey, value, required, onChange }) => {
+  const [text, setText] = useState(() => (draftKey && unfinished.get(draftKey)) ?? formatExampleRequest(value));
+  const previousValue = React.useRef(value);
   const parsed = parseExampleRequestInput(text);
+
+  // A path or price edit replaces the endpoint object while the row stays mounted.
+  useEffect(() => {
+    if (!draftKey) return;
+    if (parsed.ok) unfinished.delete(draftKey);
+    else unfinished.set(draftKey, text);
+  }, [draftKey, text, parsed.ok]);
 
   // Follow outside changes (template switch, endpoint removed) unless they are what the text already says.
   useEffect(() => {
+    if (previousValue.current === value) return;
+    previousValue.current = value;
     const current = parseExampleRequestInput(text);
     if (!current.ok || JSON.stringify(current.value) !== JSON.stringify(value)) {
       setText(formatExampleRequest(value));

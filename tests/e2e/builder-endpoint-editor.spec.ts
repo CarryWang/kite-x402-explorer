@@ -28,3 +28,41 @@ test('unfinished example JSON stays with its endpoint when an earlier row is rem
   await expect(editors).toHaveValue('');
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('leaving the builder preserves unfinished JSON without exporting it', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  const builder = page.getByRole('button', { name: 'Manifest Builder' });
+  const reopen = async () => {
+    await page.getByRole('button', { name: 'Architecture & Docs' }).click();
+    await builder.click();
+  };
+  await builder.click();
+  const blank = page.getByRole('button', { name: 'Blank', exact: true });
+  await blank.click();
+  await page.getByRole('button', { name: 'Add Endpoint' }).click();
+  const editors = page.getByLabel('Example request JSON');
+  await editors.first().fill('{"query":{"removed":');
+  await editors.last().fill('{"query":{"city":"Lisbon"}}');
+  const pending = '{"query":{"city":"Oslo';
+  await editors.last().fill(pending);
+  await page.getByLabel('Endpoint path').last().fill('/v1/weather');
+  await reopen();
+  await expect(editors.first()).toHaveValue('{"query":{"removed":');
+  await expect(editors.last()).toHaveValue(pending);
+  await page.getByRole('button', { name: 'Remove endpoint 1' }).click();
+  await reopen();
+  await expect(editors).toHaveValue(pending);
+  await expect(page.getByRole('alert')).toContainText('Not valid JSON');
+  await expect(page.locator('pre')).toContainText('city: Lisbon');
+  await expect(page.locator('pre')).not.toContainText('Oslo');
+
+  await editors.fill(pending + '"}}');
+  await reopen();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('pre')).toContainText('city: Oslo');
+  await editors.fill('{');
+  await blank.click();
+  await reopen();
+  await expect(editors).toHaveValue('');
+});
