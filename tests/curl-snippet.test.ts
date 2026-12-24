@@ -5,6 +5,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CodeSnippetGenerator } from '../src/components/common/CodeSnippetGenerator.js';
+import { generateCurlProbe } from '../src/lib/curl-snippet.js';
 import type { ServiceManifest, ServiceEndpoint } from '../src/types/service.js';
 
 const service: ServiceManifest = {
@@ -90,4 +91,19 @@ test('cURL tab identifies its shell syntax', () => {
     service, endpoint: { method: 'GET', path: '/v1/search', summary: 'Fixture', price_usd: '0.001' },
   }));
   assert.match(html, /Bash \/ POSIX shell/);
+});
+
+test('cURL sends explicitly empty headers in the probe and both snippet steps', () => {
+  const endpoint: ServiceEndpoint = {
+    method: 'GET', path: '/v1/search', summary: 'Fixture', price_usd: '0.001',
+    example_request: { headers: { 'X-Empty': '', aCcEpT: '', 'X-Version': '2' } },
+  };
+  const headers = ["-H 'X-Empty;'", "-H 'aCcEpT;'", "-H 'X-Version: 2'"];
+  const probe = generateCurlProbe(service, endpoint);
+  const snippet = renderSnippet(endpoint);
+  for (const header of headers) {
+    assert.ok(probe.includes(header), header);
+    assert.equal(snippet.split(header).length - 1, 2, header);
+  }
+  assert.doesNotMatch(snippet, /accept:/i);
 });

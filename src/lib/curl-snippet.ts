@@ -11,7 +11,8 @@ function curlArguments(service: ServiceManifest, endpoint: ServiceEndpoint) {
   const url = `${service.base_url || 'https://your-host'}${endpoint.path}` + (query ? '?' + query : '');
   const { headers, body } = exampleRequest(endpoint);
   const requestFlags = [
-    ...headers.map(([k, v]) => ` \\\n  -H ${quoteShellArgument(`${k}: ${v}`)}`),
+    // curl removes "Name:" but sends an empty field for "Name;".
+    ...headers.map(([k, v]) => ` \\\n  -H ${quoteShellArgument(v === '' ? `${k};` : `${k}: ${v}`)}`),
     ...(body !== undefined ? [` \\\n  -d ${quoteShellArgument(body)}`] : []),
   ].join('');
   const defaultAccept = headers.some(([name]) => name.toLowerCase() === 'accept')
