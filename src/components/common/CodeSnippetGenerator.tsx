@@ -11,7 +11,26 @@ interface CodeSnippetGeneratorProps {
   endpoint: ServiceEndpoint;
 }
 
-type LangTab = 'curl' | 'ts' | 'python' | 'go' | 'rust' | 'agent' | 'swarm' | 'channel';
+export type LangTab = 'curl' | 'ts' | 'python' | 'go' | 'rust' | 'agent' | 'swarm' | 'channel';
+
+/** Visible warning shown only while a prototype-only snippet tab is selected. */
+export const PrototypeSnippetNotice: React.FC<{ tab: LangTab }> = ({ tab }) => {
+  if (tab === 'swarm') {
+    return (
+      <p role="note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+        Local prototype example only: this Swarm task shape is illustrative, not a published Kite SDK or service schema.
+      </p>
+    );
+  }
+  if (tab === 'channel') {
+    return (
+      <p role="note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+        Local prototype example only: ./stream-channel-router is Explorer-local source, not an installable package or published Kite SDK.
+      </p>
+    );
+  }
+  return null;
+};
 
 export function buildSwarmSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
   return `// Kite Agent Swarm Orchestrator DAG Node Definition
@@ -237,6 +256,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
           </button>
           <button
             aria-pressed={activeTab === 'swarm'}
+            title="Local prototype example; not a published Kite SDK."
             onClick={() => setActiveTab('swarm')}
             style={{
               padding: '3px 10px',
@@ -252,10 +272,11 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
               gap: '4px',
             }}
           >
-            <Bot size={12} /> Swarm DAG
+            <Bot size={12} /> Swarm DAG (local prototype)
           </button>
           <button
             aria-pressed={activeTab === 'channel'}
+            title="Local prototype example; the example imports the Explorer's own stream-channel-router, not a published package."
             onClick={() => setActiveTab('channel')}
             style={{
               padding: '3px 10px',
@@ -271,7 +292,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
               gap: '4px',
             }}
           >
-            <Bot size={12} /> State Channel
+            <Bot size={12} /> State Channel (local prototype)
           </button>
         </div>
 
@@ -286,6 +307,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
           cURL examples use Bash / POSIX shell syntax.
         </p>
       )}
+      <PrototypeSnippetNotice tab={activeTab} />
       <div style={{ position: 'relative' }}>
         <pre className="code-block" style={{ margin: 0, fontSize: '0.78rem', maxHeight: '280px', overflowY: 'auto' }}>
           {activeCode}
