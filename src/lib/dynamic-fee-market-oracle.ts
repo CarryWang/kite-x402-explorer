@@ -201,6 +201,9 @@ export function createMarketOracle(
 
     const now = currentTimestamp ?? Math.floor(Date.now() / 1000);
     if (!isTimestamp(now)) throw new Error('Invalid market update timestamp');
+    if (now < state.lastUpdatedTimestamp) {
+      throw new RangeError('Market update timestamp cannot precede the previous update');
+    }
     const rawRatio = activeRequests / state.capacityLimit;
     const utilizationRatio = Math.min(rawRatio, 2.0);
 
@@ -262,6 +265,10 @@ export function createMarketOracle(
     const expiresAt = now + config.quoteTtlSeconds;
     // 无效时钟及溢出的到期时间须在报价计数和状态发布之前拒绝。
     if (!isTimestamp(now) || !isTimestamp(expiresAt)) throw new Error('Invalid quote timestamp or deadline');
+    // 报价不能早于当前市场状态的生效时间，否则会生成倒签的旧费率报价。
+    if (now < state.lastUpdatedTimestamp) {
+      throw new RangeError('Quote timestamp cannot precede the provider market update');
+    }
 
     quoteCounter += 1;
     state.totalQuotesIssued += 1;
