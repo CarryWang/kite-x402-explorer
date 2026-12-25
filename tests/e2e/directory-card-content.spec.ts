@@ -28,3 +28,25 @@ test('long manifest text keeps directory prices inside their service card', asyn
     expect(await card.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
   }
 });
+
+test('refresh removes both methods when a shared endpoint path is replaced', async ({ page }) => {
+  const service = INITIAL_SERVICES[0];
+  const get = { ...service.endpoints[0], path: '/v1/old' };
+  const post = { ...get, method: 'POST' };
+  let endpoints = [get, post];
+  const start = new Date('2026-12-01T00:00:00Z');
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1000));
+  await page.route('**/api/services', route => route.fulfill({
+    json: { services: [{ ...service, endpoints }], registry: { source: 'demo' } },
+  }));
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  const card = page.locator('.glass-card').filter({ hasText: service.display_name });
+  const oldRows = card.getByText('/v1/old');
+  await expect(oldRows).toHaveCount(2);
+  endpoints = [{ ...get, path: '/v1/new' }];
+  await page.clock.fastForward(60_000);
+  await expect(card.getByText('/v1/new')).toBeVisible();
+  await expect(oldRows).toHaveCount(0);
+});

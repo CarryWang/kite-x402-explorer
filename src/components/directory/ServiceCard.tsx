@@ -101,7 +101,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
         </div>
         {service.endpoints.slice(0, 2).map((ep) => (
           <div
-            key={ep.path}
+            key={`${ep.method} ${ep.path}`}
             style={{
               display: 'flex',
               alignItems: 'center',
