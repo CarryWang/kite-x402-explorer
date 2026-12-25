@@ -14,6 +14,7 @@ import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
 import { BaseUrlField } from './BaseUrlField.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
 import { ExampleRequestField } from './ExampleRequestField.js';
+import { LoadManifestPanel } from './LoadManifestPanel.js';
 import { exampleRequestRequired } from '../../lib/example-request.js';
 import { nextBuilderEndpointPath } from '../../lib/builder-endpoint-path.js';
 import {
@@ -373,6 +374,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
           ))}
         </div>
       </div>
+
+      <LoadManifestPanel onLoad={setFormData} />
 
       {/* 布局规则仅作用于Builder；窄屏字段与工具按钮必须留在内容区内。 */}
       <div
