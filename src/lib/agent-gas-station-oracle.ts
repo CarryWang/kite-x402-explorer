@@ -2,6 +2,10 @@
  * Autonomous AI Agent Gas Station & Network Price Oracle for Kite AI chain.
  * Computes gas fee recommendations, priority fee tiers, and transaction cost
  * estimates across Kite Mainnet and Testnet settlement networks.
+ *
+ * Supported networks are `kite-mainnet` (base fee 15 Gwei) and `kite-testnet`
+ * (base fee 5 Gwei). Base fees can be refreshed at runtime via
+ * {@link AgentGasStationOracle.updateBaseFee}.
  */
 
 export type GasSpeedTier = 'SLOW' | 'STANDARD' | 'FAST' | 'INSTANT';
@@ -32,6 +36,12 @@ export class AgentGasStationOracle {
     ['kite-testnet', 5],
   ]);
 
+  /**
+   * Validates that `network` is one of the supported settlement networks.
+   *
+   * @param network - Network identifier to check (e.g. `kite-mainnet`).
+   * @throws {RangeError} If the network is not registered in the oracle.
+   */
   private requireNetwork(network: string): void {
     if (!this.networkBaseFeesGwei.has(network)) {
       throw new RangeError('Unsupported gas network: ' + String(network));
@@ -40,6 +50,14 @@ export class AgentGasStationOracle {
 
   /**
    * Returns gas recommendations for all speed tiers on a network.
+   *
+   * Each tier combines the network base fee with a fixed priority fee and a
+   * tier-specific max-fee multiplier, plus an estimated confirmation wait.
+   *
+   * @param network - Settlement network to price. Defaults to `kite-mainnet`.
+   * @returns One {@link GasPriceRecommendation} per tier, ordered
+   *   `SLOW`, `STANDARD`, `FAST`, `INSTANT`.
+   * @throws {RangeError} If `network` is not a supported settlement network.
    */
   public getRecommendations(network: string = 'kite-mainnet'): GasPriceRecommendation[] {
     this.requireNetwork(network);
@@ -83,6 +101,22 @@ export class AgentGasStationOracle {
 
   /**
    * Estimates transaction cost in native currency and USD equivalent.
+   *
+   * The cost is computed from the tier's `maxFeePerGasGwei` multiplied by
+   * `gasLimit`, converted from wei to native units (18 decimals), then priced
+   * with `nativeTokenPriceUsd`. A zero `gasLimit` or zero price is valid and
+   * yields a zero-cost estimate.
+   *
+   * @param network - Settlement network to price.
+   * @param gasLimit - Gas units to reserve. Defaults to `65_000n`, the standard
+   *   EIP-3009 `transferWithAuthorization` gas limit.
+   * @param speed - Fee tier to price against. Defaults to `STANDARD`.
+   * @param nativeTokenPriceUsd - USD price of the network's native token.
+   *   Defaults to `2.5`.
+   * @returns The estimated cost as fixed-precision native and USD strings.
+   * @throws {RangeError} If `network` or `speed` is unsupported, if `gasLimit`
+   *   or `nativeTokenPriceUsd` is negative or non-finite, or if the resulting
+   *   cost exceeds the supported numeric range.
    */
   public estimateSettlementCost(
     network: string,
@@ -122,6 +156,14 @@ export class AgentGasStationOracle {
 
   /**
    * Updates base fee for a network based on recent block feedback.
+   *
+   * The new base fee applies to all subsequent {@link getRecommendations} and
+   * {@link estimateSettlementCost} calls for that network.
+   *
+   * @param network - Settlement network whose base fee is being updated.
+   * @param newBaseFeeGwei - New base fee in Gwei; must be a safe integer >= 1.
+   * @throws {RangeError} If `network` is not a supported settlement network.
+   * @throws {Error} If `newBaseFeeGwei` is not a safe integer or is below 1 Gwei.
    */
   public updateBaseFee(network: string, newBaseFeeGwei: number): void {
     this.requireNetwork(network);
