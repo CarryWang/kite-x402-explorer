@@ -53,7 +53,8 @@ export function verifyMerkleInclusion(
   expectedRoot: Hex,
   leafIndex: number
 ): boolean {
-  if (!isValidBytes32(leaf) || !isValidBytes32(expectedRoot) || !Number.isSafeInteger(leafIndex) || leafIndex < 0 ||
+  if (!isValidBytes32(leaf) || !isValidBytes32(expectedRoot) || !Array.isArray(proof) ||
+      !Number.isSafeInteger(leafIndex) || leafIndex < 0 ||
       proof.length > 256 || (proof.length < 53 && leafIndex >= 2 ** proof.length)) {
     return false;
   }
