@@ -415,8 +415,10 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
               </select>
             </div>
 
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-              Found <strong style={{ color: 'var(--text-primary)' }}>{filteredServices.length}</strong> services
+            {/* 结果数在筛选时变化，状态区向辅助技术播报完整数量。 */}
+            <div role="status" aria-atomic="true" style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              Found <strong style={{ color: 'var(--text-primary)' }}>{filteredServices.length}</strong>{' '}
+              {filteredServices.length === 1 ? 'service' : 'services'}
             </div>
           </div>
         </div>
