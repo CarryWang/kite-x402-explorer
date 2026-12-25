@@ -55,6 +55,20 @@ export const SubmitPrButton: React.FC<{
   );
 };
 
+/** Starts a service.yaml download without revoking the object URL before the transfer starts. */
+export function downloadManifestYaml(yamlContent: string): void {
+  const blob = new Blob([yamlContent], { type: 'text/yaml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'service.yaml';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Keep the object URL alive until the browser has begun reading the download.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 interface ManifestBuilderViewProps {
   onTestInPlayground: (manifest: ServiceManifest) => void;
   onAddToDirectory?: (manifest: ServiceManifest) => void;
@@ -233,15 +247,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   };
 
   const handleDownloadYaml = () => {
-    const blob = new Blob([yamlContent], { type: 'text/yaml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'service.yaml';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadManifestYaml(yamlContent);
   };
 
   // Endpoint helpers
