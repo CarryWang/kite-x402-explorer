@@ -28,7 +28,12 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({ steps }) =
       <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-400 mb-3">Internal Call Trace</h4>
       <div className="relative border-l border-neutral-800 ml-4 space-y-4">
         {steps.map((step) => {
-          const gasPercent = Math.min(100, Math.round((step.gasUsed / Math.max(step.gasLimit, 1)) * 100));
+          // 非有限或负数的 gas 值不能进入百分比和本地化格式，避免显示 NaN% 或负百分比。
+          const gasValid = Number.isFinite(step.gasUsed) && step.gasUsed >= 0 &&
+            Number.isFinite(step.gasLimit) && step.gasLimit >= 0;
+          const gasPercent = gasValid
+            ? Math.min(100, Math.round((step.gasUsed / Math.max(step.gasLimit, 1)) * 100))
+            : null;
           const isExpanded = expandedId === step.id;
           const toggleExpanded = () => setExpandedId(isExpanded ? null : step.id);
           return (
@@ -52,7 +57,9 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({ steps }) =
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono font-bold text-cyan-400">{step.type}</span>
-                  <span className="font-mono text-neutral-400">{step.gasUsed.toLocaleString()} gas ({gasPercent}%)</span>
+                  <span className="font-mono text-neutral-400">
+                    {gasValid ? `${step.gasUsed.toLocaleString()} gas (${gasPercent}%)` : 'Gas data unavailable'}
+                  </span>
                 </div>
                 <div className="mt-1 flex items-center gap-2 font-mono text-xs text-neutral-300">
                   <span className="truncate max-w-[140px] text-neutral-400">{step.from}</span>
@@ -62,7 +69,7 @@ export const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({ steps }) =
                 {expandedId === step.id && (
                   <div className="mt-3 pt-3 border-t border-neutral-800 text-xs text-neutral-400 space-y-1">
                     <p>Depth Level: {step.depth}</p>
-                    <p>Gas Limit: {step.gasLimit.toLocaleString()}</p>
+                    <p>Gas Limit: {gasValid ? step.gasLimit.toLocaleString() : 'Unknown'}</p>
                     {step.valueEth && <p>Value: {step.valueEth} KITE</p>}
                   </div>
                 )}
