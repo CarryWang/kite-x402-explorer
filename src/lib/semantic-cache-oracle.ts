@@ -56,6 +56,12 @@ export interface CacheRegisterParams {
   ttlSeconds?: number;  // default 3600 (1 hour)
 }
 
+// Keep accumulated savings finite when huge valid base prices overflow the sum.
+function addSavings(current: number, delta: number): number {
+  const total = current + delta;
+  return Number.isFinite(total) ? total : Number.MAX_VALUE;
+}
+
 function proofPayload(proof: CacheHitProof): string {
   return JSON.stringify([
     proof.cacheKey, proof.generationId, proof.promptHash, proof.responseDigest,
@@ -192,8 +198,8 @@ export class SemanticCacheOracle {
     const effectivePriceUsd = discountedPrice(entry.basePriceUsd, entry.discountBps);
     const savingsUsd = Number((entry.basePriceUsd - effectivePriceUsd).toPrecision(15));
 
-    entry.totalSavingsUsd += savingsUsd;
-    this.totalUsdSaved += savingsUsd;
+    entry.totalSavingsUsd = addSavings(entry.totalSavingsUsd, savingsUsd);
+    this.totalUsdSaved = addSavings(this.totalUsdSaved, savingsUsd);
 
     const proof = this.generateProof(entry, effectivePriceUsd);
 
