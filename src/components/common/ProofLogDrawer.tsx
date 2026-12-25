@@ -546,11 +546,25 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             >
               <History size={40} style={{ margin: '0 auto 1rem', opacity: 0.3 }} />
               <div style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
-                No Payment Proofs Found
+                {proofs.length === 0 ? 'No Payment Proofs Found' : 'No proofs match these filters'}
               </div>
-              <p style={{ fontSize: '0.82rem', maxWidth: '360px', margin: '0 auto' }}>
-                Run an interactive request in the x402 Playground to generate local payment records. Reported settlement is not independently verified here.
-              </p>
+              {proofs.length === 0 ? (
+                <p style={{ fontSize: '0.82rem', maxWidth: '360px', margin: '0 auto' }}>
+                  Run an interactive request in the x402 Playground to generate local payment records. Reported settlement is not independently verified here.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFilterStatus('all');
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  Reset proof filters
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
