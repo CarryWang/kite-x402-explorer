@@ -133,19 +133,24 @@ export function validateSponsorshipEligibility(
     return { eligible: false, reason: 'nonce missing or already consumed' };
   }
 
-  if (pool.policy.blacklistedAgents?.includes(agentLower)) {
+  // Policy lists may contain checksummed addresses (for example, restored pool state);
+  // compare them case-insensitively like request addresses.
+  const policyHasAgent = (agents: readonly string[] | undefined) =>
+    agents?.some((agent) => agent.toLowerCase() === agentLower) ?? false;
+
+  if (policyHasAgent(pool.policy.blacklistedAgents)) {
     return { eligible: false, reason: 'agent is blacklisted from gas sponsorship' };
   }
 
   if (
     pool.policy.whitelistedAgents &&
     pool.policy.whitelistedAgents.length > 0 &&
-    !pool.policy.whitelistedAgents.includes(agentLower)
+    !policyHasAgent(pool.policy.whitelistedAgents)
   ) {
     return { eligible: false, reason: 'agent is not in sponsor whitelist' };
   }
 
-  if (!pool.policy.allowedTokens.includes(tokenLower)) {
+  if (!pool.policy.allowedTokens.some((token) => token.toLowerCase() === tokenLower)) {
     return { eligible: false, reason: `token ${request.token} not supported by paymaster policy` };
   }
 
