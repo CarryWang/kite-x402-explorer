@@ -35,6 +35,21 @@ function proof(overrides: Partial<ZKReputationProof> = {}): ZKReputationProof {
   };
 }
 
+function assertRejectedAccounting(candidate: CreditLineProfile, amountWei: bigint): void {
+  assert.throws(() => consumeCredit(candidate, amountWei), /accounting|inconsistent/i);
+  assert.throws(() => settleCreditDebt(candidate, amountWei), /accounting|inconsistent/i);
+}
+
+function assertUnverified(
+  candidate: ZKReputationProof,
+  currentTimestamp: number,
+  verifyAttestation: () => boolean,
+): void {
+  const result = evaluateAgentCreditLine(candidate, { currentTimestamp, verifyAttestation });
+  assert.equal(result.tier, 'unverified');
+  assert.equal(result.maxCreditLimitWei, 0n);
+}
+
 test('an inflated available balance cannot authorize credit above the approved limit', () => {
   const stale = profile({ availableCreditWei: 200n });
   assert.throws(() => consumeCredit(stale, 150n), /accounting|inconsistent/i);
@@ -46,8 +61,7 @@ test('negative or mismatched ledger fields are rejected before draws and settlem
     profile({ maxCreditLimitWei: 100n, utilizedCreditWei: 0n, availableCreditWei: 99n }),
     profile({ availableCreditWei: -1n }),
   ]) {
-    assert.throws(() => consumeCredit(invalid, 10n), /accounting|inconsistent/i);
-    assert.throws(() => settleCreditDebt(invalid, 10n), /accounting|inconsistent/i);
+    assertRejectedAccounting(invalid, 10n);
   }
 });
 
@@ -63,9 +77,7 @@ test('proof clocks must be nonnegative whole seconds', () => {
     [proof(), 50.5],
     [proof(), -1],
   ] as const) {
-    const result = evaluateAgentCreditLine(candidate, { currentTimestamp: now, verifyAttestation });
-    assert.equal(result.tier, 'unverified');
-    assert.equal(result.maxCreditLimitWei, 0n);
+    assertUnverified(candidate, now, verifyAttestation);
   }
   assert.equal(verified, 0);
 });
