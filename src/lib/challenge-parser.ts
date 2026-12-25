@@ -38,13 +38,19 @@ export function analyze402Challenge(headerValue: string): ParsedChallengeReport 
   if (kiteConfig) {
     const decimals = kiteConfig.assetDecimals;
     assetSymbol = kiteConfig.assetSymbol;
-    try {
-      const bi = BigInt(accept.amount);
-      const div = BigInt(10 ** decimals);
-      const whole = bi / div;
-      const frac = (bi % div).toString().padStart(decimals, '0').slice(0, 4);
-      formattedAmount = `${whole}.${frac} ${assetSymbol}`;
-    } catch {
+    // BigInt() accepts signs, whitespace and hex; only plain decimal base-unit
+    // strings are amounts, other text must stay visible instead of becoming 0.0000.
+    if (/^\d+$/.test(accept.amount)) {
+      try {
+        const bi = BigInt(accept.amount);
+        const div = BigInt(10 ** decimals);
+        const whole = bi / div;
+        const frac = (bi % div).toString().padStart(decimals, '0').slice(0, 4);
+        formattedAmount = `${whole}.${frac} ${assetSymbol}`;
+      } catch {
+        formattedAmount = `${accept.amount} units`;
+      }
+    } else {
       formattedAmount = `${accept.amount} units`;
     }
   }

@@ -136,6 +136,20 @@ test('challenge parser keeps a non-integer amount visible instead of inventing a
   assert.equal(report!.formattedAmount, '1.5 units');
 });
 
+test('challenge parser does not format malformed amounts as a Kite price', () => {
+  for (const amount of ['-1', '0x10', '1e3', ' 1 ', '']) {
+    const report = analyze402Challenge(encodeHeader({
+      x402Version: 2,
+      accepts: [{ ...kiteAccept(KITE_MAINNET, amount) }],
+    }));
+
+    assert.ok(report);
+    assert.equal(report!.isKiteNetwork, true);
+    assert.equal(report!.formattedAmount, `${amount} units`);
+    assert.equal(report!.selectedAccept.amount, amount);
+  }
+});
+
 test('challenge parser shows 18-decimal dust at the four-decimal display floor', () => {
   const dust = analyze402Challenge(encodeHeader({ x402Version: 2, accepts: [kiteAccept(KITE_TESTNET, '1')] }));
   const zero = analyze402Challenge(encodeHeader({ x402Version: 2, accepts: [kiteAccept(KITE_MAINNET, '0')] }));
