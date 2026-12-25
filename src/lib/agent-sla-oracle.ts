@@ -58,6 +58,20 @@ export interface SLARefundVoucher {
   isRedeemed: boolean;
 }
 
+/**
+ * Mean of finite non-negative samples, rounded to the nearest millisecond.
+ * Large but finite samples can overflow a plain sum to Infinity, so the
+ * fallback averages the samples scaled by the largest one.
+ */
+function roundedMean(values: readonly number[]): number {
+  const sum = values.reduce((total, value) => total + value, 0);
+  if (Number.isFinite(sum)) return Math.round(sum / values.length);
+  // Scale by the largest sample so the accumulated sum stays finite.
+  const scale = Math.max(...values);
+  const scaledSum = values.reduce((total, value) => total + value / scale, 0);
+  return Math.round((scaledSum / values.length) * scale);
+}
+
 export class AgentSLAOracle {
   private slaConfigs: Map<string, SLASpec> = new Map();
   private heartbeats: Map<string, AgentHeartbeat[]> = new Map();
@@ -148,7 +162,7 @@ export class AgentSLAOracle {
     const uptimePercent = parseFloat(((successfulPings / totalPings) * 100).toFixed(2));
 
     const latencies = pings.map((p) => p.latencyMs).sort((a, b) => a - b);
-    const avgLatencyMs = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
+    const avgLatencyMs = roundedMean(latencies);
     const p95Idx = Math.min(Math.ceil(latencies.length * 0.95) - 1, latencies.length - 1);
     const p95LatencyMs = latencies[p95Idx];
 
