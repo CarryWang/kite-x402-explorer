@@ -163,6 +163,17 @@ export function authorizeAgentCreditLine(params: {
   };
 }
 
+function assertCreditLineBalances(creditLine: AgentCreditLine): void {
+  if (typeof creditLine.creditLimitWei !== 'bigint' || creditLine.creditLimitWei <= 0n ||
+      typeof creditLine.velocityLimitWei !== 'bigint' || creditLine.velocityLimitWei <= 0n ||
+      typeof creditLine.currentDrawnWei !== 'bigint' || creditLine.currentDrawnWei < 0n ||
+      typeof creditLine.recentDrawnInWindowWei !== 'bigint' || creditLine.recentDrawnInWindowWei < 0n ||
+      creditLine.currentDrawnWei > creditLine.creditLimitWei ||
+      creditLine.recentDrawnInWindowWei > creditLine.velocityLimitWei) {
+    throw new RangeError('Invalid credit line balance state');
+  }
+}
+
 /**
  * Executes a liquidity drawdown for x402 payment authorization.
  */
@@ -181,6 +192,8 @@ export function drawLiquidityForPayment(
   if (creditLine.poolId !== pool.poolId) {
     throw new Error('Credit line pool mismatch');
   }
+  // 传入的信用记录可能来自持久化或外部调用；负余额或超限状态不能放大可用额度。
+  assertCreditLineBalances(creditLine);
   if (drawAmountWei <= 0n) {
     throw new Error('Draw amount must be positive');
   }
