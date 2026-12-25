@@ -44,7 +44,7 @@ test('proof search finds receipt service names and distinguishes methods on the 
   await expect(inventory).toBeHidden();
   await expect(warehouse).toBeVisible();
   await search.fill('catalog-api');
-  await expect(drawer.getByText('No Payment Proofs Found')).toBeVisible();
+  await expect(drawer.getByText('No proofs match these filters')).toBeVisible();
   await drawer.getByRole('button', { name: 'All', exact: true }).click();
   await expect(inventory).toBeVisible();
   await expect(warehouse).toBeHidden();
@@ -92,4 +92,36 @@ test('clearing proof search returns focus for the next query', async ({ page }) 
   await page.keyboard.type('stock');
   await expect(search).toHaveValue('stock');
   await expect(drawer.getByRole('button', { name: 'Clear proof search' })).toBeVisible();
+});
+
+test('resetting unmatched proof filters restores all receipts and focuses search', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await openProofs(page, true);
+  const drawer = page.getByRole('dialog');
+  const search = drawer.getByRole('textbox', { name: 'Search proof logs' });
+  const stored = () => page.evaluate(() => localStorage.getItem('kite_x402_proof_records_v1'));
+  const before = await stored();
+  await search.fill('catalog-api');
+  await drawer.getByRole('button', { name: 'Failed', exact: true }).click();
+  await expect(drawer.getByText(/Run an interactive request/)).toBeHidden();
+  const reset = drawer.getByRole('button', { name: 'Reset proof filters' });
+  await reset.press('Enter');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(drawer.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(reset).toBeHidden();
+  for (const name of ['Inventory', 'Warehouse', 'Archived']) {
+    await expect(drawer.getByText(name, { exact: true })).toBeVisible();
+  }
+  expect(await stored()).toBe(before);
+});
+
+test('an empty log offers setup guidance even when a search term is present', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Proofs/ }).click();
+  const drawer = page.getByRole('dialog');
+  await drawer.getByRole('textbox', { name: 'Search proof logs' }).fill('catalog');
+  await expect(drawer.getByText(/Run an interactive request/)).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Reset proof filters' })).toHaveCount(0);
 });
