@@ -21,18 +21,22 @@ function shellQuote(value: string): string {
 }
 
 /**
- * Shell lines that add the service's row after the last table line of
- * services/README.md, unless the service is listed already.
+ * Shell lines that keep the service's row in services/README.md current: a
+ * listed service has its row replaced in place (its status, network and
+ * endpoints change as it moves from draft to testnet to live), a new one gets
+ * a row after the last table line. A row that is current already is left
+ * as it is, so the file stays out of the commit.
  */
-export function addServicesIndexRowScript(manifest: ServiceManifest): string {
+export function servicesIndexRowScript(manifest: ServiceManifest): string {
   const row = buildServicesIndexRow(manifest);
   // awk -v reads backslash escapes, so the \| of an escaped cell is doubled.
   const awkRow = shellQuote(row.replace(/\\/g, '\\\\'));
+  // The name is a-z0-9- only, so the key needs no escaping.
   const listed = shellQuote(`| [${manifest.name}](${manifest.name}) |`);
   const index = 'services/README.md';
   return [
-    `if [ -f ${index} ] && ! grep -qF ${listed} ${index}; then`,
-    `  awk -v row=${awkRow} '{ line[NR] = $0; if ($0 ~ /^\\|/) last = NR } END { for (i = 1; i <= NR; i++) { print line[i]; if (i == last) print row } if (!last) print row }' ${index} > ${index}.new && mv ${index}.new ${index}`,
+    `if [ -f ${index} ]; then`,
+    `  awk -v row=${awkRow} -v key=${listed} '{ line[NR] = $0; if (!found && index($0, key) == 1) found = NR; if ($0 ~ /^\\|/) last = NR } END { for (i = 1; i <= NR; i++) { if (i == found) { print row; continue } print line[i]; if (!found && i == last) print row } if (!found && !last) print row }' ${index} > ${index}.new && mv ${index}.new ${index}`,
     `  git add ${index}`,
     'fi',
   ].join('\n');

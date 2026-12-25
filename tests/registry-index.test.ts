@@ -105,8 +105,26 @@ test('a new service gets its row in services/README.md, as CONTRIBUTING.md asks'
   }
 });
 
-test('a service that is listed already gets no second row', { skip }, () => {
-  const { root, index, changed } = runWorkflow(manifest('open-meteo-weather'));
+test('a listed service gets its row brought up to date, not a second row', { skip }, () => {
+  // The common update: draft on mainnet moves to testnet with new endpoints.
+  // The table showed the old status, network and endpoints.
+  const { root, index, changed } = runWorkflow(manifest('open-meteo-weather', { maintainer: { github: 'lienhage' } }));
+  try {
+    const before = '| [open-meteo-weather](open-meteo-weather) | draft | eip155:2366 | `GET /v1/forecast` | @lienhage |';
+    const after = '| [open-meteo-weather](open-meteo-weather) | testnet | eip155:2368 | `GET /v1/level`, `POST /v1/history` | @lienhage |';
+    assert.equal(index, INDEX.replace(before, after), 'the row is replaced in place; nothing else in the file changes');
+    assert.ok(changed.includes('services/README.md'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a listed service whose row is already current leaves services/README.md alone', { skip }, () => {
+  const current = manifest('open-meteo-weather', {
+    status: 'draft', network: 'eip155:2366', maintainer: { github: 'lienhage' },
+    endpoints: [{ method: 'GET', path: '/v1/forecast', summary: 'Weather forecast for a place', price_usd: '0.001' }],
+  });
+  const { root, index, changed } = runWorkflow(current);
   try {
     assert.equal(index, INDEX);
     assert.ok(!changed.includes('services/README.md'));
@@ -140,5 +158,8 @@ test('the PR body is the registry template with every box left for the author', 
 
   const { blocks, html } = render(manifest('river-levels'));
   assert.ok(blocks.includes(body), 'the modal shows this body');
-  assert.ok(html.includes('<code>services/README.md</code>: <code>| [river-levels](river-levels) |'), 'the web-editor method names the row');
+  assert.ok(
+    html.includes('<code>services/README.md</code>, add this row for a new service, or put it in place of the existing row of a listed one: <code>| [river-levels](river-levels) |'),
+    'the web-editor method names the row, for a new and for a listed service',
+  );
 });
