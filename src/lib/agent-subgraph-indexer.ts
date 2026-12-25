@@ -75,6 +75,7 @@ export class AgentSubgraphIndexer {
    */
   public query(filter: SubgraphQueryFilter = {}, limit: number = 100, offset: number = 0): IndexedPaymentEvent[] {
     let candidateEventIds: Set<string> | null = null;
+    assertValidQueryFilter(filter);
 
     if (filter.payerAddress) {
       candidateEventIds = this.payerIndex.get(filter.payerAddress.toLowerCase()) ?? new Set();
@@ -146,5 +147,27 @@ export class AgentSubgraphIndexer {
 
   public size(): number {
     return this.events.size;
+  }
+}
+
+function assertValidQueryFilter(filter: SubgraphQueryFilter): void {
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
+    throw new Error('Query filter must be an object');
+  }
+  for (const field of ['payerAddress', 'recipientAddress', 'network'] as const) {
+    const value = filter[field];
+    if (value !== undefined && (typeof value !== 'string' || value.trim().length === 0)) {
+      throw new Error(`Query ${field} must be a non-empty string`);
+    }
+  }
+  if (filter.status !== undefined &&
+      filter.status !== 'SETTLED' && filter.status !== 'FAILED' && filter.status !== 'PENDING') {
+    throw new Error(`Unsupported payment status filter: ${String(filter.status)}`);
+  }
+  for (const field of ['fromBlock', 'toBlock', 'fromTimestamp', 'toTimestamp'] as const) {
+    const value = filter[field];
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new Error(`Query ${field} must be a non-negative safe integer`);
+    }
   }
 }
