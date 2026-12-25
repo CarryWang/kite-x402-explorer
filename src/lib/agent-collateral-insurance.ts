@@ -185,7 +185,7 @@ export function submitInsuranceClaim(
   if (policy.buyerAgent.toLowerCase() !== params.claimant.toLowerCase()) {
     throw new Error('Only the policyholder buyer can submit a claim');
   }
-  if (!verifyClaimant?.({ ...policy }, params.claimant)) {
+  if (verifyClaimant?.({ ...policy }, params.claimant) !== true) {
     throw new Error('Verified claimant identity required');
   }
 
@@ -232,7 +232,7 @@ export function disburseInsuranceClaim(
   if (claim.policyId !== policy.policyId || claim.claimant.toLowerCase() !== policy.buyerAgent.toLowerCase() || policy.status !== 'claimed') {
     throw new Error('Claim policy mismatch or policy not claimed');
   }
-  if (!verifyDisbursement?.({ ...claim }, { ...policy })) {
+  if (verifyDisbursement?.({ ...claim }, { ...policy }) !== true) {
     throw new Error('Verified adjudication and payout required before disbursement');
   }
 
