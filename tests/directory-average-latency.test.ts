@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DEFAULT_DIRECTORY_QUERY } from '../src/lib/directory-query.js';
 import { DirectoryView } from '../src/components/directory/DirectoryView.tsx';
 import type { ServiceManifest } from '../src/types/service.ts';
 import type { HealthStatusType, ServiceHealthStatus } from '../src/types/health.ts';
@@ -32,7 +33,7 @@ function averageLatency(results: ServiceHealthStatus[]): string {
     services: results.map((r) => service(r.serviceName)),
     healthMap: Object.fromEntries(results.map((r) => [r.serviceName, r])),
     isProbing: false, onRunBatchProbe: () => {}, autoRefreshInterval: 0, onChangeAutoRefresh: () => {},
-    selectedNetwork: 'all', onSelectService: () => {}, onOpenPlayground: () => {},
+    query: DEFAULT_DIRECTORY_QUERY, onQueryChange: () => {}, onSelectService: () => {}, onOpenPlayground: () => {},
   }));
   const match = /Avg Latency:.*?<strong[^>]*>(.*?)<\/strong>/s.exec(markup);
   assert.ok(match, 'the average latency summary is rendered');

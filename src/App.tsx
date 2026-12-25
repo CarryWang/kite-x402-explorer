@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { Navbar, type NavTab } from './components/common/Navbar.js';
 import { useDisplayedHealth } from './components/directory/useDisplayedHealth.js';
+import { DEFAULT_DIRECTORY_QUERY } from './lib/directory-query.js';
 import { DirectoryView } from './components/directory/DirectoryView.js';
 import { DirectoryProvenanceDetails } from './components/directory/DirectoryProvenanceDetails.js';
 import { ServiceDetailModal } from './components/directory/ServiceDetailModal.js';
@@ -43,7 +44,8 @@ export const App: React.FC = () => {
     previousTab.current = activeTab;
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [activeTab]);
-  const [selectedNetwork, setSelectedNetwork] = useState<'all' | 'testnet' | 'mainnet'>('all');
+  // Keep the query across tab changes without persisting search text beyond this page.
+  const [directoryQuery, setDirectoryQuery] = useState(DEFAULT_DIRECTORY_QUERY);
   const [services, setServices] = useState<ServiceManifest[]>([]);
   const [directoryState, setDirectoryState] = useState<DirectoryFeedbackState>({
     kind:'loading',message:'',
@@ -215,8 +217,8 @@ export const App: React.FC = () => {
       <Navbar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        selectedNetwork={selectedNetwork}
-        onSelectNetwork={setSelectedNetwork}
+        selectedNetwork={directoryQuery.network}
+        onSelectNetwork={network => setDirectoryQuery(previous => ({ ...previous, network }))}
         proofCount={proofCount}
         onOpenProofLogs={() => setIsProofDrawerOpen(true)}
       />
@@ -233,8 +235,8 @@ export const App: React.FC = () => {
               onRunBatchProbe={() => runBatchProbe('refresh')}
               autoRefreshInterval={autoRefreshInterval}
               onChangeAutoRefresh={setAutoRefreshInterval}
-              selectedNetwork={selectedNetwork}
-              onClearNetworkFilter={() => setSelectedNetwork('all')}
+              query={directoryQuery}
+              onQueryChange={setDirectoryQuery}
               onSelectService={(srv) => setSelectedService(srv)}
               onOpenPlayground={(srv) => handleOpenPlayground(srv)}
             />
