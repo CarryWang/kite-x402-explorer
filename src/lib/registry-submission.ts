@@ -18,7 +18,10 @@ export function validateSubmission(manifest: ServiceManifest): ValidationResult 
 
 /** Escapes text for a single Markdown table cell. */
 function cell(value: string): string {
-  return value.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, ' ')
+    .replace(/\|/g, '\\|');
 }
 
 /**
