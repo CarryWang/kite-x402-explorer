@@ -184,6 +184,9 @@ export const App: React.FC = () => {
     setActiveTab('playground');
   };
 
+  // 目录卡片和详情应遵守与 Playground 页面相同的演示源限制。
+  const openDemoPlayground = directorySource === 'demo' ? handleOpenPlayground : undefined;
+
   const handleTestInPlayground = (manifest: ServiceManifest) => {
     localServices.current.set(manifest.name,manifest);
     setServices((prev) => {
@@ -236,7 +239,7 @@ export const App: React.FC = () => {
               selectedNetwork={selectedNetwork}
               onClearNetworkFilter={() => setSelectedNetwork('all')}
               onSelectService={(srv) => setSelectedService(srv)}
-              onOpenPlayground={(srv) => handleOpenPlayground(srv)}
+              onOpenPlayground={openDemoPlayground}
             />
           )}
         </div>}
@@ -274,7 +277,7 @@ export const App: React.FC = () => {
             : null
         }
         onClose={() => setSelectedService(null)}
-        onOpenPlayground={(srv, ep) => handleOpenPlayground(srv, ep)}
+        onOpenPlayground={openDemoPlayground}
         onRecheckHealth={handleProbeSingle}
         key={selectedService ? healthTargetKey(selectedService, directorySource) : 'closed'}
       />
