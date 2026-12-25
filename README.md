@@ -99,6 +99,17 @@ The current 28-day development schedule and daily completion record are in [the 
 
 The components introduced in PRs #44–55 and #57–63 are reusable source modules, not mounted explorer views. They do not add live block, gas, validator, or transaction data sources. Any caller must provide observed data and appropriate styling before presenting them as operational telemetry. The existing app's proof and payment flows remain governed by their own evidence checks; a local or imported receipt does not by itself prove chain settlement.
 
+### Agent Tool request examples
+
+Generated Agent Tool examples retain documented request headers and the fixed
+example query on POST/PUT/PATCH requests whose tool arguments form a JSON-object
+body. Query-backed tool arguments keep their existing behavior. An explicit
+Content-Type is preserved case-insensitively; otherwise object bodies default to
+application/json. PAYMENT-SIGNATURE and legacy X-PAYMENT example headers are
+excluded: execute() makes one unsigned request and returns HTTP 402 terms without
+signing, paying, or retrying. Other language examples and parameter schemas are
+unchanged. These examples do not establish payment settlement.
+
 ### Diagnostic evidence
 
 The testnet suite performs read-only RPC and facilitator capability checks, compares DOMAIN_SEPARATOR on chain, and separately signs/recovers an ephemeral authorization offline. RPC/CORS failures never generate block heights or successful checks. Reports include the evidence scope and `settlementVerified: false`. Live zero-deduction verification requires observations from the seller and facilitator and on-chain balance evidence. No payment is submitted by this suite.
