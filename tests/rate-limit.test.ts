@@ -70,3 +70,34 @@ test('the process cap applies across peers and endpoint quotas remain independen
   now = 60_000;
   assert.equal(request(proxy, '192.0.2.3').continued, true);
 });
+
+test('rejects non-finite clock timestamps without poisoning the rate-limit window', () => {
+  let now = 1_000;
+  const limit = createRequestRateLimiter({ peerLimit: 1, processLimit: 2 }, () => now);
+  assert.equal(request(limit, '192.0.2.1').continued, true);
+
+  for (const invalidTime of [NaN, Infinity, -Infinity]) {
+    now = invalidTime;
+    assert.throws(() => request(limit, '192.0.2.1'), /finite timestamp/i);
+  }
+
+  now = 2_000;
+  const blocked = request(limit, '192.0.2.1');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '59');
+});
+
+test('bounds Retry-After and preserves active quotas when the clock steps backward', () => {
+  let now = 120_000;
+  const limit = createRequestRateLimiter({ peerLimit: 1, processLimit: 2 }, () => now);
+  assert.equal(request(limit, '192.0.2.1').continued, true);
+
+  now = 10_000;
+  const blocked = request(limit, '192.0.2.1');
+  assert.equal(blocked.continued, false);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '60');
+
+  now = 70_000;
+  assert.equal(request(limit, '192.0.2.1').continued, true);
+});
