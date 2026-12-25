@@ -10,7 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { buildServiceReadme, validateSubmission } from '../../lib/registry-submission.js';
-import { addServicesIndexRowScript, buildPullRequestBody, buildServicesIndexRow } from '../../lib/registry-index.js';
+import { buildPullRequestBody, buildServicesIndexRow, servicesIndexRowScript } from '../../lib/registry-index.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
@@ -106,8 +106,9 @@ ${yamlDelimiter}
 cat << '${readmeDelimiter}' > services/${manifest.name}/README.md
 ${readmeContent}${readmeDelimiter}
 git add services/${manifest.name}/README.md
-# CONTRIBUTING.md: add a row to services/README.md for a new service
-${addServicesIndexRowScript(manifest)}
+# CONTRIBUTING.md: services/README.md has a row per service. A new service gets one;
+# a listed one has its row brought up to date (status, network, endpoints)
+${servicesIndexRowScript(manifest)}
 
 # 4. Commit and push to your fork
 # A service that is already listed keeps its own README.md; the generated one is only for new services.
@@ -298,8 +299,8 @@ gh pr create --repo gokite-ai/kite-x402-services --base main --title "feat(servi
               The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
               cannot create in the same step: before opening the pull request, add it to the same branch with
               GitHub's <em>Add file</em> button, using the README below. If this service is already listed, keep its README.md instead and edit its existing service.yaml on GitHub.
-              For a new service, add this row to the table in{' '}
-              <code>services/README.md</code>: <code>{buildServicesIndexRow(manifest)}</code>
+              In the table in <code>services/README.md</code>, add this row for a new service, or put it in place of
+              the existing row of a listed one: <code>{buildServicesIndexRow(manifest)}</code>
             </p>
           </div>
 
