@@ -87,10 +87,6 @@ export function createEscrowContract(params: {
     throw new Error('Escrow amount must be positive');
   }
   assertBytes32(params.taskSpecHash, 'Task spec hash');
-  const fundingInput = { ...params, arbiters: [...params.arbiters] };
-  if (!verifyFunding?.(fundingInput)) {
-    throw new Error('Verified escrow funding required');
-  }
 
   const threshold = params.thresholdVotes ?? Math.floor(params.arbiters.length / 2) + 1;
   if (!Number.isInteger(threshold) || threshold < 1 || threshold > params.arbiters.length) {
@@ -108,6 +104,11 @@ export function createEscrowContract(params: {
   const timeoutDeadline = createdAt + timeout * 1000;
   if (!Number.isSafeInteger(timeoutDeadline)) {
     throw new RangeError('Escrow timeout deadline must be a safe integer');
+  }
+
+  const fundingInput = { ...params, arbiters: [...params.arbiters] };
+  if (verifyFunding?.(fundingInput) !== true) {
+    throw new Error('Verified escrow funding required');
   }
   const escrowId = deriveEscrowId(params.buyer, params.provider, params.taskSpecHash, createdAt);
 
@@ -138,33 +139,37 @@ export function openEscrowDispute(
   },
   verifyInitiator?: (escrow: EscrowContract, initiator: `0x${string}`) => boolean,
 ): { escrow: EscrowContract; dispute: DisputeRecord } {
-  if (escrow.status !== 'funded') {
-    throw new Error(`Cannot dispute escrow in status: ${escrow.status}`);
+  const escrowSnapshot: EscrowContract = { ...escrow, arbiters: [...escrow.arbiters] };
+  params = { ...params };
+  if (escrowSnapshot.status !== 'funded') {
+    throw new Error(`Cannot dispute escrow in status: ${escrowSnapshot.status}`);
   }
   if (typeof params.disputeReason !== 'string' || params.disputeReason.trim().length === 0) {
     throw new Error('Dispute reason must not be empty');
   }
   assertBytes32(params.evidenceHash, 'Evidence hash');
+  const initiatorKey = typeof params.initiator === 'string' ? params.initiator.toLowerCase() : '';
   const isParty =
-    escrow.buyer.toLowerCase() === params.initiator.toLowerCase() ||
-    escrow.provider.toLowerCase() === params.initiator.toLowerCase();
+    escrowSnapshot.buyer.toLowerCase() === initiatorKey ||
+    escrowSnapshot.provider.toLowerCase() === initiatorKey;
 
   if (!isParty) {
     throw new Error('Only buyer or provider can initiate an escrow dispute');
-  }
-  if (!verifyInitiator?.(escrow, params.initiator)) {
-    throw new Error('Verified dispute initiator required');
   }
 
   const now = params.timestamp ?? Date.now();
   if (!Number.isSafeInteger(now) || now < 0) {
     throw new RangeError('Dispute timestamp must be a non-negative safe integer');
   }
-  const disputeId = `disp-${keccak256(stringToHex(`dispute:${escrow.escrowId}:${now}`)).slice(2, 14)}`;
+  if (verifyInitiator?.({ ...escrowSnapshot, arbiters: [...escrowSnapshot.arbiters] }, params.initiator) !== true) {
+    throw new Error('Verified dispute initiator required');
+  }
+
+  const disputeId = `disp-${keccak256(stringToHex(`dispute:${escrowSnapshot.escrowId}:${now}`)).slice(2, 14)}`;
 
   const dispute: DisputeRecord = {
     disputeId,
-    escrowId: escrow.escrowId,
+    escrowId: escrowSnapshot.escrowId,
     initiator: params.initiator,
     disputeReason: params.disputeReason,
     evidenceHash: params.evidenceHash,
@@ -173,7 +178,8 @@ export function openEscrowDispute(
   };
 
   const updatedEscrow: EscrowContract = {
-    ...escrow,
+    ...escrowSnapshot,
+    arbiters: [...escrowSnapshot.arbiters],
     status: 'disputed',
   };
 
@@ -190,27 +196,50 @@ export function castArbitrationVote(
   verdict: VoteVerdict,
   verifyVote?: (escrow: EscrowContract, dispute: DisputeRecord, arbiter: `0x${string}`, verdict: VoteVerdict) => boolean,
 ): { dispute: DisputeRecord; resolution?: VoteVerdict } {
-  if (escrow.status !== 'disputed') {
+  const escrowSnapshot: EscrowContract = { ...escrow, arbiters: [...escrow.arbiters] };
+  if (escrowSnapshot.status !== 'disputed') {
     throw new Error('Escrow is not in disputed state');
   }
-  const isAuthorized = escrow.arbiters.some((a) => a.toLowerCase() === arbiter.toLowerCase());
+  const arbiterKey = typeof arbiter === 'string' ? arbiter.toLowerCase() : '';
+  const isAuthorized = arbiterKey.length > 0 && escrowSnapshot.arbiters.some((a) => a.toLowerCase() === arbiterKey);
   if (!isAuthorized) {
-    throw new Error(`Address ${arbiter} is not an authorized arbiter for this escrow`);
+    throw new Error(`Address ${String(arbiter)} is not an authorized arbiter for this escrow`);
   }
-  if (dispute.escrowId !== escrow.escrowId || dispute.resolvedVerdict) {
+  if (dispute.escrowId !== escrowSnapshot.escrowId || dispute.resolvedVerdict) {
     throw new Error('Dispute does not match escrow or is already resolved');
   }
   if (!VOTE_VERDICTS.includes(verdict)) {
     throw new Error(`Invalid arbitration verdict: ${String(verdict)}`);
   }
-  if (!verifyVote?.(escrow, dispute, arbiter, verdict)) {
-    throw new Error('Verified arbiter vote required');
-  }
-  if (dispute.votes.has(arbiter.toLowerCase())) {
+  if (dispute.votes.has(arbiterKey)) {
     throw new Error('Arbiter has already voted');
   }
 
-  dispute.votes.set(arbiter.toLowerCase(), verdict);
+  const priorVotes = new Map(dispute.votes);
+  const disputeForVerify: DisputeRecord = {
+    ...dispute,
+    votes: new Map(priorVotes),
+  };
+  let verified = false;
+  try {
+    verified =
+      verifyVote?.({ ...escrowSnapshot, arbiters: [...escrowSnapshot.arbiters] }, disputeForVerify, arbiter, verdict) ===
+      true;
+  } finally {
+    if (!verified) {
+      dispute.votes.clear();
+      for (const [k, v] of priorVotes) dispute.votes.set(k, v);
+      dispute.resolvedVerdict = undefined;
+    }
+  }
+  if (!verified) {
+    throw new Error('Verified arbiter vote required');
+  }
+
+  dispute.votes.clear();
+  for (const [k, v] of priorVotes) dispute.votes.set(k, v);
+  dispute.votes.set(arbiterKey, verdict);
+  dispute.resolvedVerdict = undefined;
 
   // Check consensus count
   let releaseVotes = 0;
@@ -222,9 +251,9 @@ export function castArbitrationVote(
   }
 
   let resolution: VoteVerdict | undefined;
-  if (releaseVotes >= escrow.thresholdVotes) {
+  if (releaseVotes >= escrowSnapshot.thresholdVotes) {
     resolution = 'release_to_provider';
-  } else if (refundVotes >= escrow.thresholdVotes) {
+  } else if (refundVotes >= escrowSnapshot.thresholdVotes) {
     resolution = 'refund_to_buyer';
   }
 
