@@ -223,6 +223,9 @@ export function buildRustSnippet(service: ServiceManifest, endpoint: ServiceEndp
   const { fullUrl, queryParams, chainId } = snippetContext(service, endpoint);
   const { headers, body } = exampleRequest(endpoint);
   const requestLines = [
+    ...(headers.some(([name]) => name.toLowerCase() === 'accept')
+      ? []
+      : ['\n        .header(reqwest::header::ACCEPT, "application/json")']),
     ...headers.map(([k, v]) => `\n        .header(${rustString(k)}, ${rustString(v)})`),
     ...(body !== undefined ? [`\n        .body(${rustString(body)})`] : []),
   ].join('');
@@ -240,8 +243,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 1. Probe endpoint to discover 402 Payment Required
     let res = client
-        .${endpoint.method.toLowerCase()}(target)
-        .header(reqwest::header::ACCEPT, "application/json")${requestLines}
+        .${endpoint.method.toLowerCase()}(target)${requestLines}
         .send()
         .await?;
 

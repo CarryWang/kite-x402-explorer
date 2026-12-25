@@ -261,3 +261,13 @@ test('snippet context keeps blank and reserved-character query values', () => {
   }));
   assert.equal(queryParams, '?blank=&search=a%2Bb+%26+%E4%B8%AD%E6%96%87');
 });
+
+test('Rust adds the JSON Accept default only when the example omits Accept', () => {
+  for (const [name, value] of [['Accept', 'text/plain'], ['aCcEpT', 'text/csv'], ['accept', '']]) {
+    const ep = endpoint({ example_request: { headers: { [name]: value } } });
+    const code = buildRustSnippet(service(), ep);
+    assert.ok(code.includes(`.header("${name}", "${value}")`));
+    assert.doesNotMatch(code, /reqwest::header::ACCEPT/);
+  }
+  assert.match(buildRustSnippet(service(), endpoint()), /\.header\(reqwest::header::ACCEPT, "application\/json"\)/);
+});
