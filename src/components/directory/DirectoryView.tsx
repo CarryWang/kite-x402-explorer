@@ -1,10 +1,10 @@
-import React, { useState, useMemo } from 'react';
-import type { ServiceManifest, ServiceCategory, ServiceStatus } from '../../types/service.js';
-import type { ServiceHealthStatus, HealthAutoRefreshInterval, HealthStatusType } from '../../types/health.js';
+import React, { useMemo } from 'react';
+import type { ServiceManifest, ServiceCategory } from '../../types/service.js';
+import type { ServiceHealthStatus, HealthAutoRefreshInterval } from '../../types/health.js';
 import { currentLatency, healthLabels } from '../../lib/health-evidence.js';
 import { healthColors } from '../common/StatusBadge.js';
 import { ServiceCard } from './ServiceCard.js';
-import { CATEGORY_LABELS, queryDirectory, type DirectorySort } from '../../lib/directory-query.js';
+import { CATEGORY_LABELS, DEFAULT_DIRECTORY_QUERY, queryDirectory, type DirectoryQuery, type DirectorySort } from '../../lib/directory-query.js';
 import { Search, Sparkles, ArrowUpDown, X, Layers, Activity, RefreshCw } from 'lucide-react';
 
 interface DirectoryViewProps {
@@ -14,8 +14,8 @@ interface DirectoryViewProps {
   onRunBatchProbe: () => Promise<void>;
   autoRefreshInterval: HealthAutoRefreshInterval;
   onChangeAutoRefresh: (sec: HealthAutoRefreshInterval) => void;
-  selectedNetwork: 'all' | 'testnet' | 'mainnet';
-  onClearNetworkFilter?: () => void;
+  query: DirectoryQuery;
+  onQueryChange: (query: DirectoryQuery) => void;
   onSelectService: (service: ServiceManifest) => void;
   onOpenPlayground: (service: ServiceManifest) => void;
 }
@@ -28,7 +28,6 @@ const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [
   })),
 ];
 
-type SortOption = DirectorySort;
 const healthFilters = ['healthy', 'degraded', 'down', 'unavailable', 'stale', 'unprobed'] as const;
 
 export const DirectoryView: React.FC<DirectoryViewProps> = ({
@@ -38,17 +37,14 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   onRunBatchProbe,
   autoRefreshInterval,
   onChangeAutoRefresh,
-  selectedNetwork,
-  onClearNetworkFilter,
+  query,
+  onQueryChange,
   onSelectService,
   onOpenPlayground,
 }) => {
   const searchInput = React.useRef<HTMLInputElement>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | 'all'>('all');
-  const [selectedStatus, setSelectedStatus] = useState<ServiceStatus | 'all'>('all');
-  const [selectedHealth, setSelectedHealth] = useState<HealthStatusType | 'all'>('all');
-  const [sortBy, setSortBy] = useState<SortOption>('price-asc');
+  const { network: selectedNetwork, search: searchQuery, category: selectedCategory,
+    status: selectedStatus, health: selectedHealth, sortBy } = query;
 
   const healthMap = useMemo(() => {
     // 合法服务名可以是constructor；统计、筛选和卡片只读取该服务自己的观测。
@@ -77,16 +73,8 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
   }, [services, healthMap]);
 
   const filteredServices = useMemo(
-    () =>
-      queryDirectory(services, healthMap, {
-        network: selectedNetwork,
-        status: selectedStatus,
-        category: selectedCategory,
-        health: selectedHealth,
-        search: searchQuery,
-        sortBy,
-      }),
-    [services, selectedNetwork, selectedStatus, selectedCategory, selectedHealth, searchQuery, sortBy, healthMap],
+    () => queryDirectory(services, healthMap, query),
+    [services, healthMap, query],
   );
 
   const hasActiveFilters =
@@ -96,14 +84,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
     selectedHealth !== 'all' ||
     searchQuery.trim().length > 0;
 
-  const handleClearFilters = () => {
-    setSelectedCategory('all');
-    setSelectedStatus('all');
-    setSelectedHealth('all');
-    setSearchQuery('');
-    // 网络条件由父页维护；全部清除时一并恢复，避免空列表仍被网络筛选限制。
-    onClearNetworkFilter?.();
-  };
+  const handleClearFilters = () => onQueryChange({ ...DEFAULT_DIRECTORY_QUERY, sortBy });
 
   return (
     <div>
@@ -140,11 +121,11 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
             ref={searchInput}
             aria-label="Search services"
             onKeyDown={(event) => {
-              if (event.key === 'Escape' && !event.nativeEvent.isComposing) setSearchQuery('');
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing) onQueryChange({ ...query, search: '' });
             }}
             placeholder="Search paid services, categories, endpoints, or tags..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => onQueryChange({ ...query, search: e.target.value })}
             style={{
               flex: 1,
               background: 'transparent',
@@ -157,7 +138,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
           {searchQuery && (
             <button
               onClick={() => {
-                setSearchQuery('');
+                onQueryChange({ ...query, search: '' });
                 searchInput.current?.focus();
               }}
               style={{
@@ -288,7 +269,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
             <button
               key={cat.id}
               aria-pressed={selectedCategory === cat.id}
-              onClick={() => setSelectedCategory(cat.id)}
+              onClick={() => onQueryChange({ ...query, category: cat.id })}
               style={{
                 padding: '0.35rem 0.85rem',
                 borderRadius: 'var(--radius-xl)',
@@ -328,7 +309,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                 <button
                   key={st}
                   aria-pressed={selectedStatus === st}
-                  onClick={() => setSelectedStatus(st)}
+                  onClick={() => onQueryChange({ ...query, status: st })}
                   style={{
                     padding: '2px 8px',
                     borderRadius: 'var(--radius-sm)',
@@ -353,7 +334,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
                 <button
                   key={hl}
                   aria-pressed={selectedHealth === hl}
-                  onClick={() => setSelectedHealth(hl)}
+                  onClick={() => onQueryChange({ ...query, health: hl })}
                   style={{
                     padding: '2px 8px',
                     borderRadius: 'var(--radius-sm)',
@@ -396,7 +377,7 @@ export const DirectoryView: React.FC<DirectoryViewProps> = ({
               <select
                 aria-label="Sort services"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                onChange={(e) => onQueryChange({ ...query, sortBy: e.target.value as DirectorySort })}
                 style={{
                   background: 'var(--bg-secondary)',
                   border: '1px solid var(--border-glass)',

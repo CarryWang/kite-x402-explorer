@@ -28,6 +28,10 @@ export interface DirectoryQuery {
   sortBy: DirectorySort;
 }
 
+export const DEFAULT_DIRECTORY_QUERY: DirectoryQuery = {
+  network: 'all', status: 'all', category: 'all', health: 'all', search: '', sortBy: 'price-asc',
+};
+
 const minPrice = (srv: ServiceManifest) =>
   srv.endpoints.reduce((min, ep) => Math.min(min, parseFloat(ep.price_usd)), Infinity);
 
