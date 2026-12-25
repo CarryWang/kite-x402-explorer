@@ -57,3 +57,48 @@ test('builder authors can replace preset contact and upstream details throughout
   await key.selectOption('true');
   await expect(preview).toContainText('requires_api_key: true');
 });
+
+test('optional upstream terms survive export and can be removed without changing the API URL', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  const builder = page.getByRole('button', { name: 'Manifest Builder' });
+  await builder.click();
+  const terms = page.getByLabel(/Upstream terms URL/i);
+  const preview = page.locator('pre').first();
+  const submit = page.getByRole('button', { name: /submit/i });
+  const api = 'https://api.weather.example.org';
+  const url = 'https://weather.example.org/terms?lang=en&v=2#data';
+  await page.getByLabel(/Upstream API URL/i).fill(api);
+  await expect(terms).toHaveValue('');
+  await terms.fill('http://weather.example.org/terms');
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText('/upstream/terms_url:')).toBeVisible();
+  await terms.fill(url);
+  await page.getByRole('button', { name: 'Architecture & Docs' }).click();
+  await builder.click();
+  await expect(terms).toHaveValue(url);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download', exact: true }).click(),
+  ]);
+  const yaml = await readFile(await download.path(), 'utf8');
+  expect(yaml).toBe(await preview.textContent());
+  expect(load(yaml, { schema: CORE_SCHEMA })).toMatchObject({
+    upstream: { url: api, terms_url: url, requires_api_key: true },
+  });
+  await submit.click();
+  const guide = page.getByRole('dialog');
+  await expect(guide).toContainText(url);
+  const href = await guide.getByRole('link').getAttribute('href');
+  expect(new URL(href!).searchParams.get('value')).toBe(yaml);
+  await page.keyboard.press('Escape');
+
+  await terms.clear();
+  await expect(preview).not.toContainText('terms_url:');
+  await expect(page.getByLabel(/Upstream API URL/i)).toHaveValue(api);
+  await expect(submit).toBeEnabled();
+  await terms.fill(url);
+  await page.getByRole('button', { name: 'Blank', exact: true }).click();
+  await expect(terms).toHaveValue('');
+});

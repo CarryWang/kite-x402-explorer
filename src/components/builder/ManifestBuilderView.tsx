@@ -691,6 +691,22 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                   <option value="false">No</option>
                 </select>
               </div>
+              <div>
+                <label htmlFor={`${formId}-terms`} style={providerLabel}>UPSTREAM TERMS URL (optional)</label>
+                <input
+                  id={`${formId}-terms`}
+                  type="url"
+                  value={formData.upstream.terms_url ?? ''}
+                  onChange={(e) => {
+                    const upstream = { ...formData.upstream };
+                    if (e.target.value) upstream.terms_url = e.target.value;
+                    else delete upstream.terms_url;
+                    setFormData({ ...formData, upstream });
+                  }}
+                  placeholder="https://example.org/terms"
+                  style={providerControl}
+                />
+              </div>
             </div>
           </div>
 
