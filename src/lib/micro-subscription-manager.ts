@@ -78,6 +78,8 @@ function assertSubscriptionPlan(subscription: SubscriptionRecord, plan: Subscrip
   if (subscription.planId !== plan.planId || subscription.provider.toLowerCase() !== plan.provider.toLowerCase()) {
     throw new Error('Subscription plan mismatch');
   }
+  // 相同标识的计划仍可能携带无效续费条款；在计费、退款或续费前校验整个计划。
+  validateSubscriptionPlan(plan);
 }
 
 /**
