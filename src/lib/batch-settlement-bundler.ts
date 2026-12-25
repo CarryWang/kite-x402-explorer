@@ -306,7 +306,8 @@ export function createSettlementBundle(params: {
     seenNonces.add(nonceKey);
 
     const hash = hashReceipt(receipt);
-    if (!verifyReceiptAuthorization({ ...receipt })) {
+    // 同步授权验证器必须明确返回 true；Promise 等真值不能批准票据。
+    if (verifyReceiptAuthorization({ ...receipt }) !== true) {
       throw new Error(`Receipt authorization rejected: ${receipt.receiptId}`);
     }
     receiptHashes.push(hash);
