@@ -5,6 +5,7 @@ import { isAddress } from 'viem';
 export interface SecurityPolicyViolation {
   code:
     | 'UNTRUSTED_RECIPIENT'
+    | 'UNSUPPORTED_SCHEME'
     | 'AMOUNT_EXCEEDS_CAP'
     | 'INVALID_AMOUNT'
     | 'UNSUPPORTED_NETWORK'
@@ -54,6 +55,16 @@ export function auditX402ChallengeTarget(
 ): SecurityAuditVerdict {
   const violations: SecurityPolicyViolation[] = [];
   let riskScore = 0;
+
+  // 0. Only the exact EIP-3009 transfer scheme can be signed by this client.
+  if (accept.scheme !== 'exact') {
+    violations.push({
+      code: 'UNSUPPORTED_SCHEME',
+      severity: 'HIGH',
+      message: `Unsupported payment scheme: ${String(accept.scheme)}. Only "exact" can be signed.`,
+    });
+    riskScore += 40;
+  }
 
   // 1. Recipient Address Integrity
   if (!isAddress(accept.payTo)) {
