@@ -38,13 +38,16 @@ export function analyze402Challenge(headerValue: string): ParsedChallengeReport 
   if (kiteConfig) {
     const decimals = kiteConfig.assetDecimals;
     assetSymbol = kiteConfig.assetSymbol;
-    try {
+    // BigInt() also accepts "-100", "0x10" and "" - only a plain decimal integer
+    // is a base-unit amount. Anything else stays verbatim instead of becoming
+    // a misleading "0.0000 <symbol>" price.
+    if (/^\d+$/.test(accept.amount)) {
       const bi = BigInt(accept.amount);
-      const div = BigInt(10 ** decimals);
+      const div = 10n ** BigInt(decimals);
       const whole = bi / div;
       const frac = (bi % div).toString().padStart(decimals, '0').slice(0, 4);
       formattedAmount = `${whole}.${frac} ${assetSymbol}`;
-    } catch {
+    } else {
       formattedAmount = `${accept.amount} units`;
     }
   }

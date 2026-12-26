@@ -163,3 +163,15 @@ test('challenge parser reports the offer verbatim and leaves payment validation 
   assert.deepEqual(report?.selectedAccept, unvetted);
   assert.equal(report?.valid, true);
 });
+
+test('challenge parser does not format negative, hexadecimal or empty amounts as a price', () => {
+  // BigInt() accepts these forms, but none of them is a base-unit integer, and
+  // formatting them produced a misleading "0.0000 <symbol>" price.
+  for (const amount of ['-100', '0x10', '']) {
+    const report = analyze402Challenge(encodeHeader({ x402Version: 2, accepts: [kiteAccept(KITE_TESTNET, amount)] }));
+
+    assert.ok(report, `"${amount}" still yields a report`);
+    assert.equal(report!.formattedAmount, `${amount} units`);
+    assert.equal(report!.assetSymbol, 'pieUSD');
+  }
+});
