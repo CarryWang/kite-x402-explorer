@@ -155,6 +155,21 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', marginTop: '0.5rem', lineHeight: 1.5 }}>
             {service.description}
           </p>
+          {!!service.tags?.length && (
+            <ul aria-label="Search tags" style={{
+              display: 'flex', flexWrap: 'wrap', gap: '0.4rem', listStyle: 'none',
+              margin: '0.65rem 0 0', padding: 0,
+            }}>
+              {service.tags.map((tag, index) => (
+                <li key={`${index}-${tag}`} style={{
+                  color: 'var(--accent-cyan)', background: 'rgba(34, 211, 238, 0.09)',
+                  borderRadius: '1rem', padding: '0.2rem 0.6rem', fontSize: '0.78rem',
+                }}>
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         {/* Specs Grid */}
