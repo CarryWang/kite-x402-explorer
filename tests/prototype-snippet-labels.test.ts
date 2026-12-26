@@ -31,19 +31,22 @@ test('prototype-only snippet tabs are visibly labeled and explain the limitation
   assert.match(html, /Explorer&#x27;s own stream-channel-router/);
 });
 
-test('the selected prototype tab shows a visible limitation notice', () => {
+test('the selected prototype tab shows an announced limitation notice', () => {
   const swarm = renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'swarm' }));
+  assert.match(swarm, /aria-live="polite"/);
+  assert.match(swarm, /aria-atomic="true"/);
   assert.match(swarm, /role="note"/);
   assert.match(swarm, /Local prototype example only/);
   assert.match(swarm, /illustrative, not a published Kite SDK or service schema/);
 
   const channel = renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'channel' }));
+  assert.match(channel, /aria-live="polite"/);
   assert.match(channel, /role="note"/);
   assert.match(channel, /stream-channel-router is Explorer-local source/);
   assert.match(channel, /not an installable package or published Kite SDK/);
 
-  assert.equal(
-    renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'curl' })),
-    '',
-  );
+  // The live region stays mounted for non-prototype tabs, with no visible note.
+  const control = renderToStaticMarkup(React.createElement(PrototypeSnippetNotice, { tab: 'curl' }));
+  assert.match(control, /aria-live="polite"/);
+  assert.doesNotMatch(control, /role="note"/);
 });

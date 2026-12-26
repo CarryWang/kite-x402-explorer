@@ -15,21 +15,23 @@ export type LangTab = 'curl' | 'ts' | 'python' | 'go' | 'rust' | 'agent' | 'swar
 
 /** Visible warning shown only while a prototype-only snippet tab is selected. */
 export const PrototypeSnippetNotice: React.FC<{ tab: LangTab }> = ({ tab }) => {
-  if (tab === 'swarm') {
-    return (
-      <p role="note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-        Local prototype example only: this Swarm task shape is illustrative, not a published Kite SDK or service schema.
-      </p>
-    );
-  }
-  if (tab === 'channel') {
-    return (
-      <p role="note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-        Local prototype example only: ./stream-channel-router is Explorer-local source, not an installable package or published Kite SDK.
-      </p>
-    );
-  }
-  return null;
+  const message = tab === 'swarm'
+    ? 'Local prototype example only: this Swarm task shape is illustrative, not a published Kite SDK or service schema.'
+    : tab === 'channel'
+      ? 'Local prototype example only: ./stream-channel-router is Explorer-local source, not an installable package or published Kite SDK.'
+      : '';
+
+  // Keep the live region mounted while the tab changes so assistive technology
+  // observes the updated warning instead of only a newly inserted node.
+  return (
+    <div aria-live="polite" aria-atomic="true">
+      {message && (
+        <p role="note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          {message}
+        </p>
+      )}
+    </div>
+  );
 };
 
 export function buildSwarmSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
