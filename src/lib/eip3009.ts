@@ -2,6 +2,12 @@ import { type Hex, hexToNumber, isAddress } from 'viem';
 import { KITE_CHAINS } from '../types/kite.js';
 import type { PaymentSignatureHeaderPayload } from '../types/x402.js';
 
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isNonZeroAddress(value: string): boolean {
+  return isAddress(value, { strict: false }) && !ZERO_ADDRESS_PATTERN.test(value);
+}
+
 export const EIP3009_TYPES = {
   TransferWithAuthorization: [
     { name: 'from', type: 'address' },
@@ -97,8 +103,8 @@ export async function createSignedEIP3009Payload(
     throw new Error('Unsupported payment network: ' + network);
   }
   const kiteConfig = KITE_CHAINS[network];
-  if (![fromAddress, payToAddress, assetAddress].every((value) => isAddress(value, { strict: false }))) {
-    throw new Error('Payment addresses must be 20-byte EVM addresses');
+  if (![fromAddress, payToAddress, assetAddress].every(isNonZeroAddress)) {
+    throw new Error('Payment addresses must be valid nonzero 20-byte EVM addresses');
   }
   if (!/^[1-9][0-9]*$/.test(amountUnits) || BigInt(amountUnits) >= 2n ** 256n) {
     throw new Error('Payment amount must be a positive uint256 integer');

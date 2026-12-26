@@ -46,6 +46,14 @@ test('malformed addresses and amount bounds are rejected before requesting a sig
   assert.equal(calls.length, 0);
 });
 
+test('zero payment addresses are rejected before requesting a signature', async () => {
+  const zero = ('0x' + '00'.repeat(20)) as `0x${string}`;
+  for (const field of ['fromAddress', 'payToAddress', 'assetAddress'] as const) {
+    await assert.rejects(createSignedEIP3009Payload({ ...params(), [field]: zero }), /nonzero.*addresses/);
+  }
+  assert.equal(calls.length, 0);
+});
+
 test('signature encoding, length and recovery values are checked', () => {
   for (const value of ['0x', '0x' + 'gg'.repeat(65), signature.slice(0, -2), signature + '00', signature.slice(0, -2) + 'ff']) {
     assert.throws(() => splitSignature(value as `0x${string}`));
