@@ -1,6 +1,7 @@
 import React from 'react';
 import { ClipboardCopyButton } from './ClipboardCopyButton.js';
 import type { ServiceManifest } from '../../types/service.js';
+import { registryNewFileLink } from '../../lib/github-new-file.js';
 import {
   X,
   GitPullRequest,
@@ -76,9 +77,9 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   // Never hand out a submission link for a manifest the official schema rejects.
   const validation = validateSubmission(manifest);
 
-  const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
-    manifest.name
-  )}/service.yaml&value=${encodeURIComponent(yamlContent)}`;
+  // A long manifest does not fit in the link (GitHub answers 414); then the editor opens empty.
+  const githubLink = registryNewFileLink(manifest.name, yamlContent);
+  const githubNewFileUrl = githubLink.url;
   // The registry CI rejects services/<name>/ without a README.md next to service.yaml.
   const readmeContent = buildServiceReadme(manifest);
 
@@ -292,6 +293,15 @@ gh pr create --repo gokite-ai/kite-x402-services --base main --title "feat(servi
               <ShieldCheck size={16} color="var(--accent-emerald)" />
               <strong style={{ fontSize: '0.9rem' }}>Method 1: Direct GitHub Web Editor (Fastest)</strong>
             </div>
+            {!githubLink.prefilled && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--accent-amber)', margin: '0 0 0.5rem' }}>
+                <span>
+                  This manifest is too long for a GitHub link, so the editor opens with the filename only.
+                  Copy the YAML and paste it there.
+                </span>
+                <ClipboardCopyButton text={yamlContent} label="Copy service.yaml" style={{ fontSize: '0.72rem', padding: '2px 8px' }} />
+              </div>
+            )}
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
               Click the button above. GitHub will automatically open a fork editor with the target filename{' '}
               <code>services/{manifest.name}/service.yaml</code> and your validated YAML pre-filled.
