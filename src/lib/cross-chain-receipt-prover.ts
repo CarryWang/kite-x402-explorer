@@ -39,7 +39,8 @@ export class CrossChainReceiptProver {
   ) {}
 
   public generateReceiptId(receipt: PaymentReceipt): string {
-    return `${receipt.chainId}:${receipt.txHash.toLowerCase()}`;
+    const txHash = typeof receipt.txHash === 'string' ? receipt.txHash.toLowerCase() : '';
+    return `${receipt.chainId}:${txHash}`;
   }
 
   public async verifyReceipt(
