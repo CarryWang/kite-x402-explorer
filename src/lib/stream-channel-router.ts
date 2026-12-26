@@ -111,14 +111,30 @@ export function allocateStreamTicket(
   return { channel: updatedChannel, ticket };
 }
 
+function hasValidChannelAccounting(channel: StreamChannelState): boolean {
+  return (
+    channel.maxChannelCapacityWei > 0n &&
+    channel.settlementThresholdWei > 0n &&
+    channel.settlementThresholdWei <= channel.maxChannelCapacityWei &&
+    channel.settledCumulativeWei >= 0n &&
+    channel.totalCumulativeWei >= channel.settledCumulativeWei &&
+    channel.totalCumulativeWei <= channel.maxChannelCapacityWei
+  );
+}
+
 /**
  * Checks whether the stream channel has reached its checkpoint settlement criteria.
  */
 export function shouldTriggerCheckpoint(channel: StreamChannelState): boolean {
-  if (!channel.isOpen) return false;
-  // 只有上次结算后的新增累计额达到阈值才触发下一次 checkpoint，
-  // 避免已结算金额反复触发，同时保留通道 lifetime 累计额用于容量上限。
-  return channel.totalCumulativeWei - channel.settledCumulativeWei >= channel.settlementThresholdWei;
+  if (!channel.isOpen || !hasValidChannelAccounting(channel)) return false;
+  // 只有存在未结算累计额且达到阈值（或已触达通道总容量上限）时才触发下一次 checkpoint，
+  // 避免已结算金额反复触发，同时防止剩余容量低于阈值时尾款被卡死。
+  const unsettledWei = channel.totalCumulativeWei - channel.settledCumulativeWei;
+  if (unsettledWei <= 0n) return false;
+  return (
+    unsettledWei >= channel.settlementThresholdWei ||
+    channel.totalCumulativeWei >= channel.maxChannelCapacityWei
+  );
 }
 
 /**
@@ -130,6 +146,12 @@ export function closeOrSettleChannel(
 ): { channel: StreamChannelState; settlement: CheckpointSettlement } {
   // 完全关闭是终态，不能通过默认 checkpoint 参数重新打开同一通道。
   if (!channel.isOpen) throw new Error('Cannot settle a closed stream channel');
+  if (!hasValidChannelAccounting(channel)) {
+    throw new Error('Invalid stream channel accounting state');
+  }
+  if (!isFullClose && !shouldTriggerCheckpoint(channel)) {
+    throw new Error('Stream channel has not reached checkpoint settlement criteria');
+  }
   const reason: CheckpointSettlement['settlementTriggerReason'] = isFullClose
     ? 'channel_close'
     : channel.totalCumulativeWei >= channel.maxChannelCapacityWei
