@@ -14,7 +14,7 @@ import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
 import { BaseUrlField } from './BaseUrlField.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
 import { ExampleRequestField } from './ExampleRequestField.js';
-import { exampleRequestRequired } from '../../lib/example-request.js';
+import { exampleRequestRequired, formatExampleRequest } from '../../lib/example-request.js';
 import { nextBuilderEndpointPath } from '../../lib/builder-endpoint-path.js';
 import {
   FileCode,
@@ -28,7 +28,7 @@ import {
   Play,
   Layers,
 } from 'lucide-react';
-import { useBuilderDraft } from '../../lib/builder-draft.js';
+import { draftSnapshot, useBuilderDraft } from '../../lib/builder-draft.js';
 
 /** Submit button that stays disabled until the manifest passes the official schema. */
 export const SubmitPrButton: React.FC<{
@@ -199,7 +199,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onTestInPlayground,
   onAddToDirectory,
 }) => {
-  const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
+  const exampleEditors = React.useRef<(HTMLTextAreaElement | null)[]>([]);
+  const [formData, setFormData, preset, applyPreset] = useBuilderDraft(TEMPLATES.ai.data);
   // Preserve separators and the caret while the manifest stores individual tags.
   const [tagText, setTagText] = useState(() => formData.tags?.join(', ') ?? '');
   // Keep unfinished JSON with its editor across deletions and path edits, outside service.yaml.
@@ -225,11 +226,23 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   const formId = React.useId();
 
   const handleApplyTemplate = (key: string) => {
-    if (TEMPLATES[key]) {
-      setTagText(TEMPLATES[key].data.tags?.join(', ') ?? '');
-      setEndpointKeys(TEMPLATES[key].data.endpoints.map(() => nextEndpointKey.current++));
-      setFormData(JSON.parse(JSON.stringify(TEMPLATES[key].data)));
+    const template = TEMPLATES[key];
+    if (!template) return;
+
+    // Unfinished JSON and tag separators can differ from the serialized manifest.
+    const edited = tagText !== (preset.tags?.join(', ') ?? '') ||
+      draftSnapshot(formData) !== draftSnapshot(preset) ||
+      formData.endpoints.some((endpoint, index) => {
+        const editor = exampleEditors.current[index];
+        return editor && editor.value !== formatExampleRequest(endpoint.example_request);
+      });
+    if (edited && !window.confirm(`Replace your draft with the "${template.label}" preset? Your current edits will be lost.`)) {
+      return;
     }
+
+    setTagText(template.data.tags?.join(', ') ?? '');
+    setEndpointKeys(template.data.endpoints.map(() => nextEndpointKey.current++));
+    applyPreset(template.data);
   };
 
   const handleDownloadYaml = () => {
@@ -821,6 +834,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                       }}
                     />
                     <ExampleRequestField
+                      editorRef={editor => { exampleEditors.current[idx] = editor; }}
                       value={ep.example_request}
                       required={exampleRequestRequired(formData.status)}
                       onChange={(value) => handleUpdateExampleRequest(idx, value)}

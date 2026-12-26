@@ -8,6 +8,7 @@ import {
 interface ExampleRequestFieldProps {
   value: ExampleRequest | undefined;
   required: boolean;
+  editorRef?: React.Ref<HTMLTextAreaElement>;
   onChange: (value: ExampleRequest | undefined) => void;
 }
 
@@ -15,7 +16,7 @@ interface ExampleRequestFieldProps {
  * JSON editor for one endpoint's example_request. The text is kept locally so
  * half-typed JSON is not lost; the manifest only changes when the text parses.
  */
-export const ExampleRequestField: React.FC<ExampleRequestFieldProps> = ({ value, required, onChange }) => {
+export const ExampleRequestField: React.FC<ExampleRequestFieldProps> = ({ value, required, onChange, editorRef }) => {
   const [text, setText] = useState(() => formatExampleRequest(value));
   const parsed = parseExampleRequestInput(text);
 
@@ -35,6 +36,7 @@ export const ExampleRequestField: React.FC<ExampleRequestFieldProps> = ({ value,
         EXAMPLE REQUEST (JSON){required ? ' · required unless status is draft' : ' · optional'}
       </label>
       <textarea
+        ref={editorRef}
         aria-label="Example request JSON"
         value={text}
         rows={3}
