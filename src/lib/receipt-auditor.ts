@@ -59,6 +59,14 @@ export class ReceiptAnomalyAuditor {
 
     // 2. Status invariant checks. Checked before the timestamp warning so a
     // critical breach is never hidden behind it.
+    if (proof.status === 'settled' && !proof.txHash) {
+      return {
+        hasAnomaly: true,
+        code: 'STATUS_INVARIANT_VIOLATION',
+        severity: 'CRITICAL',
+        description: 'Protocol violation: a settled receipt must include its on-chain transaction hash.',
+      };
+    }
     if (proof.status === 'aborted_502' && proof.txHash) {
       return {
         hasAnomaly: true,
