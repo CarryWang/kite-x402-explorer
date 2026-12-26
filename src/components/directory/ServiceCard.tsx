@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { ServiceManifest } from '../../types/service.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { Play, Code } from 'lucide-react';
@@ -16,6 +17,9 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
   onSelectService,
   onOpenPlayground,
 }) => {
+  const titleId = useId();
+  const pathId = useId();
+  const actionDescription = titleId + ' ' + pathId;
   const isTestnet = service.network === 'eip155:2368';
   const minPrice = service.endpoints.reduce((min, ep) => {
     const p = parseFloat(ep.price_usd);
@@ -28,7 +32,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.75rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <h3 id={titleId} style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
               {service.display_name}
             </h3>
             <span className={`badge ${service.status === 'live' ? 'badge-purple' : 'badge-cyan'}`}>
@@ -36,7 +40,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
             </span>
             <StatusBadge health={health} />
           </div>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+          <div id={pathId} style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
             services/{service.name}
           </div>
         </div>
@@ -126,6 +130,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
       {/* Actions */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
         <button
+          aria-describedby={actionDescription}
           className="btn btn-secondary"
           onClick={() => onSelectService(service)}
           style={{ fontSize: '0.82rem', padding: '0.55rem 0.75rem' }}
@@ -134,6 +139,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
           Details & Spec
         </button>
         <button
+          aria-describedby={actionDescription}
           className="btn btn-primary"
           onClick={() => onOpenPlayground(service)}
           style={{ fontSize: '0.82rem', padding: '0.55rem 0.75rem' }}
