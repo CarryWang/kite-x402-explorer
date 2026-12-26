@@ -63,6 +63,7 @@ probing. This list is separate from the general relay allowlist.
 4. **Local Proof Logs & Receipt Export**:
    - The browser keeps up to 100 receipts with payment metadata, status, nonce and validity times. Saving or importing a receipt discards signed authorizations, signature components, raw challenges and response bodies.
    - Proof details, clipboard copies and JSON or CSV exports omit the signed header and signature components. The demo sends the header only to its local mock route. Browser network tools can still show the request.
+   - Search proof logs by service, endpoint, transaction hash, payer or payee address, or full receipt ID. Address fragments are supported. Search ignores letter case and surrounding whitespace.
    - Use **Export Filtered** to download the receipts matching the current search and status as one JSON report. **Export All** always includes the entire local history.
    - Opening the app cleans older proof logs in place. If the browser blocks the write, the app still reads only redacted records and retries on the next read. Previously downloaded files are unchanged.
    - `x402-receipt-v1.json` export marks local demonstrations as `simulated`; it is not proof of settlement.
