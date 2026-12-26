@@ -43,3 +43,45 @@ test('a checkpoint keeps lifetime cumulative tickets monotonic and enforces chan
   assert.equal(shouldTriggerCheckpoint(capacityCheckpoint.channel), false);
   assert.throws(() => allocateStreamTicket(capacityCheckpoint.channel, 1n), /capacity exceeded/i);
 });
+
+test('triggers a capacity_reached checkpoint when remaining capacity after an earlier checkpoint is below threshold', () => {
+  const opened = openStreamChannel('tail-capacity', payer, recipient, 100n);
+  const first = allocateStreamTicket(opened, 60n);
+  assert.equal(shouldTriggerCheckpoint(first.channel), true);
+
+  const firstCheckpoint = closeOrSettleChannel(first.channel);
+  assert.equal(firstCheckpoint.channel.settledCumulativeWei, 60n);
+  assert.equal(shouldTriggerCheckpoint(firstCheckpoint.channel), false);
+
+  const tail = allocateStreamTicket(firstCheckpoint.channel, 40n);
+  assert.equal(tail.channel.totalCumulativeWei, 100n);
+  assert.equal(shouldTriggerCheckpoint(tail.channel), true);
+
+  const finalCheckpoint = closeOrSettleChannel(tail.channel);
+  assert.equal(finalCheckpoint.settlement.settlementTriggerReason, 'capacity_reached');
+  assert.equal(finalCheckpoint.settlement.totalSettledWei, 100n);
+  assert.equal(shouldTriggerCheckpoint(finalCheckpoint.channel), false);
+  assert.throws(() => closeOrSettleChannel(finalCheckpoint.channel), /checkpoint settlement criteria/i);
+});
+
+test('rejects non-terminal checkpoints before criteria are met while still allowing terminal full close', () => {
+  const opened = openStreamChannel('premature', payer, recipient, 100n);
+  assert.throws(() => closeOrSettleChannel(opened), /checkpoint settlement criteria/i);
+
+  const partial = allocateStreamTicket(opened, 20n);
+  assert.equal(shouldTriggerCheckpoint(partial.channel), false);
+  assert.throws(() => closeOrSettleChannel(partial.channel), /checkpoint settlement criteria/i);
+
+  const closed = closeOrSettleChannel(partial.channel, true);
+  assert.equal(closed.settlement.settlementTriggerReason, 'channel_close');
+  assert.equal(closed.settlement.totalSettledWei, 20n);
+  assert.equal(closed.channel.isOpen, false);
+});
+
+test('rejects inconsistent channel accounting state', () => {
+  const opened = openStreamChannel('corrupt', payer, recipient, 100n);
+  const tampered = { ...opened, totalCumulativeWei: 30n, settledCumulativeWei: 40n };
+  assert.equal(shouldTriggerCheckpoint(tampered), false);
+  assert.throws(() => closeOrSettleChannel(tampered), /accounting state/i);
+  assert.throws(() => closeOrSettleChannel(tampered, true), /accounting state/i);
+});
