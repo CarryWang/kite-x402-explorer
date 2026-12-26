@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ProofDateFilter, useProofDateFilter } from './ProofDateFilter.js';
 import type { PaymentProofRecord, ProofStatus } from '../../types/proof.js';
 import {
   getStoredProofs,
@@ -62,6 +63,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [proofs, setProofs] = useState<PaymentProofRecord[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const dateFilter = useProofDateFilter(isOpen);
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [importStatus, setImportStatus] = useState<{ message: string; invalid: number } | null>(null);
@@ -176,6 +178,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   if (!isOpen) return null;
 
   const filteredProofs = proofs.filter((p) => {
+    if (!dateFilter.matches(p.timestamp)) return false;
     if (filterStatus !== 'all' && p.status !== filterStatus) return false;
     if (searchQuery.trim()) {
       // 只规范化匹配副本，保留输入原值和已存日志内容。
@@ -260,7 +263,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           display: 'flex',
           flexDirection: 'column',
           boxShadow: 'var(--shadow-card)',
-          overflow: 'hidden',
+          overflowY: 'auto',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -497,6 +500,8 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             )}
           </div>
 
+          <ProofDateFilter {...dateFilter} />
+
           {/* Status filter pills */}
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>STATUS:</span>
@@ -519,7 +524,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 {statusFilters[st]}
               </button>
             ))}
-            {proofs.length > 0 && (filterStatus !== 'all' || searchQuery.trim() !== '') && (
+            {proofs.length > 0 && (filterStatus !== 'all' || searchQuery.trim() !== '' || dateFilter.active) && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -535,7 +540,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
         </div>
 
         {/* Proof Records List */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem 1.5rem' }}>
+        <div style={{ flex: 1, minHeight: '10rem', overflowY: 'auto', padding: '1rem 1.5rem' }}>
           {filteredProofs.length === 0 ? (
             <div
               style={{
@@ -549,7 +554,9 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 No Payment Proofs Found
               </div>
               <p style={{ fontSize: '0.82rem', maxWidth: '360px', margin: '0 auto' }}>
-                Run an interactive request in the x402 Playground to generate local payment records. Reported settlement is not independently verified here.
+                {proofs.length > 0
+                  ? 'Try changing the date range, status or search text.'
+                  : 'Run an interactive request in the x402 Playground to generate local payment records. Reported settlement is not independently verified here.'}
               </p>
             </div>
           ) : (
@@ -621,6 +628,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                             {proof.amountFormatted}
                           </div>
                           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            {new Date(proof.timestamp).toLocaleDateString()}<br />
                             {new Date(proof.timestamp).toLocaleTimeString()}
                           </div>
                         </div>

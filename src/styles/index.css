@@ -412,3 +412,28 @@ pre, code {
 .pr-submission-dialog::backdrop {
   background: transparent;
 }
+
+.proof-date-filter,
+.proof-date-filter label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.proof-date-filter select,
+.proof-date-filter input {
+  color-scheme: dark;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  padding: 0.35rem;
+  font: inherit;
+}
+
+.proof-date-filter [role="alert"] {
+  color: var(--accent-rose);
+}
