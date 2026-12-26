@@ -56,6 +56,41 @@ export interface AnomalyAlert {
  * }
  * ```
  */
+
+/**
+ * Mean of finite non-negative samples.
+ * Large but finite samples can overflow a plain sum to Infinity.
+ * Keep the sum-then-divide result whenever that sum is finite.
+ */
+function stableMean(values: readonly number[]): number {
+  const sum = values.reduce((total, value) => total + value, 0);
+  if (Number.isFinite(sum)) return sum / values.length;
+  const scale = Math.max(...values);
+  if (scale === 0) return 0;
+  const scaledSum = values.reduce((total, value) => total + value / scale, 0);
+  return (scaledSum / values.length) * scale;
+}
+
+/**
+ * Population standard deviation, matching the previous sqrt of the mean
+ * squared deviation. Squared deviations of large finite samples can overflow,
+ * so the fallback scales the deviations by the largest sample.
+ */
+function stableStdDev(values: readonly number[], mean: number): number {
+  const variance = values.reduce((total, value) => total + Math.pow(value - mean, 2), 0) / values.length;
+  if (Number.isFinite(variance)) return Math.sqrt(variance);
+  const scale = Math.max(...values, Math.abs(mean));
+  if (!(scale > 0) || !Number.isFinite(scale)) return Math.sqrt(variance);
+  const scaledVariance = values.reduce((total, value) => total + Math.pow((value - mean) / scale, 2), 0) / values.length;
+  return Math.sqrt(scaledVariance) * scale;
+}
+
+/** Round to 2 decimals without overflowing when value * 100 is not finite. */
+function round2(value: number): number {
+  if (!Number.isFinite(value) || Math.abs(value) >= Number.MAX_SAFE_INTEGER) return value;
+  return Math.round(value * 100) / 100;
+}
+
 export class AnomalySpikeDetector {
   private history: VolumeObservation[] = [];
   private readonly windowSize: number;
@@ -116,13 +151,12 @@ export class AnomalySpikeDetector {
     // 小窗口容量小于 5 时仍需在填满窗口后评估，否则成交量异常检测会被静默禁用。
     if (this.history.length >= Math.min(5, this.windowSize)) {
       const volumes = this.history.map((h) => h.volumeUsd);
-      const mean = volumes.reduce((a, b) => a + b, 0) / volumes.length;
-      const variance = volumes.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / volumes.length;
-      const stdDev = Math.max(Math.sqrt(variance), mean * 0.05, 1);
+      const mean = stableMean(volumes);
+      const stdDev = Math.max(stableStdDev(volumes, mean), mean * 0.05, 1);
       const zScore = (obs.volumeUsd - mean) / stdDev;
 
-      alert.movingAverageUsd = Math.round(mean * 100) / 100;
-      alert.zScore = Math.round(zScore * 100) / 100;
+      alert.movingAverageUsd = round2(mean);
+      alert.zScore = round2(zScore);
 
       if (zScore >= this.zScoreThreshold) {
         alert.isAnomaly = true;
