@@ -252,17 +252,21 @@ export function slashBond(
     timestamp: now,
   };
 
+  // 清算全部待解绑余额后，仍有充足质押的活跃 bond 必须回到 active，
+  // 不能停留在 unbondingAmountWei 为 0 的假解绑状态而失去可用额度。
+  const keepsUnbonding = bond.status === 'unbonding' && remainingUnbonding > 0n;
   const newStatus: BondStatus =
-    bond.status === 'unbonding' && remainingUnbonding > 0n
+    keepsUnbonding
       ? 'unbonding'
       : remainingStake + remainingUnbonding < MIN_BOND_AMOUNT_WEI || remainingStake < bond.activeLockedWei
         ? 'slashed'
-        : bond.status;
+        : 'active';
 
   const updatedBond: AgentBondRecord = {
     ...bond,
     stakedAmountWei: remainingStake,
     unbondingAmountWei: remainingUnbonding,
+    unbondingCooldownDeadline: remainingUnbonding > 0n ? bond.unbondingCooldownDeadline : null,
     activeLockedWei: bond.activeLockedWei,
     reputationScore: Math.max(0, bond.reputationScore - Math.floor(slashBps / 20)),
     status: newStatus,
