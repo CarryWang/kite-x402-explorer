@@ -24,7 +24,47 @@ test('unfinished example JSON stays with its endpoint when an earlier row is rem
   await expect(page.getByRole('alert')).toHaveCount(0);
 
   await editors.fill('{');
+  page.once('dialog', dialog => dialog.accept());
   await blank.click();
   await expect(editors).toHaveValue('');
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('preset changes protect incomplete JSON and edits restored after navigation', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  const builder = page.getByRole('button', { name: 'Manifest Builder' });
+  const blank = page.getByRole('button', { name: 'Blank', exact: true });
+  const defi = page.getByRole('button', { name: 'DeFi', exact: true });
+  await builder.click();
+  await blank.click();
+  const editor = page.getByLabel('Example request JSON');
+  await editor.fill('{"query":');
+  const prompts: string[] = [];
+  page.on('dialog', async dialog => {
+    prompts.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await defi.click();
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain('DeFi');
+  await expect(editor).toHaveValue('{"query":');
+  await expect(page.getByRole('alert')).toContainText('Not valid JSON');
+
+  await editor.clear();
+  const path = page.getByLabel('Endpoint path');
+  await path.fill('/v1/custom');
+  await page.getByRole('button', { name: 'Architecture & Docs' }).click();
+  await builder.click();
+  await blank.click();
+  expect(prompts).toHaveLength(2);
+  await expect(path).toHaveValue('/v1/custom');
+
+  await path.fill('/v1/resource');
+  const tags = page.getByRole('textbox', { name: 'Search tags' });
+  await tags.clear();
+  await tags.fill('api, x402');
+  await defi.click();
+  expect(prompts).toHaveLength(2);
+  await expect(page.locator('pre')).toContainText('oracle@defisentinel.io');
 });

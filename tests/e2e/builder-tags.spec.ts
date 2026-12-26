@@ -31,6 +31,7 @@ test('builder authors can replace and clear preset search tags in service.yaml',
   await tags.fill('  ');
   await expect(submit).toBeEnabled();
   expect(load(await preview.innerText())).not.toHaveProperty('tags');
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Blank', exact: true }).click();
   await expect(tags).toHaveValue('api, x402');
   expect(load(await preview.innerText())).toMatchObject({ tags: ['api', 'x402'] });

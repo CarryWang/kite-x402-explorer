@@ -47,6 +47,7 @@ test('builder authors can replace preset contact and upstream details throughout
   await expect(preview).not.toContainText('contact:');
   await expect(preview).not.toContainText('requires_api_key:');
   await expect(submit).toBeEnabled();
+  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'DeFi', exact: true }).click();
   await expect(email).toHaveValue('oracle@defisentinel.io');
   await expect(name).toHaveValue('Sentinel Liquidity Graph Node');
