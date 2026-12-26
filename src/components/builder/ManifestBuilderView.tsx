@@ -294,6 +294,16 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
     });
   };
 
+  const handlePitfalls = (index: number, text: string) => {
+    const pitfalls = text.split('\n').map(line => line.trim()).filter(Boolean);
+    setFormData(prev => {
+      const endpoints = [...prev.endpoints];
+      const { pitfalls: _previous, ...rest } = endpoints[index];
+      endpoints[index] = pitfalls.length ? { ...rest, pitfalls } : rest;
+      return { ...prev, endpoints };
+    });
+  };
+
   const handleTags = (text: string) => {
     setTagText(text);
     const tags = text.split(',').map(tag => tag.trim()).filter(Boolean);
@@ -820,6 +830,24 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         padding: '4px 8px',
                       }}
                     />
+                    <label htmlFor={`${formId}-endpoint-${idx}-pitfalls`} style={providerLabel}>
+                      Endpoint pitfalls
+                    </label>
+                    <textarea
+                      id={`${formId}-endpoint-${idx}-pitfalls`}
+                      aria-describedby={`${formId}-endpoint-${idx}-pitfalls-help`}
+                      defaultValue={ep.pitfalls?.join('\n') ?? ''}
+                      onChange={event => handlePitfalls(idx, event.target.value)}
+                      rows={2}
+                      style={{
+                        width: '100%', resize: 'vertical', background: 'var(--bg-card)',
+                        border: '1px solid var(--border-glass)', color: 'var(--text-primary)',
+                        fontSize: '0.78rem', borderRadius: 'var(--radius-sm)', padding: '4px 8px',
+                      }}
+                    />
+                    <small id={`${formId}-endpoint-${idx}-pitfalls-help`} style={{ color: 'var(--text-muted)' }}>
+                      Optional. One per line, up to 200 characters each.
+                    </small>
                     <ExampleRequestField
                       value={ep.example_request}
                       required={exampleRequestRequired(formData.status)}
