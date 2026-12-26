@@ -61,6 +61,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     return () => mounted.current && generation.current === current;
   };
 
+  const selectorId = React.useId();
   const tracker = React.useMemo(() => new ProtocolPerformanceTracker(), []);
   const [latencyTimers, setLatencyTimers] = useState<{
     probeMs?: number;
@@ -485,10 +486,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         }}
       >
         <div>
-          <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
+          <label htmlFor={`${selectorId}-service`} style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
             SELECT SERVICE
           </label>
-          <select
+          <select id={`${selectorId}-service`}
             value={currentService.name}
             onChange={handleServiceChange}
             style={{
@@ -510,10 +511,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
 
         <div>
-          <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
+          <label htmlFor={`${selectorId}-endpoint`} style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
             SELECT ENDPOINT
           </label>
-          <select
+          <select id={`${selectorId}-endpoint`}
             value={endpointKey(currentEndpoint)}
             onChange={handleEndpointChange}
             style={{
@@ -535,10 +536,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
 
         <div>
-          <label style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
+          <label htmlFor={`${selectorId}-simulation`} style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
             SIMULATE EDGE CASES
           </label>
-          <select
+          <select id={`${selectorId}-simulation`}
             value={errorMode}
             onChange={(e) => setErrorMode(e.target.value as typeof errorMode)}
             style={{
