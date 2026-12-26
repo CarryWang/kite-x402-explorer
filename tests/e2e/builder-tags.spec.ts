@@ -15,6 +15,8 @@ test('builder authors can replace and clear preset search tags in service.yaml',
   await expect(submit).toBeDisabled();
   await tags.fill(Array.from({ length: 11 }, (_, i) => 'tag-' + i).join(','));
   await expect(submit).toBeDisabled();
+  await tags.fill('weather, weather');
+  await expect(submit).toBeDisabled();
 
   await tags.fill('');
   await tags.pressSequentially('weather, sea-level');
@@ -31,6 +33,8 @@ test('builder authors can replace and clear preset search tags in service.yaml',
   await tags.fill('  ');
   await expect(submit).toBeEnabled();
   expect(load(await preview.innerText())).not.toHaveProperty('tags');
+  await tags.fill('  weather ,  sea-level  ');
+  expect(load(await preview.innerText())).toMatchObject({ tags: ['weather', 'sea-level'] });
   await page.getByRole('button', { name: 'Blank', exact: true }).click();
   await expect(tags).toHaveValue('api, x402');
   expect(load(await preview.innerText())).toMatchObject({ tags: ['api', 'x402'] });
