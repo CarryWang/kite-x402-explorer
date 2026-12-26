@@ -47,7 +47,7 @@ export function buildAgentToolSnippet(service: ServiceManifest, endpoint: Servic
 // approve them in your own wallet code, then retry with a PAYMENT-SIGNATURE header.
 function decodePaymentRequired(header: string): unknown {
   const bytes = Uint8Array.from(atob(header.trim()), (c) => c.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
 export const kite${service.name.replace(/[^a-zA-Z0-9]/g, '')}Tool = {

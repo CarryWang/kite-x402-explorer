@@ -67,7 +67,7 @@ test.after(() => {
 
 const challenge = {
   x402Version: 2,
-  resource: { url: 'https://demo.sandbox.gokite.ai/v1/demo', description: '巴西天气 · São Paulo' },
+  resource: { url: 'https://demo.sandbox.gokite.ai/v1/demo', description: '巴西天气 · São Paulo · �' },
   accepts: [{ scheme: 'exact', network: 'eip155:2368', amount: '1000000000000000', payTo: '0x1111111111111111111111111111111111111111' }],
 };
 const paymentRequired = () =>
@@ -75,6 +75,21 @@ const paymentRequired = () =>
     status: 402,
     headers: { 'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(challenge), 'utf8').toString('base64') },
   });
+
+test('agent tool rejects invalid UTF-8 inside otherwise parseable challenge JSON', async () => {
+  const bytes = Buffer.from(JSON.stringify(challenge));
+  bytes[bytes.indexOf(challenge.accepts[0].amount)] = 0xff;
+  const raw = bytes.toString('base64');
+  const { tool } = await loadTool(buildAgentToolSnippet(service(), endpoint()), () =>
+    new Response('', { status: 402, headers: { 'PAYMENT-REQUIRED': raw } }),
+  );
+
+  assert.deepEqual(await tool.execute({}), {
+    status: 402,
+    error: 'PAYMENT-REQUIRED header is not base64 JSON',
+    raw,
+  });
+});
 
 test('agent tool calls only code it defines and returns the decoded 402 terms', async () => {
   const ep = endpoint({ example_request: { query: { city: 'Lisbon' } } });
