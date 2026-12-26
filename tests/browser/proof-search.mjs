@@ -64,7 +64,7 @@ async (page) => {
   const heading = () => page.getByRole('heading', { name: 'Persistent Proof Logs', exact: true });
   const toolbar = () => heading().locator('..').locator('..').locator('..').locator('..');
   const drawer = () => toolbar().locator('..');
-  const input = () => page.getByPlaceholder('Search by service, endpoint, or txHash...', { exact: true });
+  const input = () => page.getByRole('textbox', { name: 'Search proof logs' });
 
   async function openDrawer() {
     const trigger = page.locator('header.navbar').getByRole('button', { name: /^Proofs/ });

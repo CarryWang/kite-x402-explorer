@@ -175,16 +175,17 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
   if (!isOpen) return null;
 
+  const q = searchQuery.trim().toLowerCase();
   const filteredProofs = proofs.filter((p) => {
     if (filterStatus !== 'all' && p.status !== filterStatus) return false;
-    if (searchQuery.trim()) {
-      // 只规范化匹配副本，保留输入原值和已存日志内容。
-      const q = searchQuery.trim().toLowerCase();
+    if (q) {
       const matchName = p.serviceDisplayName.toLowerCase().includes(q) || p.serviceName.toLowerCase().includes(q);
       const matchPath = (p.httpMethod + ' ' + p.endpointPath).toLowerCase().includes(q);
       const matchTx = p.txHash ? p.txHash.toLowerCase().includes(q) : false;
       const matchPayer = p.payerAddress.toLowerCase().includes(q);
-      return matchName || matchPath || matchTx || matchPayer;
+      const matchPayee = p.payToAddress.toLowerCase().includes(q);
+      const matchReceiptId = p.id.toLowerCase() === q;
+      return matchName || matchPath || matchTx || matchPayer || matchPayee || matchReceiptId;
     }
     return true;
   });
@@ -466,7 +467,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
               type="text"
               ref={searchInputRef}
               aria-label="Search proof logs"
-              placeholder="Search by service, endpoint, or txHash..."
+              placeholder="Search by service, endpoint, tx hash, payer, payee, or full receipt ID"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{

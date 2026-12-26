@@ -11,7 +11,7 @@ async function openProofs(page: Page, failed = false) {
     };
     localStorage.setItem('kite_x402_proof_records_v1', JSON.stringify([
       { ...common, id: 'a', serviceName: 'catalog-api', serviceDisplayName: 'Inventory', httpMethod: 'GET' },
-      { ...common, id: 'b', ...(failed ? { status: 'failed', responseStatus: 500 } : {}), serviceName: 'stock-api', serviceDisplayName: 'Warehouse', httpMethod: 'POST' },
+      { ...common, id: 'prf_Stock_42', payToAddress: '0x' + 'ab'.repeat(20), ...(failed ? { status: 'failed', responseStatus: 500 } : {}), serviceName: 'stock-api', serviceDisplayName: 'Warehouse', httpMethod: 'POST' },
       { ...common, id: 'c', serviceName: 'catalog-api', serviceDisplayName: 'Archived', httpMethod: 'GET',
         status: 'aborted_502', responseStatus: 502 },
     ]));
@@ -66,15 +66,24 @@ test('filtered exports follow search and status while Export All keeps every rec
 
   await search.fill('   ');
   await expect(filtered).toBeHidden();
+  await search.fill('  0xABabAB  ');
+  await checkDownload('Export Filtered (1)', ['prf_Stock_42']);
+  await search.fill('prf_stock');
+  await expect(filtered).toBeDisabled();
+  await search.fill('  PRF_stock_42  ');
+  await checkDownload('Export Filtered (1)', ['prf_Stock_42']);
+  await drawer.getByRole('button', { name: '502 Guarded', exact: true }).click();
+  await expect(filtered).toBeDisabled();
+  await drawer.getByRole('button', { name: 'All', exact: true }).click();
   await search.fill(' CATALOG-api ');
   await checkDownload('Export Filtered (2)', ['a', 'c']);
   await drawer.getByRole('button', { name: 'Simulated', exact: true }).click();
   await checkDownload('Export Filtered (1)', ['a']);
   await search.fill('no matches');
   await expect(filtered).toBeDisabled();
-  await checkDownload('Export All', ['a', 'b', 'c']);
+  await checkDownload('Export All', ['a', 'prf_Stock_42', 'c']);
   await search.clear();
-  await checkDownload('Export Filtered (2)', ['a', 'b']);
+  await checkDownload('Export Filtered (2)', ['a', 'prf_Stock_42']);
   await drawer.getByRole('button', { name: 'All', exact: true }).click();
   await expect(filtered).toBeHidden();
 });
