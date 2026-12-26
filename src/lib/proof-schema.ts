@@ -41,8 +41,9 @@ export function proofRecordErrors(value: unknown): string[] {
     errors.push('amountRaw must be an unsigned uint256 decimal string');
   if (!Number.isInteger(record.responseStatus) || (record.responseStatus as number) < 100 || (record.responseStatus as number) > 599)
     errors.push('Invalid HTTP response status');
-  if (record.txHash !== undefined && (typeof record.txHash !== 'string' || !hash.test(record.txHash)))
-    errors.push('Invalid transaction hash');
+  if (record.txHash !== undefined && (typeof record.txHash !== 'string' || !hash.test(record.txHash) ||
+      /^0x0{64}$/.test(record.txHash)))
+    errors.push('Invalid transaction hash: expected a nonzero bytes32 hash');
   if (record.status === 'settled' && !record.txHash) errors.push('A reported settlement must include a transaction hash');
   if (record.status === 'aborted_502' && record.txHash)
     errors.push('An aborted 502 record cannot include a transaction hash');
