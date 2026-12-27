@@ -143,6 +143,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   );
 
   const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const importButtonRef = React.useRef<HTMLButtonElement>(null);
   const titleId = React.useId();
 
   useEffect(() => {
@@ -311,6 +312,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             />
             <button
               className="btn btn-secondary"
+              ref={importButtonRef}
               onClick={() => fileInputRef.current?.click()}
               style={{ fontSize: '0.78rem', padding: '0.4rem 0.5rem' }}
               title="Import x402-receipt-v1.json proof file"
@@ -330,7 +332,8 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 <button
                   onClick={() => {
                     if (window.confirm('Are you sure you want to clear all proof history?')) {
-                      clearAllProofs();
+                      // 清空成功后此按钮会消失，先将焦点移到保留的导入按钮。
+                      clearAllProofs(() => importButtonRef.current?.focus());
                     }
                   }}
                   style={{

@@ -147,9 +147,9 @@ export function deleteProof(id: string): void {
 }
 
 /**
- * Clears all proof records from local storage.
+ * Clears all proof records from local storage and calls onCleared after a successful write.
  */
-export function clearAllProofs(): void {
+export function clearAllProofs(onCleared?: () => void): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch (err) {
@@ -158,6 +158,7 @@ export function clearAllProofs(): void {
     return;
   }
   notifyListeners([]);
+  onCleared?.();
 }
 
 function handleProofStorageChange(event: StorageEvent): void {
