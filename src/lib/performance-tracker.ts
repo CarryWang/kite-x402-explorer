@@ -48,18 +48,29 @@ export class ProtocolPerformanceTracker {
     const total = list.length;
     const successes = list.filter((m) => m.success).length;
 
-    const sumProbe = list.reduce((a, b) => a + b.step1ProbeMs, 0);
-    const sumSigning = list.reduce((a, b) => a + b.step2SigningMs, 0);
-    const sumSettlement = list.reduce((a, b) => a + b.step3SettlementMs, 0);
-    const sumTotal = list.reduce((a, b) => a + b.totalRoundtripMs, 0);
+    // 有限的大延迟样本相加可能溢出为 Infinity；溢出时改用逐项均值，结果保持在输入范围内。
+    const averageOf = (select: (metric: SettlementLatencyMetric) => number): number => {
+      let sum = 0;
+      for (const metric of list) {
+        sum += select(metric);
+        if (!Number.isFinite(sum)) {
+          let mean = 0;
+          list.forEach((item, index) => {
+            mean += (select(item) - mean) / (index + 1);
+          });
+          return Math.round(mean);
+        }
+      }
+      return Math.round(sum / total);
+    };
 
     return {
       serviceName: serviceName || 'all-services',
       sampleCount: total,
-      avgProbeMs: Math.round(sumProbe / total),
-      avgSigningMs: Math.round(sumSigning / total),
-      avgSettlementMs: Math.round(sumSettlement / total),
-      avgTotalMs: Math.round(sumTotal / total),
+      avgProbeMs: averageOf((m) => m.step1ProbeMs),
+      avgSigningMs: averageOf((m) => m.step2SigningMs),
+      avgSettlementMs: averageOf((m) => m.step3SettlementMs),
+      avgTotalMs: averageOf((m) => m.totalRoundtripMs),
       successRate: Math.round((successes / total) * 100),
     };
   }
