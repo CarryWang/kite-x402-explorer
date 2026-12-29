@@ -8,6 +8,16 @@ function routeKey(service: ServiceManifest, endpoint: ServiceEndpoint): string {
   return JSON.stringify([service.name, service.base_url, endpoint.method, endpoint.path]);
 }
 
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function priceMatches(priceUsd: unknown, acceptAmount: unknown, decimals: number): boolean {
+  if (!isString(priceUsd) || !isString(acceptAmount)) return false;
+  const price = usdToAtomicUnits(priceUsd, decimals);
+  return price !== null && price !== '0' && price === acceptAmount;
+}
+
 /** Only bind the parser's selected option. Keep the original receipt time across retries. */
 export function bindDemoOffer(
   accept: X402AcceptOption,
@@ -32,6 +42,12 @@ export function checkDemoOffer(
   endpoint: ServiceEndpoint,
   nowMs = Date.now(),
 ): { validBefore: number } | { error: string } {
+  // A restored or tampered offer/list can be malformed; reject it instead of
+  // crashing the caller with a TypeError while reading its fields.
+  if (!offer || typeof offer !== 'object' || !offer.accept || typeof offer.accept !== 'object' ||
+      typeof offer.route !== 'string' || !Array.isArray(service?.endpoints)) {
+    return { error: 'The selected service or endpoint has changed.' };
+  }
   const { accept, receivedAtMs } = offer;
   const matches = service.endpoints.filter(item => item.method === endpoint.method && item.path === endpoint.path);
   if (offer.route !== routeKey(service, endpoint) || matches.length !== 1) {
@@ -39,15 +55,16 @@ export function checkDemoOffer(
   }
   const chain = KITE_CHAINS[service.network];
   if (!chain || chain.network !== service.network || accept.network !== service.network ||
-      accept.asset.toLowerCase() !== chain.assetAddress.toLowerCase()) {
+      typeof accept.asset !== 'string' || accept.asset.toLowerCase() !== chain.assetAddress.toLowerCase()) {
     return { error: 'The network or asset does not match the selected service.' };
   }
-  if (accept.payTo.toLowerCase() !== service.pay_to.toLowerCase()) {
+  if (typeof accept.payTo !== 'string' || typeof service.pay_to !== 'string' ||
+      accept.payTo.toLowerCase() !== service.pay_to.toLowerCase()) {
     return { error: 'The recipient does not match the selected service.' };
   }
-  const price = usdToAtomicUnits(matches[0].price_usd, chain.assetDecimals);
-  if (price === null || price === '0' || price !== accept.amount ||
-      price !== usdToAtomicUnits(endpoint.price_usd, chain.assetDecimals)) {
+  // Read each listing's price defensively: a malformed entry must reject the offer, not throw.
+  if (!priceMatches(matches[0].price_usd, accept.amount, chain.assetDecimals) ||
+      !priceMatches(endpoint.price_usd, accept.amount, chain.assetDecimals)) {
     return { error: 'The amount does not match the listed endpoint price.' };
   }
 
