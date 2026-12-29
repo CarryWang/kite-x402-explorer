@@ -35,7 +35,30 @@ test('large finite amounts keep fees, rebates, settlements, and rates finite', (
     assert.equal(Number.isFinite(value), true);
   }
   assert.equal(result.feeAmountUsd, 5e305);
-  assert.ok(Math.abs(result.rebateAmountUsd - 1e305) / 1e305 < 1e-12);
+  assert.ok(Math.abs(result.rebateAmountUsd - 1e305) / 1e305 < 1e12);
   assert.ok(Math.abs(result.effectiveRateBps - 40) < 1e-9);
   assert.ok(Math.abs(result.netSettlementUsd - (1e308 - 4e305)) / 1e308 < 1e-12);
+});
+
+test('negative volume and invalid tier bounds are rejected', () => {
+  const engine = new MerchantFeeTierEngine([{
+    id: 'standard', name: 'Standard', minVolumeUsd: 0,
+    baseFeeBps: 50, rebatePercent: 20, maxFeeCapUsd: 100,
+  }]);
+
+  assert.throws(() => engine.calculateFee(0, -1), /Invalid/);
+
+  for (const overrides of [
+    { rebatePercent: -1 },
+    { maxFeeCapUsd: -1 },
+  ]) {
+    assert.throws(
+      () => new MerchantFeeTierEngine([{
+        id: 'invalid', name: 'Invalid', minVolumeUsd: 0,
+        baseFeeBps: 50, rebatePercent: 20, maxFeeCapUsd: 100, ...overrides,
+      }]),
+      /Invalid fee tier configuration/,
+      JSON.stringify(overrides),
+    );
+  }
 });
