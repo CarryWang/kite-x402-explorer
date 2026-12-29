@@ -13,7 +13,10 @@ function amounts(network: ServiceManifest['network']) {
   const code = buildStreamChannelSnippet(service(network), Number(network.split(':')[1]));
   const capacity = BigInt(/(\d+)n \/\/ 1\.0 /.exec(code)![1]);
   const chunk = BigInt(/const chunkCost = (\d+)n;/.exec(code)![1]);
-  const { ticket } = allocateStreamTicket(openStreamChannel('c', 'payer', 'payee', capacity), chunk);
+  const { ticket } = allocateStreamTicket(
+    openStreamChannel('c', '0x1111111111111111111111111111111111111111', '0x2222222222222222222222222222222222222222', capacity),
+    chunk,
+  );
   return { code, capacity, chunk, cumulative: BigInt(ticket.cumulativeWei) };
 }
 

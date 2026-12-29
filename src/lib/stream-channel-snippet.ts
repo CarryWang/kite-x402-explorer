@@ -32,7 +32,7 @@ import { openStreamChannel, allocateStreamTicket } from './stream-channel-router
 // 1. Open off-chain micro-channel with recipient
 const channel = openStreamChannel(
   "chan_${service.name.replace(/-/g, '_')}_01",
-  "0xYourPayerAddressHere",
+  "0xYourPayerAddressHere", // replace with the payer's own EVM address before running
   "${service.pay_to}",
   ${capacity}n // 1.0 ${chain.assetSymbol} capacity
 );
