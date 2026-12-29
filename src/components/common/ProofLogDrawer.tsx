@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ProofPaymentStats } from './ProofPaymentStats.js';
 import { ProofDateFilter, useProofDateFilter } from './ProofDateFilter.js';
 import type { PaymentProofRecord, ProofStatus } from '../../types/proof.js';
 import {
@@ -466,7 +467,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 </span>
               </div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>
-                Settled: {auditReport.stats.settledCount} | Simulated: {auditReport.stats.simulatedCount} | Payers: {auditReport.stats.uniquePayers}
+                Full history · Settled: {auditReport.stats.settledCount} | Simulated: {auditReport.stats.simulatedCount} | Payers: {auditReport.stats.uniquePayers}
               </div>
             </div>
           )}
@@ -559,6 +560,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
         {/* Proof Records List */}
         <div style={{ flex: 1, minHeight: '10rem', overflowY: 'auto', padding: '1rem 1.5rem' }}>
+          {proofs.length > 0 && <ProofPaymentStats records={filteredProofs} />}
           {filteredProofs.length === 0 ? (
             <div
               style={{
