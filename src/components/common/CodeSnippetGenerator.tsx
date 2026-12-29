@@ -11,7 +11,55 @@ interface CodeSnippetGeneratorProps {
   endpoint: ServiceEndpoint;
 }
 
-type LangTab = 'curl' | 'ts' | 'python' | 'go' | 'rust' | 'agent' | 'swarm' | 'channel';
+export type LangTab = 'curl' | 'ts' | 'python' | 'go' | 'rust' | 'agent' | 'swarm' | 'channel';
+
+/** Visible warning shown only while a prototype-only snippet tab is selected. */
+export const PrototypeSnippetNotice: React.FC<{ tab: LangTab }> = ({ tab }) => {
+  const message = tab === 'swarm'
+    ? 'Local prototype example only: this Swarm task shape is illustrative, not a published Kite SDK or service schema.'
+    : tab === 'channel'
+      ? 'Local prototype example only: ./stream-channel-router is Explorer-local source, not an installable package or published Kite SDK.'
+      : '';
+
+  // Keep the live region mounted while the tab changes so assistive technology
+  // observes the updated warning instead of only a newly inserted node.
+  return (
+    <div aria-live="polite" aria-atomic="true">
+      {message && (
+        <p role="note" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          {message}
+        </p>
+      )}
+    </div>
+  );
+};
+
+export function buildSwarmSnippet(service: ServiceManifest, endpoint: ServiceEndpoint): string {
+  return `// Local prototype only: this Swarm task shape is illustrative, not a published Kite SDK or service schema.
+// Kite Agent Swarm Orchestrator DAG Node Definition
+export interface SwarmAgentTask {
+  taskId: string;
+  targetEndpoint: string;
+  serviceCostUsd: string;
+  upstreamNetwork: string;
+  dependencies: string[];
+}
+
+export const swarm${service.name.replace(/[^a-zA-Z0-9]/g, '')}Step: SwarmAgentTask = {
+  taskId: "task_${service.name.replace(/-/g, '_')}_exec",
+  targetEndpoint: ${JSON.stringify(endpoint.path)},
+  serviceCostUsd: "${endpoint.price_usd}",
+  upstreamNetwork: "${service.network}",
+  dependencies: ["step_research_synthesis"],
+};
+
+// Swarm Bounty Split Matrix (100% total)
+export const swarmBountyMatrix = [
+  { role: "coordinator", bps: 4000 }, // 40%
+  { role: "executor", bps: 4000 },    // 40%
+  { role: "sentinel_verifier", bps: 2000 } // 20%
+];`;
+}
 
 export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   service,
@@ -31,6 +79,7 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   const chainId = isTestnet ? 2368 : 2366;
 
   const handleCopy = async (text: string) => {
+    if (copyResult?.status === 'pending') return;
     setCopyResult({ text, status: 'pending' });
     try {
       await navigator.clipboard.writeText(text);
@@ -60,32 +109,6 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
     return buildAgentToolSnippet(service, endpoint);
   };
 
-  const getSwarmOrchestratorCode = () => {
-    return `// Kite Agent Swarm Orchestrator DAG Node Definition
-export interface SwarmAgentTask {
-  taskId: string;
-  targetEndpoint: ${JSON.stringify(endpoint.path)};
-  serviceCostUsd: "${endpoint.price_usd}";
-  upstreamNetwork: "${service.network}";
-  dependencies: string[];
-}
-
-export const swarm${service.name.replace(/[^a-zA-Z0-9]/g, '')}Step: SwarmAgentTask = {
-  taskId: "task_${service.name.replace(/-/g, '_')}_exec",
-  targetEndpoint: ${JSON.stringify(endpoint.path)},
-  serviceCostUsd: "${endpoint.price_usd}",
-  upstreamNetwork: "${service.network}",
-  dependencies: ["step_research_synthesis"],
-};
-
-// Swarm Bounty Split Matrix (100% total)
-export const swarmBountyMatrix = [
-  { role: "coordinator", bps: 4000 }, // 40%
-  { role: "executor", bps: 4000 },    // 40%
-  { role: "sentinel_verifier", bps: 2000 } // 20%
-];`;
-  };
-
   const getStreamChannelCode = () => {
     return buildStreamChannelSnippet(service, chainId);
   };
@@ -105,7 +128,7 @@ export const swarmBountyMatrix = [
       case 'agent':
         return getAgentToolCode();
       case 'swarm':
-        return getSwarmOrchestratorCode();
+        return buildSwarmSnippet(service, endpoint);
       case 'channel':
         return getStreamChannelCode();
     }
@@ -237,6 +260,7 @@ export const swarmBountyMatrix = [
           </button>
           <button
             aria-pressed={activeTab === 'swarm'}
+            title="Local prototype example; not a published Kite SDK."
             onClick={() => setActiveTab('swarm')}
             style={{
               padding: '3px 10px',
@@ -252,10 +276,11 @@ export const swarmBountyMatrix = [
               gap: '4px',
             }}
           >
-            <Bot size={12} /> Swarm DAG
+            <Bot size={12} /> Swarm DAG (local prototype)
           </button>
           <button
             aria-pressed={activeTab === 'channel'}
+            title="Local prototype example; the example imports the Explorer's own stream-channel-router, not a published package."
             onClick={() => setActiveTab('channel')}
             style={{
               padding: '3px 10px',
@@ -271,7 +296,7 @@ export const swarmBountyMatrix = [
               gap: '4px',
             }}
           >
-            <Bot size={12} /> State Channel
+            <Bot size={12} /> State Channel (local prototype)
           </button>
         </div>
 
@@ -286,13 +311,14 @@ export const swarmBountyMatrix = [
           cURL examples use Bash / POSIX shell syntax.
         </p>
       )}
+      <PrototypeSnippetNotice tab={activeTab} />
       <div style={{ position: 'relative' }}>
         <pre className="code-block" style={{ margin: 0, fontSize: '0.78rem', maxHeight: '280px', overflowY: 'auto' }}>
           {activeCode}
         </pre>
         <button
           onClick={() => handleCopy(activeCode)}
-          disabled={copyStatus === 'pending'}
+          aria-disabled={copyStatus === 'pending'}
           style={{
             position: 'absolute',
             top: '8px',

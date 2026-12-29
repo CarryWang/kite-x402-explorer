@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
+import { DEFAULT_DIRECTORY_QUERY } from '../src/lib/directory-query.js';
 import {DirectoryView} from '../src/components/directory/DirectoryView.js';
 import {SERVICE_SCHEMA} from '../src/services/schema-validator.js';
 import type {ServiceCategory} from '../src/types/service.js';
@@ -10,7 +11,7 @@ function categoryLabels(): string[] {
   const html = renderToStaticMarkup(React.createElement(DirectoryView, {
     services: [], healthMap: {}, isProbing: false,
     onRunBatchProbe: async () => {}, autoRefreshInterval: 0,
-    onChangeAutoRefresh: () => {}, selectedNetwork: 'all',
+    onChangeAutoRefresh: () => {}, query: DEFAULT_DIRECTORY_QUERY, onQueryChange: () => {},
     onSelectService: () => {}, onOpenPlayground: () => {},
   }));
   // 读取页面的分类按钮行；不读取组件内部常量，也不把其他筛选按钮混入。

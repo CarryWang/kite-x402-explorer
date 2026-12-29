@@ -38,6 +38,19 @@ export interface VaultHealthMetrics {
 export const MIN_VAULT_RESERVE_BPS = 1000; // 10% minimum safety reserve
 export const BPS_DENOMINATOR = 10_000;
 
+function assertDrawTimestamp(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${label} must be a nonnegative safe integer`);
+  }
+}
+
+function assertVelocityWindow(seconds: number): number {
+  if (!Number.isSafeInteger(seconds) || seconds <= 0 || !Number.isSafeInteger(seconds * 1000)) {
+    throw new RangeError('Velocity window must be a positive whole number of seconds');
+  }
+  return seconds;
+}
+
 /**
  * Derives a deterministic pool identifier.
  */
@@ -64,16 +77,20 @@ export function createVaultPool(params: {
   if (params.initialDepositWei <= 0n) {
     throw new Error('Initial deposit must be strictly positive');
   }
-  if (!verifyDeposit?.({ ...params })) {
-    throw new Error('Verified initial deposit required');
-  }
 
   const reserveRatio = params.reserveRatioBps ?? 2000;
-  if (reserveRatio < MIN_VAULT_RESERVE_BPS || reserveRatio > BPS_DENOMINATOR) {
+  if (!Number.isInteger(reserveRatio) || reserveRatio < MIN_VAULT_RESERVE_BPS || reserveRatio > BPS_DENOMINATOR) {
     throw new Error(`Invalid reserve ratio: ${reserveRatio} bps`);
   }
 
   const createdAt = params.timestamp ?? Date.now();
+  if (!Number.isSafeInteger(createdAt) || createdAt < 0) {
+    throw new RangeError('Vault creation timestamp must be a nonnegative safe integer');
+  }
+  if (!verifyDeposit?.({ ...params })) {
+    throw new Error('Verified initial deposit required');
+  }
+
   const poolId = derivePoolId(params.name, params.settlementAsset, createdAt);
 
   return {
@@ -128,6 +145,10 @@ export function authorizeAgentCreditLine(params: {
   if (params.creditLimitWei <= 0n) {
     throw new Error('Credit limit must be positive');
   }
+  if (params.velocityLimitWei <= 0n) {
+    throw new Error('Velocity limit must be positive');
+  }
+  const velocityWindowSeconds = assertVelocityWindow(params.velocityWindowSeconds ?? 3600); // 1 hour default
 
   return {
     poolId: params.pool.poolId,
@@ -135,11 +156,22 @@ export function authorizeAgentCreditLine(params: {
     creditLimitWei: params.creditLimitWei,
     currentDrawnWei: 0n,
     velocityLimitWei: params.velocityLimitWei,
-    velocityWindowSeconds: params.velocityWindowSeconds ?? 3600, // 1 hour default
+    velocityWindowSeconds,
     recentDrawnInWindowWei: 0n,
     lastDrawTimestamp: 0,
     authorized: true,
   };
+}
+
+function assertCreditLineBalances(creditLine: AgentCreditLine): void {
+  if (typeof creditLine.creditLimitWei !== 'bigint' || creditLine.creditLimitWei <= 0n ||
+      typeof creditLine.velocityLimitWei !== 'bigint' || creditLine.velocityLimitWei <= 0n ||
+      typeof creditLine.currentDrawnWei !== 'bigint' || creditLine.currentDrawnWei < 0n ||
+      typeof creditLine.recentDrawnInWindowWei !== 'bigint' || creditLine.recentDrawnInWindowWei < 0n ||
+      creditLine.currentDrawnWei > creditLine.creditLimitWei ||
+      creditLine.recentDrawnInWindowWei > creditLine.velocityLimitWei) {
+    throw new RangeError('Invalid credit line balance state');
+  }
 }
 
 /**
@@ -160,9 +192,17 @@ export function drawLiquidityForPayment(
   if (creditLine.poolId !== pool.poolId) {
     throw new Error('Credit line pool mismatch');
   }
+  // 传入的信用记录可能来自持久化或外部调用；负余额或超限状态不能放大可用额度。
+  assertCreditLineBalances(creditLine);
   if (drawAmountWei <= 0n) {
     throw new Error('Draw amount must be positive');
   }
+  assertDrawTimestamp(timestamp, 'Draw timestamp');
+  assertDrawTimestamp(creditLine.lastDrawTimestamp, 'Previous draw timestamp');
+  if (timestamp < creditLine.lastDrawTimestamp) {
+    throw new RangeError('Draw timestamp cannot be earlier than the previous draw');
+  }
+  const velocityWindowSeconds = assertVelocityWindow(creditLine.velocityWindowSeconds);
 
   // Check required reserve floor
   // 最低储备须向上取整：11 个单位的 10% 至少保留 2，不能因原子单位舍入跌破下限。
@@ -182,7 +222,7 @@ export function drawLiquidityForPayment(
   }
 
   // Check velocity window
-  const windowPassed = timestamp - creditLine.lastDrawTimestamp >= creditLine.velocityWindowSeconds * 1000;
+  const windowPassed = timestamp - creditLine.lastDrawTimestamp >= velocityWindowSeconds * 1000;
   const currentWindowDrawn = windowPassed ? 0n : creditLine.recentDrawnInWindowWei;
 
   if (currentWindowDrawn + drawAmountWei > creditLine.velocityLimitWei) {

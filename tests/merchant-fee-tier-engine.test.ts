@@ -33,10 +33,22 @@ describe('MerchantFeeTierEngine', () => {
   it('rejects invalid settlement amounts', () => {
     expect(() => engine.calculateFee(0, -1)).toThrow(/non-negative/);
     expect(() => engine.calculateFee(0, Number.NaN)).toThrow(/finite/);
+    expect(() => engine.calculateFee(0, Number.POSITIVE_INFINITY)).toThrow(/finite/);
+    expect(() => engine.calculateFee(-1, 100)).toThrow(/non-negative/);
+    expect(() => engine.calculateFee(Number.NaN, 100)).toThrow(/finite/);
   });
 
   it('rejects custom tiers with negative fees or oversized rebates', () => {
     expect(() => new MerchantFeeTierEngine([{ id: 'bad', name: 'Bad', minVolumeUsd: 0, baseFeeBps: -1, rebatePercent: 0, maxFeeCapUsd: 1 }])).toThrow(/Invalid fee tier/);
     expect(() => new MerchantFeeTierEngine([{ id: 'bad', name: 'Bad', minVolumeUsd: 0, baseFeeBps: 100, rebatePercent: 101, maxFeeCapUsd: 1 }])).toThrow(/Invalid fee tier/);
+  });
+
+  it('rejects invalid volumes in tier lookups instead of silently classifying them', () => {
+    for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(() => engine.getTierForVolume(invalid)).toThrow(/finite/);
+      expect(() => engine.getNextTier(invalid)).toThrow(/finite/);
+    }
+    expect(() => engine.getTierForVolume(-1)).toThrow(/non-negative/);
+    expect(() => engine.getNextTier(-1)).toThrow(/non-negative/);
   });
 });

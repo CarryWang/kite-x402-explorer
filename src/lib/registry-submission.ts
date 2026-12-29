@@ -1,8 +1,27 @@
 import type { ServiceManifest } from '../types/service.js';
+import { generateCurlProbe } from './curl-snippet.js';
+import { baseUrlProblem } from './base-url.js';
+import { validateServiceManifest, type ValidationResult } from '../services/schema-validator.js';
+
+/** Check the fields used in the generated registry README after schema validation. */
+export function validateSubmission(manifest: ServiceManifest): ValidationResult {
+  const result = validateServiceManifest(manifest);
+  if (!result.valid) return result;
+  const message = baseUrlProblem(manifest.base_url ?? '');
+  const errors: ValidationResult['errors'] = [];
+  if (message) errors.push({ path: '/base_url', message });
+  if (!manifest.upstream.name.trim()) {
+    errors.push({ path: '/upstream/name', message: 'Enter an upstream name for the registry README.' });
+  }
+  return { valid: errors.length === 0, errors };
+}
 
 /** Escapes text for a single Markdown table cell. */
 function cell(value: string): string {
-  return value.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n?|\n/g, ' ')
+    .replace(/\|/g, '\\|');
 }
 
 /**
@@ -39,7 +58,7 @@ export function buildServiceReadme(manifest: ServiceManifest): string {
       '## Try it',
       '',
       '```bash',
-      `curl -i "${manifest.base_url}${manifest.endpoints[0].path}"`,
+      generateCurlProbe(manifest, manifest.endpoints[0]),
       '# 402 with a PAYMENT-REQUIRED header until a payment is attached',
       '```',
     );

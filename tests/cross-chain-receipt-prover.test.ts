@@ -60,4 +60,27 @@ describe('CrossChainReceiptProver', () => {
     const res = await prover.verifyReceipt({ ...validReceipt, chainId: 999999 }, supportedChains);
     expect(res.isValid).toBe(false);
   });
+
+  it('rejects non-finite age limits before accepting a confirmed receipt', async () => {
+    const prover = new CrossChainReceiptProver(reader(validReceipt), replayStore());
+    const res = await prover.verifyReceipt(validReceipt, supportedChains, Number.NaN, 1100);
+    expect(res.isValid).toBe(false);
+    expect(res.reason).toBe('Receipt age limit is invalid');
+  });
+
+  it('rejects invalid verification clocks and negative receipt timestamps', async () => {
+    const prover = new CrossChainReceiptProver(reader(validReceipt), replayStore());
+    const badClock = await prover.verifyReceipt(validReceipt, supportedChains, 3600, Number.NaN);
+    expect(badClock.isValid).toBe(false);
+    expect(badClock.reason).toBe('Verification clock is invalid');
+
+    const negativeTimestamp = await prover.verifyReceipt(
+      { ...validReceipt, timestamp: -1 },
+      supportedChains,
+      3600,
+      1100
+    );
+    expect(negativeTimestamp.isValid).toBe(false);
+    expect(negativeTimestamp.reason).toBe('Receipt timestamp or age is invalid');
+  });
 });

@@ -18,10 +18,12 @@ Datasets with audited high-quality annotations receive volume-scaled discounts t
 | Quality Tier | Min Quality Score | Fee Discount | Dispute Eligible |
 | :--- | :--- | :--- | :--- |
 | **Sovereign** | $\ge 95.00\%$ (9500 bps) | 30% discount | No |
-| **Gold** | $\ge 80.00\%$ (8000 bps) | 20% discount | Yes |
+| **Gold** | $\ge 80.00\%$ (8000 bps) | 20% discount | Yes below 90.00%; No at or above 90.00% |
 | **Silver** | $\ge 60.00\%$ (6000 bps) | 10% discount | Yes |
 | **Bronze** | $\ge 30.00\%$ (3000 bps) | Standard fee | Yes |
 | **Unverified** | $< 30.00\%$ | Standard fee | Yes |
+
+Dispute eligibility uses a separate 90.00% cutoff rather than the fee tier alone: a verified attestation is eligible only while `qualityScoreBps < 9000`, so Gold scores from 90.00% to 94.99% are not dispute-eligible.
 
 ---
 

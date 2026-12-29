@@ -36,6 +36,36 @@ export interface SubgraphVolumeMetrics {
   uniqueRecipientsCount: number;
 }
 
+const PAYMENT_STATUSES: ReadonlySet<string> = new Set(['SETTLED', 'FAILED', 'PENDING']);
+
+function assertValidEvent(event: IndexedPaymentEvent): void {
+  if (typeof event.eventId !== 'string' || event.eventId.trim().length === 0) {
+    throw new Error('Payment event requires a non-empty eventId');
+  }
+  if (typeof event.txHash !== 'string' || event.txHash.trim().length === 0) {
+    throw new Error('Payment event requires a non-empty txHash');
+  }
+  if (!Number.isSafeInteger(event.blockNumber) || event.blockNumber < 0) {
+    throw new Error('Payment event blockNumber must be a non-negative safe integer');
+  }
+  if (typeof event.payerAddress !== 'string' || event.payerAddress.trim().length === 0 ||
+      typeof event.recipientAddress !== 'string' || event.recipientAddress.trim().length === 0) {
+    throw new Error('Payment event requires payer and recipient addresses');
+  }
+  if (typeof event.network !== 'string' || event.network.trim().length === 0) {
+    throw new Error('Payment event requires a network');
+  }
+  if (typeof event.amountAtomic !== 'bigint' || event.amountAtomic < 0n) {
+    throw new Error('Payment event amount must be a non-negative bigint');
+  }
+  if (!PAYMENT_STATUSES.has(event.status)) {
+    throw new Error(`Unsupported payment event status: ${String(event.status)}`);
+  }
+  if (!Number.isSafeInteger(event.timestamp) || event.timestamp < 0) {
+    throw new Error('Payment event timestamp must be a non-negative safe integer');
+  }
+}
+
 export class AgentSubgraphIndexer {
   private events: Map<string, IndexedPaymentEvent> = new Map();
   private payerIndex: Map<string, Set<string>> = new Map();
@@ -45,6 +75,7 @@ export class AgentSubgraphIndexer {
    * Ingests a new payment event into the indexer.
    */
   public ingest(event: IndexedPaymentEvent): void {
+    assertValidEvent(event);
     const payerKey = event.payerAddress.toLowerCase();
     const recipientKey = event.recipientAddress.toLowerCase();
     const previous = this.events.get(event.eventId);
@@ -74,7 +105,14 @@ export class AgentSubgraphIndexer {
    * Queries events matching the criteria.
    */
   public query(filter: SubgraphQueryFilter = {}, limit: number = 100, offset: number = 0): IndexedPaymentEvent[] {
+    if (!Number.isSafeInteger(limit) || limit < 0) {
+      throw new RangeError('Query limit must be a non-negative safe integer');
+    }
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new RangeError('Query offset must be a non-negative safe integer');
+    }
     let candidateEventIds: Set<string> | null = null;
+    assertValidQueryFilter(filter);
 
     if (filter.payerAddress) {
       candidateEventIds = this.payerIndex.get(filter.payerAddress.toLowerCase()) ?? new Set();
@@ -146,5 +184,27 @@ export class AgentSubgraphIndexer {
 
   public size(): number {
     return this.events.size;
+  }
+}
+
+function assertValidQueryFilter(filter: SubgraphQueryFilter): void {
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
+    throw new Error('Query filter must be an object');
+  }
+  for (const field of ['payerAddress', 'recipientAddress', 'network'] as const) {
+    const value = filter[field];
+    if (value !== undefined && (typeof value !== 'string' || value.trim().length === 0)) {
+      throw new Error(`Query ${field} must be a non-empty string`);
+    }
+  }
+  if (filter.status !== undefined &&
+      filter.status !== 'SETTLED' && filter.status !== 'FAILED' && filter.status !== 'PENDING') {
+    throw new Error(`Unsupported payment status filter: ${String(filter.status)}`);
+  }
+  for (const field of ['fromBlock', 'toBlock', 'fromTimestamp', 'toTimestamp'] as const) {
+    const value = filter[field];
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new Error(`Query ${field} must be a non-negative safe integer`);
+    }
   }
 }

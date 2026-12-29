@@ -35,6 +35,31 @@ interface WalletConnectorProps {
   allowInjected?: boolean;
 }
 
+const SANDBOX_KEY_STORAGE = 'kite_sandbox_pk';
+
+function readStoredSandboxKey(): Hex | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const saved = sessionStorage.getItem(SANDBOX_KEY_STORAGE);
+    if (!saved) return null;
+    // A malformed or out-of-range stored key cannot sign; treat it as unavailable.
+    privateKeyToAccount(saved as Hex);
+    return saved as Hex;
+  } catch {
+    // Storage can be blocked in sandboxed frames or full in private contexts.
+    return null;
+  }
+}
+
+function storeSandboxKey(value: Hex): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(SANDBOX_KEY_STORAGE, value);
+  } catch {
+    // Keep the generated key for this page instead of crashing the wallet panel.
+  }
+}
+
 export const WalletConnector: React.FC<WalletConnectorProps> = ({
   targetNetwork,
   onSignerReady,
@@ -43,10 +68,10 @@ export const WalletConnector: React.FC<WalletConnectorProps> = ({
   const [walletType, setWalletType] = useState<'sandbox' | 'injected'>('sandbox');
   const [injectedAddress, setInjectedAddress] = useState<`0x${string}` | null>(null);
   const [sandboxPrivateKey, setSandboxPrivateKey] = useState<Hex>(() => {
-    const saved = sessionStorage.getItem('kite_sandbox_pk');
-    if (saved && saved.startsWith('0x')) return saved as Hex;
+    const saved = readStoredSandboxKey();
+    if (saved) return saved;
     const pk = generatePrivateKey();
-    sessionStorage.setItem('kite_sandbox_pk', pk);
+    storeSandboxKey(pk);
     return pk;
   });
 
@@ -112,7 +137,7 @@ export const WalletConnector: React.FC<WalletConnectorProps> = ({
 
   const regenerateSandboxKey = () => {
     const newPk = generatePrivateKey();
-    sessionStorage.setItem('kite_sandbox_pk', newPk);
+    storeSandboxKey(newPk);
     setSandboxPrivateKey(newPk);
   };
 

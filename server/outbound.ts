@@ -9,13 +9,19 @@ const permittedMethods = new Set(['GET', 'HEAD', 'POST']);
 const permittedHeaders = new Set(['accept', 'content-type', 'payment-signature']);
 
 const blocked = new BlockList();
+// 192.88.99.0/24 is the deprecated 6to4 relay anycast prefix, not a public destination.
 for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
   ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16],
-  ['192.0.0.0', 24], ['192.0.2.0', 24], ['198.18.0.0', 15], ['198.51.100.0', 24],
-  ['203.0.113.0', 24], ['224.0.0.0', 3]] as const) blocked.addSubnet(ip, bits, 'ipv4');
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['198.18.0.0', 15],
+  ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]] as const) blocked.addSubnet(ip, bits, 'ipv4');
 const globalV6 = new BlockList();
 globalV6.addSubnet('2000::', 3, 'ipv6');
-blocked.addSubnet('2001:db8::', 32, 'ipv6');
+// Routable-looking IPv6 ranges that embed or relay non-public IPv4 destinations:
+// 2001::/23 (IETF protocol assignments, including Teredo), 2001:db8::/32 (documentation),
+// 2002::/16 (6to4) and 3fff::/20 (documentation).
+for (const [ip, bits] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]] as const) {
+  blocked.addSubnet(ip, bits, 'ipv6');
+}
 
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address);

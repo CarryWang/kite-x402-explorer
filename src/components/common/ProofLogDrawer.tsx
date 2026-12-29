@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ProofDateFilter, useProofDateFilter } from './ProofDateFilter.js';
 import type { PaymentProofRecord, ProofStatus } from '../../types/proof.js';
 import {
   getStoredProofs,
@@ -38,11 +39,21 @@ interface ProofLogDrawerProps {
   onClose: () => void;
 }
 
+const statusFilters: Record<ProofStatus | 'all', string> = {
+  all: 'All',
+  settled: 'Settled',
+  simulated: 'Simulated',
+  aborted_502: '502 Guarded',
+  expired_sig: 'Expired',
+  failed: 'Failed',
+};
+
 export function proofStatusLabel(status: ProofStatus): string {
   switch (status) {
     case 'settled': return 'Settlement Reported';
     case 'simulated': return 'Simulated';
     case 'aborted_502': return '502 Abort Reported';
+    case 'failed': return 'Failed';
     case 'expired_sig': return 'Expired Signature';
     default: return status;
   }
@@ -52,67 +63,78 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
   const [proofs, setProofs] = useState<PaymentProofRecord[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const dateFilter = useProofDateFilter(isOpen);
   const [filterStatus, setFilterStatus] = useState<ProofStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<{ message: string; invalid: number } | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
+  const [deletionError, setDeletionError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!importStatus) return;
+    const timer = setTimeout(() => setImportStatus(null), 6000);
+    return () => clearTimeout(timer);
+  }, [importStatus]);
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // Keep the File, but reset the input so selecting it again fires change even after a read error.
+    e.currentTarget.value = '';
+    setImportStatus(null);
+    setReadFailed(false);
 
     const reader = new FileReader();
+    reader.onerror = () => setReadFailed(true);
     reader.onload = (event) => {
       try {
         const text = event.target?.result as string;
         const parsed = JSON.parse(text);
         const toImport: PaymentProofRecord[] = [];
 
-        if (Array.isArray(parsed.receipts)) {
-          // Consolidated batch report
-          for (const item of parsed.receipts) {
-            const res = parseAndValidateReceipt(item);
-            if (res.valid && res.proofRecord) {
-              toImport.push(res.proofRecord);
-            }
-          }
-        } else if (Array.isArray(parsed)) {
-          // Array of receipts
-          for (const item of parsed) {
-            const res = parseAndValidateReceipt(item);
-            if (res.valid && res.proofRecord) {
-              toImport.push(res.proofRecord);
-            }
-          }
-        } else {
-          // Single receipt
-          const res = parseAndValidateReceipt(parsed);
+        const batch = Array.isArray(parsed) ? parsed : parsed?.receipts;
+        const isBatch = Array.isArray(batch);
+        const items: unknown[] = isBatch ? batch : [parsed];
+        for (const item of items) {
+          const res = parseAndValidateReceipt(item);
           if (res.valid && res.proofRecord) {
             toImport.push(res.proofRecord);
-          } else {
+          } else if (!isBatch) {
             alert(`Import failed: ${res.errors.join(', ')}`);
             return;
           }
         }
 
         if (toImport.length > 0) {
-          const result = importProofs(toImport);
-          const skipped = result.skipped > 0
-            ? ` ${result.skipped} older record(s) skipped: only the ${MAX_STORED_PROOFS} newest are kept.`
-            : '';
-          setImportStatus(`Imported ${result.added} new proof record(s).${skipped}`);
-          setTimeout(() => setImportStatus(null), 3000);
+          const result = importProofs(toImport, count => window.confirm(
+            `Only the ${MAX_STORED_PROOFS} newest records are kept. Importing will permanently remove ` +
+            `${count} existing local proof record${count === 1 ? '' : 's'}. Cancel to export a backup first. Continue?`
+          ));
+          if (result.cancelled) {
+            setImportStatus({ message: 'Import cancelled.', invalid: 0 });
+            return;
+          }
+          if (result.error) {
+            alert(result.error);
+            return;
+          }
+          const invalid = items.length - toImport.length;
+          // importProofs counts only unique new IDs as added or skipped by retention.
+          const duplicates = toImport.length - result.added - result.skipped;
+          const messages = [`Imported ${result.added} new proof record${result.added === 1 ? '' : 's'}.`];
+          if (invalid) messages.push(`${invalid} invalid ${invalid === 1 ? 'entry' : 'entries'} skipped.`);
+          if (duplicates) messages.push(`${duplicates} duplicate ID${duplicates === 1 ? '' : 's'} skipped.`);
+          if (result.skipped) messages.push(`${result.skipped} older record(s) skipped: only the ${MAX_STORED_PROOFS} newest are kept.`);
+          setImportStatus({ message: messages.join(' '), invalid });
         } else {
           alert('No valid x402 payment proof records found in file.');
         }
       } catch (err) {
         alert('Invalid JSON file format: ' + String(err));
-      } finally {
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
       }
     };
     reader.readAsText(file);
@@ -136,6 +158,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
   useEffect(() => {
     const dialog = dialogRef.current;
+    if (!isOpen) setDeletionError(null);
     if (!isOpen || !dialog) return;
     // 原生模态隔离背景焦点；清理同时覆盖关闭和StrictMode重挂载，不改日志状态。
     dialog.showModal();
@@ -164,16 +187,18 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
 
   if (!isOpen) return null;
 
+  const q = searchQuery.trim().toLowerCase();
   const filteredProofs = proofs.filter((p) => {
+    if (!dateFilter.matches(p.timestamp)) return false;
     if (filterStatus !== 'all' && p.status !== filterStatus) return false;
-    if (searchQuery.trim()) {
-      // 只规范化匹配副本，保留输入原值和已存日志内容。
-      const q = searchQuery.trim().toLowerCase();
-      const matchName = p.serviceDisplayName.toLowerCase().includes(q);
-      const matchPath = p.endpointPath.toLowerCase().includes(q);
+    if (q) {
+      const matchName = p.serviceDisplayName.toLowerCase().includes(q) || p.serviceName.toLowerCase().includes(q);
+      const matchPath = (p.httpMethod + ' ' + p.endpointPath).toLowerCase().includes(q);
       const matchTx = p.txHash ? p.txHash.toLowerCase().includes(q) : false;
       const matchPayer = p.payerAddress.toLowerCase().includes(q);
-      return matchName || matchPath || matchTx || matchPayer;
+      const matchPayee = p.payToAddress.toLowerCase().includes(q);
+      const matchReceiptId = p.id.toLowerCase() === q;
+      return matchName || matchPath || matchTx || matchPayer || matchPayee || matchReceiptId;
     }
     return true;
   });
@@ -202,6 +227,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
         return <span className="badge badge-cyan">{proofStatusLabel(status)}</span>;
       case 'aborted_502':
         return <span className="badge badge-amber">{proofStatusLabel(status)}</span>;
+      case 'failed':
       case 'expired_sig':
         return <span className="badge badge-rose">{proofStatusLabel(status)}</span>;
       default:
@@ -248,14 +274,16 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
           display: 'flex',
           flexDirection: 'column',
           boxShadow: 'var(--shadow-card)',
-          overflow: 'hidden',
+          overflowY: 'auto',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}
         <div
           style={{
-            padding: '1.25rem 1.5rem',
+            padding: '1rem clamp(0.75rem, 4vw, 1.5rem)',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
             borderBottom: '1px solid var(--border-glass)',
             display: 'flex',
             alignItems: 'center',
@@ -263,7 +291,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             background: 'var(--bg-secondary)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flex: '1 1 16rem' }}>
             <ShieldCheck size={20} color="var(--accent-cyan)" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -287,7 +315,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
             <input
               type="file"
               ref={fileInputRef}
@@ -298,7 +326,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             <button
               className="btn btn-secondary"
               onClick={() => fileInputRef.current?.click()}
-              style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+              style={{ fontSize: '0.78rem', padding: '0.4rem 0.5rem' }}
               title="Import x402-receipt-v1.json proof file"
             >
               <Upload size={13} /> Import
@@ -308,7 +336,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 <button
                   className="btn btn-secondary"
                   onClick={() => handleExport(() => downloadBatchReceiptsAsJson(proofs))}
-                  style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+                  style={{ fontSize: '0.78rem', padding: '0.4rem 0.5rem' }}
                   title="Export all records as a single JSON report"
                 >
                   <Download size={13} /> Export All
@@ -316,7 +344,8 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                 <button
                   onClick={() => {
                     if (window.confirm('Are you sure you want to clear all proof history?')) {
-                      clearAllProofs();
+                      setDeletionError(null);
+                      clearAllProofs(() => setDeletionError('Could not clear proof history. Check browser storage and try again.'));
                     }
                   }}
                   style={{
@@ -370,24 +399,31 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             background: 'rgba(0, 0, 0, 0.2)',
           }}
         >
+          {deletionError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{deletionError}</p>}
           {exportError && <p role="alert" style={{ color: 'var(--accent-rose)' }}>{exportError}</p>}
+          {readFailed && (
+            <p role="alert" style={{ color: 'var(--accent-rose)' }}>
+              Could not read the receipt file. Check that it is accessible and select it again.
+            </p>
+          )}
           {importStatus && (
             <div
+              role="status"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.5rem',
-                background: 'rgba(16, 185, 129, 0.15)',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
+                background: importStatus.invalid ? 'rgba(245, 158, 11, 0.1)' : 'rgba(16, 185, 129, 0.15)',
+                border: '1px solid currentColor',
                 borderRadius: 'var(--radius-sm)',
                 padding: '0.45rem 0.75rem',
                 fontSize: '0.78rem',
-                color: 'var(--accent-emerald)',
+                color: importStatus.invalid ? 'var(--accent-amber)' : 'var(--accent-emerald)',
                 fontWeight: 600,
               }}
             >
-              <Check size={14} />
-              <span>{importStatus}</span>
+              {importStatus.invalid ? <AlertTriangle size={14} /> : <Check size={14} />}
+              <span>{importStatus.message}</span>
             </div>
           )}
           {/* Anomaly Auditor Summary Bar */}
@@ -449,7 +485,9 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             <Search size={14} color="var(--text-muted)" />
             <input
               type="text"
-              placeholder="Search by service, endpoint, or txHash..."
+              ref={searchInputRef}
+              aria-label="Search proof logs"
+              placeholder="Search by service, endpoint, tx hash, payer, payee, or full receipt ID"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
@@ -463,7 +501,11 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             />
             {searchQuery && (
               <button
-                onClick={() => setSearchQuery('')}
+                aria-label="Clear proof search"
+                onClick={() => {
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
+                }}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -476,12 +518,15 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             )}
           </div>
 
+          <ProofDateFilter {...dateFilter} />
+
           {/* Status filter pills */}
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>STATUS:</span>
-            {(['all', 'settled', 'simulated', 'aborted_502', 'expired_sig'] as const).map((st) => (
+            {(Object.keys(statusFilters) as (keyof typeof statusFilters)[]).map((st) => (
               <button
                 key={st}
+                aria-pressed={filterStatus === st}
                 onClick={() => setFilterStatus(st)}
                 style={{
                   padding: '2px 8px',
@@ -494,22 +539,26 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                   fontWeight: filterStatus === st ? 600 : 400,
                 }}
               >
-                {st === 'all'
-                  ? 'All'
-                  : st === 'settled'
-                  ? 'Settled'
-                  : st === 'simulated'
-                  ? 'Simulated'
-                  : st === 'aborted_502'
-                  ? '502 Guarded'
-                  : 'Expired'}
+                {statusFilters[st]}
               </button>
             ))}
+            {proofs.length > 0 && (filterStatus !== 'all' || searchQuery.trim() !== '' || dateFilter.active) && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={filteredProofs.length === 0}
+                onClick={() => handleExport(() => downloadBatchReceiptsAsJson(filteredProofs))}
+                style={{ marginLeft: 'auto', fontSize: '0.78rem', padding: '0.4rem 0.75rem' }}
+                title="Export matching records as a single JSON report"
+              >
+                <Download size={13} /> Export Filtered ({filteredProofs.length})
+              </button>
+            )}
           </div>
         </div>
 
         {/* Proof Records List */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem 1.5rem' }}>
+        <div style={{ flex: 1, minHeight: '10rem', overflowY: 'auto', padding: '1rem 1.5rem' }}>
           {filteredProofs.length === 0 ? (
             <div
               style={{
@@ -520,11 +569,26 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
             >
               <History size={40} style={{ margin: '0 auto 1rem', opacity: 0.3 }} />
               <div style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
-                No Payment Proofs Found
+                {proofs.length === 0 ? 'No Payment Proofs Found' : 'No proofs match these filters'}
               </div>
-              <p style={{ fontSize: '0.82rem', maxWidth: '360px', margin: '0 auto' }}>
-                Run an interactive request in the x402 Playground to generate local payment records. Reported settlement is not independently verified here.
-              </p>
+              {proofs.length === 0 ? (
+                <p style={{ fontSize: '0.82rem', maxWidth: '360px', margin: '0 auto' }}>
+                  Run an interactive request in the x402 Playground to generate local payment records. Reported settlement is not independently verified here.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFilterStatus('all');
+                    dateFilter.setRange({ period: 'all', from: '', to: '' });
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  Reset proof filters
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -595,6 +659,7 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                             {proof.amountFormatted}
                           </div>
                           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            {new Date(proof.timestamp).toLocaleDateString()}<br />
                             {new Date(proof.timestamp).toLocaleTimeString()}
                           </div>
                         </div>
@@ -759,7 +824,10 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
                           </div>
 
                           <button
-                            onClick={() => deleteProof(proof.id)}
+                            onClick={() => {
+                              setDeletionError(null);
+                              deleteProof(proof.id, () => setDeletionError('Could not delete this proof. Check browser storage and try again.'));
+                            }}
                             style={{
                               background: 'none',
                               border: 'none',

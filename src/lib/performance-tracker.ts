@@ -19,6 +19,20 @@ export interface ServicePerformanceSummary {
   successRate: number;
 }
 
+/**
+ * Mean of finite non-negative samples, rounded to the nearest millisecond.
+ * Large but finite samples can overflow a plain sum to Infinity, so the
+ * fallback averages the samples scaled by the largest one.
+ */
+function roundedMean(values: readonly number[]): number {
+  const sum = values.reduce((total, value) => total + value, 0);
+  if (Number.isFinite(sum)) return Math.round(sum / values.length);
+  // Scale by the largest sample so the accumulated sum stays finite.
+  const scale = Math.max(...values);
+  const scaledSum = values.reduce((total, value) => total + value / scale, 0);
+  return Math.round((scaledSum / values.length) * scale);
+}
+
 export class ProtocolPerformanceTracker {
   private metrics: SettlementLatencyMetric[] = [];
   private readonly maxSamples: number;
@@ -29,6 +43,19 @@ export class ProtocolPerformanceTracker {
   }
 
   public recordMetric(metric: SettlementLatencyMetric): void {
+    // 非法采样会污染所有平均值，必须在写入历史前拒绝。
+    const latencies = [
+      metric.step1ProbeMs,
+      metric.step2SigningMs,
+      metric.step3SettlementMs,
+      metric.totalRoundtripMs,
+    ];
+    if (!latencies.every((value) => Number.isFinite(value) && value >= 0)) {
+      throw new Error('Performance latencies must be finite non-negative numbers');
+    }
+    if (!Number.isFinite(metric.timestamp) || metric.timestamp < 0) {
+      throw new Error('Performance timestamp must be a finite non-negative number');
+    }
     // 保留采样时的观测值，调用方复用对象不能回写历史性能数据。
     this.metrics.push({ ...metric });
     if (this.metrics.length > this.maxSamples) {
@@ -48,18 +75,13 @@ export class ProtocolPerformanceTracker {
     const total = list.length;
     const successes = list.filter((m) => m.success).length;
 
-    const sumProbe = list.reduce((a, b) => a + b.step1ProbeMs, 0);
-    const sumSigning = list.reduce((a, b) => a + b.step2SigningMs, 0);
-    const sumSettlement = list.reduce((a, b) => a + b.step3SettlementMs, 0);
-    const sumTotal = list.reduce((a, b) => a + b.totalRoundtripMs, 0);
-
     return {
       serviceName: serviceName || 'all-services',
       sampleCount: total,
-      avgProbeMs: Math.round(sumProbe / total),
-      avgSigningMs: Math.round(sumSigning / total),
-      avgSettlementMs: Math.round(sumSettlement / total),
-      avgTotalMs: Math.round(sumTotal / total),
+      avgProbeMs: roundedMean(list.map((m) => m.step1ProbeMs)),
+      avgSigningMs: roundedMean(list.map((m) => m.step2SigningMs)),
+      avgSettlementMs: roundedMean(list.map((m) => m.step3SettlementMs)),
+      avgTotalMs: roundedMean(list.map((m) => m.totalRoundtripMs)),
       successRate: Math.round((successes / total) * 100),
     };
   }

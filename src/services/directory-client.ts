@@ -17,6 +17,28 @@ export class DirectoryLoadError extends Error {
   }
 }
 
+// Date-only values are UTC calendar days; values with a time need an explicit
+// zone so the browser timezone cannot shift the recorded instant.
+const FETCH_TIME_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:[Zz]|([+-])(\d{2}):(\d{2})))?$/;
+
+function normalizeFetchTime(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = FETCH_TIME_PATTERN.exec(value);
+  if (!match) return null;
+  const [, day, hours, minutes, seconds, , offsetHours, offsetMinutes] = match;
+  // Check the calendar day before converting offsets to UTC. Date.parse can roll
+  // February 30 into March or 24:00 into the next day, while a valid offset can
+  // legitimately change the day.
+  const midnight = Date.parse(day + 'T00:00:00Z');
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== day) return null;
+  if (hours !== undefined) {
+    if (Number(hours) > 23 || Number(minutes) > 59 || Number(seconds ?? '0') > 59) return null;
+    if (offsetHours !== undefined && (Number(offsetHours) > 23 || Number(offsetMinutes) > 59)) return null;
+  }
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
 function readProvenance(value: unknown): DirectoryProvenance | null {
   if (typeof value !== 'object' || value === null) return null;
   const { source, commit, fetchedAt, stale, error, errors } = value as Record<string, unknown>;
@@ -24,7 +46,6 @@ function readProvenance(value: unknown): DirectoryProvenance | null {
     return {source, commit:null, fetchedAt:null, stale:false, error:null, errors:[]};
   }
   if (source !== 'official') return null;
-  const fetchTime = typeof fetchedAt === 'string' ? Date.parse(fetchedAt) : NaN;
   const manifestErrors = Array.isArray(errors)
     ? errors.filter((entry): entry is DirectoryProvenance['errors'][number] =>
         typeof entry?.path === 'string' && typeof entry?.error === 'string')
@@ -32,7 +53,7 @@ function readProvenance(value: unknown): DirectoryProvenance | null {
   return {
     source,
     commit: typeof commit === 'string' && /^[a-f0-9]{40}$/i.test(commit) ? commit : null,
-    fetchedAt: Number.isFinite(fetchTime) ? new Date(fetchTime).toISOString() : null,
+    fetchedAt: normalizeFetchTime(fetchedAt),
     stale: stale === true,
     error: typeof error === 'string' && error.length > 0 ? error : null,
     errors: manifestErrors,

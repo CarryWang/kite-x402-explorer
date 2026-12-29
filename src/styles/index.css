@@ -254,6 +254,27 @@ body {
   }
 }
 
+/* Let native selectors shrink to their tracks even with long endpoint options. */
+.playground-targets {
+  grid-template-columns: 1.2fr 1fr 1fr auto;
+}
+
+.playground-targets > div {
+  min-width: 0;
+}
+
+@media (max-width: 60rem) {
+  .playground-targets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 38rem) {
+  .playground-targets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Glass Card */
 .glass-card {
   background: var(--bg-card);
@@ -395,6 +416,15 @@ pre, code {
 /* 只对已打开的原生模态弹窗启用布局，避免覆盖浏览器的关闭状态。 */
 .service-detail-dialog[open] { display: flex; }
 
+.service-detail-dialog .detail-price {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+@media (max-width: 36rem) {
+  .service-detail-dialog .detail-price { text-align: left; }
+}
+
 /* 仅已打开的原生提交弹窗使用原flex布局；遮罩颜色仍由原覆盖层提供。 */
 .pr-submission-dialog[open] {
   display: flex;
@@ -402,4 +432,29 @@ pre, code {
 
 .pr-submission-dialog::backdrop {
   background: transparent;
+}
+
+.proof-date-filter,
+.proof-date-filter label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.proof-date-filter select,
+.proof-date-filter input {
+  color-scheme: dark;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  padding: 0.35rem;
+  font: inherit;
+}
+
+.proof-date-filter [role="alert"] {
+  color: var(--accent-rose);
 }

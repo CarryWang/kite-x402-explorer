@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
+import { CallEstimate } from './CallEstimate.js';
 import { ExampleRequestDetails } from './ExampleRequestDetails.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
@@ -100,7 +101,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
         color: 'inherit',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '1.5rem',
+        padding: 'clamp(0.5rem, 5vw - 0.5rem, 1.5rem)',
       }}
       onClick={handleClose}
     >
@@ -112,7 +113,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           maxHeight: '90vh',
           overflowY: 'auto',
           position: 'relative',
-          padding: '2rem',
+          padding: 'clamp(1rem, 5vw, 2rem)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -141,8 +142,8 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
         </button>
 
         {/* Modal Title */}
-        <div style={{ marginBottom: '1.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+        <div style={{ marginBottom: '1.5rem', overflowWrap: 'anywhere' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', paddingRight: '2rem', marginBottom: '0.5rem' }}>
             <h2 id={titleId} style={{ fontSize: '1.5rem', fontWeight: 700 }}>{service.display_name}</h2>
             <span className={`badge ${service.status === 'live' ? 'badge-purple' : 'badge-cyan'}`}>
               {service.status}
@@ -154,6 +155,21 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', marginTop: '0.5rem', lineHeight: 1.5 }}>
             {service.description}
           </p>
+          {!!service.tags?.length && (
+            <ul aria-label="Search tags" style={{
+              display: 'flex', flexWrap: 'wrap', gap: '0.4rem', listStyle: 'none',
+              margin: '0.65rem 0 0', padding: 0,
+            }}>
+              {service.tags.map((tag, index) => (
+                <li key={`${index}-${tag}`} style={{
+                  color: 'var(--accent-cyan)', background: 'rgba(34, 211, 238, 0.09)',
+                  borderRadius: '1rem', padding: '0.2rem 0.6rem', fontSize: '0.78rem',
+                }}>
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         {/* Specs Grid */}
@@ -228,7 +244,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
                 Service health
               </span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
               <StatusBadge health={health} />
               {Boolean(onRecheckHealth) && (
                 <button
@@ -309,10 +325,13 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             {service.endpoints.map((ep, idx) => (
               <button
-                key={ep.path}
+                key={`${ep.method} ${ep.path}`}
+                aria-pressed={selectedEndpointIndex === idx}
                 onClick={() => setSelectedEndpointIndex(idx)}
                 style={{
                   padding: '0.45rem 0.85rem',
+                  maxWidth: '100%',
+                  overflowWrap: 'anywhere',
                   borderRadius: 'var(--radius-md)',
                   fontFamily: 'var(--font-mono)',
                   fontSize: '0.8rem',
@@ -353,7 +372,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             marginBottom: '1.5rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
               <span
                 style={{
@@ -368,12 +387,12 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
               >
                 {currentEp.method}
               </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '1.05rem' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '1.05rem', overflowWrap: 'anywhere' }}>
                 {currentEp.path}
               </span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-              <div style={{ textAlign: 'right' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem 1rem' }}>
+              <div className="detail-price">
                 <span style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>
                   ${currentEp.price_usd}
                 </span>
@@ -398,6 +417,11 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
             {currentEp.summary}
           </p>
+
+          {KITE_CHAINS[service.network] && (
+            <CallEstimate key={service.name} price={currentEp.price_usd}
+              decimals={KITE_CHAINS[service.network].assetDecimals} />
+          )}
 
           {/* Pitfalls alert if present */}
           {currentEp.pitfalls && currentEp.pitfalls.length > 0 && (

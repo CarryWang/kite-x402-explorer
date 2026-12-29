@@ -56,9 +56,10 @@ export const KITE_TESTNET: KiteChainConfig = {
   explorerUrl: 'https://testnet.kitescan.ai',
 };
 
-export const KITE_CHAINS: Record<string, KiteChainConfig> = {
+// 使用无原型对象，避免 toString/constructor/__proto__ 等继承键被当成已配置网络。
+export const KITE_CHAINS: Record<string, KiteChainConfig> = Object.assign(Object.create(null), {
   'eip155:2366': KITE_MAINNET,
   'eip155:2368': KITE_TESTNET,
   mainnet: KITE_MAINNET,
   testnet: KITE_TESTNET,
-};
+});

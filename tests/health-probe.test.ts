@@ -242,6 +242,35 @@ test('cancelled batches abort active requests and skip entries that have not sta
   }
 });
 
+test('an active probe rejects with AbortError when its caller aborts', async () => {
+  const original = globalThis.fetch;
+  let signalStarted!: () => void;
+  const started = new Promise<void>(resolve => { signalStarted = resolve; });
+  let fetchCalls = 0;
+  globalThis.fetch = async (_input, options) => {
+    fetchCalls++;
+    if (fetchCalls > 1) return new Response('', {status: 503});
+    return new Promise<Response>((_resolve, reject) => {
+      signalStarted();
+      const signal = options!.signal!;
+      signal.addEventListener('abort', () => reject(signal.reason), {once:true});
+    });
+  };
+  try {
+    const controller = new AbortController();
+    const probe = probeServiceHealth(INITIAL_SERVICES[0], controller.signal);
+    await started;
+    controller.abort();
+    await assert.rejects(probe, {name: 'AbortError'});
+
+    const health = await probeServiceHealth(INITIAL_SERVICES[0]);
+    assert.equal(health.status, 'unavailable');
+    assert.equal(fetchCalls, 2, 'the aborted probe releases its slot for the next probe');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('a queued probe can be cancelled while all four slots remain occupied', async t => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });

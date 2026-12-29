@@ -52,6 +52,20 @@ export function isValidAddress(address: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(address) && !/^0x0{40}$/i.test(address);
 }
 
+function isValidStoredAllowance(allowance: DelegatedAllowanceConfig): boolean {
+  if (typeof allowance.sessionId !== 'string' || allowance.sessionId.trim().length === 0) return false;
+  if (typeof allowance.granter !== 'string' || !isValidAddress(allowance.granter)) return false;
+  if (typeof allowance.delegateAgent !== 'string' || !isValidAddress(allowance.delegateAgent)) return false;
+  if (allowance.granter.toLowerCase() === allowance.delegateAgent.toLowerCase()) return false;
+  if (typeof allowance.totalAllowanceUnits !== 'bigint' || typeof allowance.spentUnits !== 'bigint') return false;
+  if (typeof allowance.isRevoked !== 'boolean') return false;
+  if (allowance.allowedRecipients !== undefined &&
+      (!Array.isArray(allowance.allowedRecipients) ||
+       !allowance.allowedRecipients.every(
+         (recipient) => typeof recipient === 'string' && isValidAddress(recipient)))) return false;
+  return true;
+}
+
 /**
  * Computes deterministic receipt hash for an approved session spend.
  */
@@ -92,6 +106,10 @@ export function createSessionAllowance(
   if (totalAllowanceUnits <= 0n) {
     throw new Error('Total allowance must be strictly positive');
   }
+  if (!Number.isSafeInteger(validAfter) || validAfter < 0 ||
+      !Number.isSafeInteger(validBefore) || validBefore < 0) {
+    throw new Error('Validity window timestamps must be nonnegative safe integers');
+  }
   if (validBefore <= validAfter) {
     throw new Error('Expiration (validBefore) must be strictly greater than validAfter');
   }
@@ -126,31 +144,30 @@ export function authorizeSessionSpend(
   spend: SessionSpendRequest,
   policy?: SessionAuthorizationPolicy
 ): SessionVerificationResult {
+  // 非法存储记录不能通过复制或读取字段抛异常，也不能触发验证回调。
+  if (!isValidStoredAllowance(allowance)) {
+    return {
+      isAuthorized: false,
+      sessionId: typeof allowance.sessionId === 'string' ? allowance.sessionId : '',
+      remainingUnits: 0n,
+      rejectionReason: 'Session allowance record is malformed',
+    };
+  }
   // 只给验证器副本；成功后仍消费原始共享授权，避免顺序调用重复使用额度。
   const liveAllowance = allowance;
   allowance = { ...allowance, allowedRecipients: allowance.allowedRecipients && [...allowance.allowedRecipients] };
   spend = { ...spend };
   const grantCopy = () => ({ ...allowance, allowedRecipients: allowance.allowedRecipients && [...allowance.allowedRecipients] });
   const now = policy?.currentTimestamp ?? Math.floor(Date.now() / 1000);
-  let trusted = false;
-  try {
-    trusted = policy !== undefined && Number.isSafeInteger(now) &&
-      policy.verifyGrant(grantCopy()) === true && policy.verifySpend(grantCopy(), { ...spend }) === true;
-  } catch {
-    trusted = false;
-  }
-  // 若回调通过闭包或重入改了共享授权，旧快照不能继续批准消费。
-  const unchanged = (Object.keys(allowance) as (keyof DelegatedAllowanceConfig)[]).every((key) =>
-    key === 'allowedRecipients'
-      ? JSON.stringify(liveAllowance.allowedRecipients) === JSON.stringify(allowance.allowedRecipients)
-      : liveAllowance[key] === allowance[key]);
-  if (!trusted || !unchanged) {
-    return {
-      isAuthorized: false,
-      sessionId: allowance.sessionId,
-      remainingUnits: allowance.totalAllowanceUnits - allowance.spentUnits,
-      rejectionReason: 'Trusted grant and delegate-spend verification is required',
-    };
+  // 无效或不可信的验证上下文不能在本地预算和时效校验前触发验证回调。
+  const trustedRejection = (remainingUnits: bigint): SessionVerificationResult => ({
+    isAuthorized: false,
+    sessionId: allowance.sessionId,
+    remainingUnits,
+    rejectionReason: 'Trusted grant and delegate-spend verification is required',
+  });
+  if (policy === undefined || !Number.isSafeInteger(now)) {
+    return trustedRejection(allowance.totalAllowanceUnits - allowance.spentUnits);
   }
 
   if (spend.sessionId !== allowance.sessionId ||
@@ -178,6 +195,17 @@ export function authorizeSessionSpend(
       sessionId: allowance.sessionId,
       remainingUnits: allowance.totalAllowanceUnits - allowance.spentUnits,
       rejectionReason: 'Session allowance has been revoked by the granter',
+    };
+  }
+
+  if (!Number.isSafeInteger(allowance.validAfter) || allowance.validAfter < 0 ||
+      !Number.isSafeInteger(allowance.validBefore) || allowance.validBefore < 0 ||
+      allowance.validBefore <= allowance.validAfter) {
+    return {
+      isAuthorized: false,
+      sessionId: allowance.sessionId,
+      remainingUnits: allowance.totalAllowanceUnits - allowance.spentUnits,
+      rejectionReason: 'Session allowance validity window is invalid',
     };
   }
 
@@ -239,6 +267,21 @@ export function authorizeSessionSpend(
       remainingUnits: remaining,
       rejectionReason: `Spend amount (${spend.amountUnits}) exceeds remaining session allowance (${remaining})`,
     };
+  }
+
+  let trusted = false;
+  try {
+    trusted = policy.verifyGrant(grantCopy()) === true && policy.verifySpend(grantCopy(), { ...spend }) === true;
+  } catch {
+    trusted = false;
+  }
+  // 若回调通过闭包或重入改了共享授权，旧快照不能继续批准消费。
+  const unchanged = (Object.keys(allowance) as (keyof DelegatedAllowanceConfig)[]).every((key) =>
+    key === 'allowedRecipients'
+      ? JSON.stringify(liveAllowance.allowedRecipients) === JSON.stringify(allowance.allowedRecipients)
+      : liveAllowance[key] === allowance[key]);
+  if (!trusted || !unchanged) {
+    return trustedRejection(remaining);
   }
 
   const receiptHash = hashSpendReceipt(

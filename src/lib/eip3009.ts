@@ -2,6 +2,12 @@ import { type Hex, hexToNumber, isAddress } from 'viem';
 import { KITE_CHAINS } from '../types/kite.js';
 import type { PaymentSignatureHeaderPayload } from '../types/x402.js';
 
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isNonZeroAddress(value: string): boolean {
+  return isAddress(value, { strict: false }) && !ZERO_ADDRESS_PATTERN.test(value);
+}
+
 export const EIP3009_TYPES = {
   TransferWithAuthorization: [
     { name: 'from', type: 'address' },
@@ -12,6 +18,10 @@ export const EIP3009_TYPES = {
     { name: 'nonce', type: 'bytes32' },
   ],
 } as const;
+
+// secp256k1 group order and its low-s half, as required by EIP-2.
+const SECP256K1_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+const SECP256K1_HALF_N = SECP256K1_N >> 1n;
 
 /**
  * Generates a cryptographically secure 32-byte hex nonce.
@@ -33,8 +43,16 @@ export function splitSignature(sigHex: Hex): { r: Hex; s: Hex; v: number } {
     throw new Error('Expected a 65-byte hex signature');
   }
   const clean = sigHex.slice(2);
-  const r = ('0x' + clean.slice(0, 64)) as Hex;
-  const s = ('0x' + clean.slice(64, 128)) as Hex;
+  const rHex = clean.slice(0, 64);
+  const sHex = clean.slice(64, 128);
+  const rValue = BigInt('0x' + rHex);
+  const sValue = BigInt('0x' + sHex);
+  if (rValue === 0n || rValue >= SECP256K1_N ||
+      sValue === 0n || sValue > SECP256K1_HALF_N) {
+    throw new Error('Signature must use canonical nonzero r and low-s values');
+  }
+  const r = ('0x' + rHex) as Hex;
+  const s = ('0x' + sHex) as Hex;
   let v = hexToNumber(('0x' + clean.slice(128, 130)) as Hex);
   if (v === 0 || v === 1) v += 27;
   if (v !== 27 && v !== 28) throw new Error('Invalid signature recovery value');
@@ -85,8 +103,8 @@ export async function createSignedEIP3009Payload(
     throw new Error('Unsupported payment network: ' + network);
   }
   const kiteConfig = KITE_CHAINS[network];
-  if (![fromAddress, payToAddress, assetAddress].every((value) => isAddress(value, { strict: false }))) {
-    throw new Error('Payment addresses must be 20-byte EVM addresses');
+  if (![fromAddress, payToAddress, assetAddress].every(isNonZeroAddress)) {
+    throw new Error('Payment addresses must be valid nonzero 20-byte EVM addresses');
   }
   if (!/^[1-9][0-9]*$/.test(amountUnits) || BigInt(amountUnits) >= 2n ** 256n) {
     throw new Error('Payment amount must be a positive uint256 integer');

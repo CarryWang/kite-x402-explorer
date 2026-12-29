@@ -30,6 +30,19 @@ test('server config accepts a pinned official directory and HTTPS origins', () =
   ]);
 });
 
+test('server config rejects registered service URLs that are not HTTPS origins', () => {
+  for (const url of [
+    'http://service.example',
+    'ftp://service.example',
+    'https://user:pass@service.example',
+    'https://service.example?token=secret',
+    'https://service.example#section',
+    'not a URL',
+  ]) {
+    assert.throws(() => parseServerConfig({}, [url]), /base_url/);
+  }
+});
+
 test('server config rejects invalid directory settings at startup', () => {
   for (const source of ['', 'staging', ' official ']) {
     assert.throws(() => parseServerConfig({ REGISTRY_SOURCE: source }), /REGISTRY_SOURCE/);
@@ -46,6 +59,11 @@ test('server config rejects outbound values that are not HTTPS origins', () => {
     'https://api.example/path',
     'https://api.example?token=secret',
     'https://api.example#section',
+    'https://api.example?',
+    'https://api.example#',
+    'https://api.example:',
+    'https://api.example:/',
+    'https://api.example\\path',
     'not a URL',
   ]) {
     assert.throws(

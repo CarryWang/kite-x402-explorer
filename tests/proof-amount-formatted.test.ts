@@ -54,7 +54,6 @@ test('the settled Playground view still renders with the receipt actions', () =>
   const html = renderToStaticMarkup(React.createElement(ProtocolVisualizer, {
     step: 3,
     challengePayload: { x402Version: 2, accepts: [{ scheme: 'exact', network: KITE_TESTNET.network, amount: '1000000000000000', asset: KITE_TESTNET.assetAddress, payTo: '0x2222222222222222222222222222222222222222', maxTimeoutSeconds: 120 }] } as never,
-    rawSignaturePayload: '',
     responseStatus: 200,
     txHash: '0x' + 'ab'.repeat(32),
     network: KITE_TESTNET.network,

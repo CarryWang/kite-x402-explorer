@@ -47,3 +47,31 @@ test('operational metrics aggregate each response once with bounded, numeric fie
   metrics.snapshot().durationMs.total = 0;
   assert.deepEqual(metrics.snapshot(), expected);
 });
+
+test('invalid or backward clock readings do not corrupt operational durations', () => {
+  let now = 10;
+  const metrics = createOperationalMetrics(() => now);
+  const request = {} as Request;
+  const begin = () => {
+    const response = Object.assign(new EventEmitter(), { statusCode: 200 });
+    metrics.track(request, response as unknown as Response, () => {});
+    return response;
+  };
+
+  const nanClock = begin();
+  now = Number.NaN;
+  nanClock.emit('finish');
+
+  now = 20;
+  const backwardClock = begin();
+  now = 15;
+  backwardClock.emit('finish');
+
+  now = 20;
+  const valid = begin();
+  now = 24;
+  valid.emit('finish');
+
+  assert.equal(metrics.snapshot().requests, 3);
+  assert.deepEqual(metrics.snapshot().durationMs, { total: 4, max: 4 });
+});

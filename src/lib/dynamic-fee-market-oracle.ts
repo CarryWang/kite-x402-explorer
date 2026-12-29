@@ -4,7 +4,7 @@ export type PriorityTier = 'economy' | 'standard' | 'expedited' | 'flash';
 
 export interface FeeQuoteVerificationResult {
   valid: boolean;
-  reason?: 'EXPIRED' | 'INVALID_TIMESTAMP' | 'TAMPERED_DIGEST';
+  reason?: 'EXPIRED' | 'INVALID_TIMESTAMP' | 'INVALID_PRIORITY_TIER' | 'TAMPERED_DIGEST';
   effectiveFeeUnits?: bigint;
 }
 
@@ -121,6 +121,14 @@ function isTimestamp(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+// 只接受已知的优先级档位，避免未知字符串被默默当成零小费或命中原型属性。
+function priorityTipBps(tier: unknown): number {
+  if (typeof tier !== 'string' || !Object.hasOwn(PRIORITY_TIP_BPS, tier)) {
+    throw new RangeError(`Unknown priority tier: ${String(tier)}`);
+  }
+  return PRIORITY_TIP_BPS[tier as PriorityTier];
+}
+
 export function createMarketOracle(
   customConfig?: Partial<MarketConfig>,
   signingSecret?: string
@@ -164,7 +172,7 @@ export function createMarketOracle(
     }
 
     const baseFee = initialBaseFeeUnits ?? config.minBaseFeeUnits;
-    if (baseFee < config.minBaseFeeUnits || baseFee > config.maxBaseFeeUnits) {
+    if (typeof baseFee !== 'bigint' || baseFee < config.minBaseFeeUnits || baseFee > config.maxBaseFeeUnits) {
       throw new Error(`initialBaseFeeUnits out of bounds [${config.minBaseFeeUnits}, ${config.maxBaseFeeUnits}]`);
     }
 
@@ -201,6 +209,9 @@ export function createMarketOracle(
 
     const now = currentTimestamp ?? Math.floor(Date.now() / 1000);
     if (!isTimestamp(now)) throw new Error('Invalid market update timestamp');
+    if (now < state.lastUpdatedTimestamp) {
+      throw new RangeError('Market update timestamp cannot precede the previous update');
+    }
     const rawRatio = activeRequests / state.capacityLimit;
     const utilizationRatio = Math.min(rawRatio, 2.0);
 
@@ -241,7 +252,10 @@ export function createMarketOracle(
   }
 
   function calculatePriorityTip(baseFeeUnits: bigint, tier: PriorityTier): bigint {
-    const tipBps = PRIORITY_TIP_BPS[tier] ?? 0;
+    if (typeof baseFeeUnits !== 'bigint' || baseFeeUnits < 0n) {
+      throw new RangeError('Base fee units must be a non-negative bigint');
+    }
+    const tipBps = priorityTipBps(tier);
     if (tipBps === 0) return 0n;
     return (baseFeeUnits * BigInt(tipBps)) / 10000n;
   }
@@ -252,6 +266,7 @@ export function createMarketOracle(
   ): FeeQuote {
     const normalizedProvider = normalizeAddress(request.providerAddress);
     const normalizedClient = normalizeAddress(request.clientAddress);
+    priorityTipBps(request.priorityTier);
 
     const state = providers.get(normalizedProvider);
     if (!state) {
@@ -262,6 +277,10 @@ export function createMarketOracle(
     const expiresAt = now + config.quoteTtlSeconds;
     // 无效时钟及溢出的到期时间须在报价计数和状态发布之前拒绝。
     if (!isTimestamp(now) || !isTimestamp(expiresAt)) throw new Error('Invalid quote timestamp or deadline');
+    // 报价不能早于当前市场状态的生效时间，否则会生成倒签的旧费率报价。
+    if (now < state.lastUpdatedTimestamp) {
+      throw new RangeError('Quote timestamp cannot precede the provider market update');
+    }
 
     quoteCounter += 1;
     state.totalQuotesIssued += 1;
@@ -309,8 +328,24 @@ export function createMarketOracle(
       return { valid: false, reason: 'INVALID_TIMESTAMP' };
     }
 
+    if (typeof quote.priorityTier !== 'string' || !Object.hasOwn(PRIORITY_TIP_BPS, quote.priorityTier)) {
+      return { valid: false, reason: 'INVALID_PRIORITY_TIER' };
+    }
+
     const expectedDigest = computeQuoteDigest(quote, signingSecret);
     if (quote.quoteDigest.toLowerCase() !== expectedDigest.toLowerCase()) {
+      return { valid: false, reason: 'TAMPERED_DIGEST' };
+    }
+
+    // Serialization can turn bigint fee amounts into strings whose digest input is unchanged.
+    if (typeof quote.baseFeeUnits !== 'bigint' || quote.baseFeeUnits < 0n ||
+        typeof quote.priorityTipUnits !== 'bigint' || quote.priorityTipUnits < 0n ||
+        typeof quote.totalFeeUnits !== 'bigint' || quote.totalFeeUnits < 0n) {
+      return { valid: false, reason: 'TAMPERED_DIGEST' };
+    }
+    if (typeof quote.priorityTier !== 'string' || !Object.hasOwn(PRIORITY_TIP_BPS, quote.priorityTier) ||
+        quote.priorityTipUnits !== (quote.baseFeeUnits * BigInt(PRIORITY_TIP_BPS[quote.priorityTier])) / 10000n ||
+        quote.totalFeeUnits !== quote.baseFeeUnits + quote.priorityTipUnits) {
       return { valid: false, reason: 'TAMPERED_DIGEST' };
     }
 

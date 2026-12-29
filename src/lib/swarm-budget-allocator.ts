@@ -4,6 +4,15 @@ export interface AgentBudgetAllocation {
   assignedAddress: string;
 }
 
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isValidRecipientAddress(address: unknown): address is string {
+  return typeof address === 'string' &&
+    EVM_ADDRESS_PATTERN.test(address) &&
+    !ZERO_ADDRESS_PATTERN.test(address);
+}
+
 export interface SplitShare {
   agentRole: string;
   recipient: string;
@@ -29,6 +38,25 @@ export function calculateSwarmBountySplit(
   allocations: AgentBudgetAllocation[],
   assetDecimals: number = 18
 ): SwarmSplitResult {
+  if (typeof totalBountyUnits !== 'bigint') {
+    return {
+      totalAmountUnits: 0n,
+      totalDustRefundUnits: 0n,
+      shares: [],
+      isValid: false,
+      error: 'Bounty amount must be a bigint',
+    };
+  }
+  if (!Array.isArray(allocations) ||
+      allocations.some((a) => !a || typeof a !== 'object' || Array.isArray(a))) {
+    return {
+      totalAmountUnits: totalBountyUnits,
+      totalDustRefundUnits: 0n,
+      shares: [],
+      isValid: false,
+      error: 'Allocations must be an array of agent budget objects',
+    };
+  }
   // ERC-20 decimals 是 uint8；拒绝无效元数据，避免格式化抛异常或构造失真的单位。
   if (!Number.isInteger(assetDecimals) || assetDecimals < 0 || assetDecimals > 255) {
     return { totalAmountUnits: totalBountyUnits, totalDustRefundUnits: 0n, shares: [],
@@ -60,6 +88,15 @@ export function calculateSwarmBountySplit(
       shares: [],
       isValid: false,
       error: 'Each agent weight must be an integer from 1 to 10000 basis points',
+    };
+  }
+  if (allocations.some((a) => !isValidRecipientAddress(a.assignedAddress))) {
+    return {
+      totalAmountUnits: totalBountyUnits,
+      totalDustRefundUnits: 0n,
+      shares: [],
+      isValid: false,
+      error: 'Each agent must specify a valid nonzero EVM recipient address',
     };
   }
 

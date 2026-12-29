@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ServiceHealthStatus } from '../../types/health.js';
+import { isProbeTimestamp } from '../../types/probe.js';
 import { currentLatency, healthLabels } from '../../lib/health-evidence.js';
 
 interface StatusBadgeProps {
@@ -24,10 +25,13 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ health, compact = fals
   const latency = currentLatency(health);
   const metric = latency !== null ? latency + 'ms' :
     status === 'down' && health?.httpStatus ? 'HTTP ' + health.httpStatus : null;
+  const lastChecked = health && status !== 'unprobed' && isProbeTimestamp(health.lastCheckedAt)
+    ? 'Last check ' + new Date(health.lastCheckedAt).toLocaleString()
+    : '';
   const tooltip = [
     metric ? label + ' (' + metric + ')' : label,
     health?.details,
-    health && status !== 'unprobed' ? 'Last check ' + new Date(health.lastCheckedAt).toLocaleString() : '',
+    lastChecked,
   ].filter(Boolean).join('\n');
 
   return (

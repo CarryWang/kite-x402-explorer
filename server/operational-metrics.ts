@@ -9,12 +9,14 @@ export function createOperationalMetrics(now = () => performance.now()) {
   let maxDurationMs = 0;
 
   function record(startedAt: number, status: number | null) {
-    const durationMs = Math.round(now() - startedAt);
+    const elapsed = now() - startedAt;
+    const durationMs = Number.isFinite(elapsed) && elapsed >= 0 ? Math.round(elapsed) : 0;
     requests++;
     if (status === null) abortedRequests++;
     else if (status >= 500) serverErrors++;
     else if (status >= 400) clientErrors++;
-    totalDurationMs += durationMs;
+    const nextTotal = totalDurationMs + durationMs;
+    totalDurationMs = Number.isFinite(nextTotal) ? nextTotal : Number.MAX_VALUE;
     maxDurationMs = Math.max(maxDurationMs, durationMs);
   }
 

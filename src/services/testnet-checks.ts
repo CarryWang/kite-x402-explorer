@@ -37,20 +37,25 @@ async function json(url: string, init: RequestInit, fetcher: typeof fetch): Prom
     reader.releaseLock();
   }
 }
-async function rpc(requests: unknown[], fetcher: typeof fetch): Promise<Map<number,string>> {
+async function rpc(requests: {id:number;jsonrpc:string;method:string;params:unknown[]}[], fetcher: typeof fetch): Promise<Map<number,string>> {
   const data = await json(KITE_TESTNET.rpcUrl,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(requests)},fetcher);
   if (!Array.isArray(data)) throw new Error('Expected JSON-RPC batch');
+  const pending = new Set(requests.map(request => request.id));
   const answers = new Map<number,string>();
   for(const reply of data) {
     if (reply?.jsonrpc !== '2.0' || !Number.isInteger(reply.id) || reply.error ||
-      typeof reply.result !== 'string' || answers.has(reply.id)) throw new Error('Invalid JSON-RPC result');
+      typeof reply.result !== 'string' || !pending.delete(reply.id)) throw new Error('Invalid JSON-RPC result');
     answers.set(reply.id,reply.result);
   }
+  if (pending.size) throw new Error('Incomplete JSON-RPC batch');
   return answers;
 }
 function quantity(value: string | undefined): bigint {
-  if (!value || !/^0x[\da-f]+$/i.test(value)) throw new Error('Missing or invalid RPC quantity');
+  // JSON-RPC QUANTITY is lowercase 0x-prefixed hex with no leading zeros (except 0x0).
+  if (!value || !/^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/.test(value)) {
+    throw new Error('Missing or invalid RPC quantity');
+  }
   return BigInt(value);
 }
 export async function checkRpc(fetcher: typeof fetch = fetch): Promise<CheckEvidence> {

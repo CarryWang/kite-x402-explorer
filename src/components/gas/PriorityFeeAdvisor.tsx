@@ -39,7 +39,7 @@ export const PriorityFeeAdvisor: FC<PriorityFeeAdvisorProps> = ({ observation, o
               }}
             >
               <strong>{tier.tier}</strong>
-              <p>Max fee: {tier.maxFeePerGasGwei} Gwei</p>
+              <span style={{ display: 'block' }}>Max fee: {tier.maxFeePerGasGwei} Gwei</span>
               <small>Sampled priority: {tier.maxPriorityFeePerGasGwei} Gwei</small>
             </button>
           ))}

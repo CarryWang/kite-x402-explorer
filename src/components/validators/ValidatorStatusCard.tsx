@@ -1,4 +1,5 @@
 import React from 'react';
+import { isProbeTimestamp } from '../../types/probe.js';
 
 export interface ValidatorInfo {
   address: string;
@@ -10,7 +11,7 @@ export interface ValidatorInfo {
 }
 
 export const ValidatorStatusCard: React.FC<{ validator?: ValidatorInfo | null }> = ({ validator }) => {
-  if (!validator?.address || !validator.source?.trim() || !validator.observedAt || Number.isNaN(Date.parse(validator.observedAt))) {
+  if (!validator?.address || !validator.source?.trim() || !isProbeTimestamp(validator.observedAt)) {
     return <div className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4 text-xs">Validator data unavailable.</div>;
   }
   const uptime = typeof validator.uptimePercent === 'number' && Number.isFinite(validator.uptimePercent)

@@ -39,7 +39,7 @@ export class MerchantFeeTierEngine {
     this.tiers = (customTiers || DEFAULT_FEE_TIERS).map((tier) => ({ ...tier })).sort((a, b) => a.minVolumeUsd - b.minVolumeUsd);
     if (this.tiers.length === 0 || this.tiers[0].minVolumeUsd !== 0 || this.tiers.some((tier) =>
       !Number.isFinite(tier.minVolumeUsd) || tier.minVolumeUsd < 0 ||
-      !Number.isFinite(tier.baseFeeBps) || tier.baseFeeBps < 0 ||
+      !Number.isFinite(tier.baseFeeBps) || tier.baseFeeBps < 0 || tier.baseFeeBps > 10000 ||
       !Number.isFinite(tier.rebatePercent) || tier.rebatePercent < 0 || tier.rebatePercent > 100 ||
       !Number.isFinite(tier.maxFeeCapUsd) || tier.maxFeeCapUsd < 0
     )) {
@@ -47,7 +47,17 @@ export class MerchantFeeTierEngine {
     }
   }
 
+  private validateVolume(volumeUsd: number): void {
+    if (!Number.isFinite(volumeUsd)) {
+      throw new Error('Volume must be finite');
+    }
+    if (volumeUsd < 0) {
+      throw new Error('Volume must be non-negative');
+    }
+  }
+
   public getTierForVolume(volumeUsd: number): FeeTier {
+    this.validateVolume(volumeUsd);
     let currentTier = this.tiers[0];
     for (const tier of this.tiers) {
       if (volumeUsd >= tier.minVolumeUsd) {
@@ -60,6 +70,7 @@ export class MerchantFeeTierEngine {
   }
 
   public getNextTier(volumeUsd: number): FeeTier | null {
+    this.validateVolume(volumeUsd);
     for (const tier of this.tiers) {
       if (tier.minVolumeUsd > volumeUsd) {
         return { ...tier };
@@ -79,9 +90,10 @@ export class MerchantFeeTierEngine {
     const nextTier = this.getNextTier(volumeUsd);
     const volumeToNextTierUsd = nextTier ? Math.max(0, nextTier.minVolumeUsd - volumeUsd) : 0;
 
-    const rawFee = (transactionAmountUsd * tier.baseFeeBps) / 10000;
+    // Multiply by a unit fraction so large finite amounts do not overflow before bps/percent scaling.
+    const rawFee = transactionAmountUsd * (tier.baseFeeBps / 10000);
     const feeAmountUsd = Math.min(rawFee, tier.maxFeeCapUsd, transactionAmountUsd);
-    const rebateAmountUsd = (feeAmountUsd * tier.rebatePercent) / 100;
+    const rebateAmountUsd = feeAmountUsd * (tier.rebatePercent / 100);
     const effectiveFee = feeAmountUsd - rebateAmountUsd;
     const netSettlementUsd = transactionAmountUsd - effectiveFee;
     const effectiveRateBps = transactionAmountUsd > 0 ? (effectiveFee / transactionAmountUsd) * 10000 : 0;

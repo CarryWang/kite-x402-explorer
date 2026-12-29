@@ -26,8 +26,10 @@ test('equivalent mixed-case result bytes count toward the same quorum', () => {
 });
 
 test('genuinely different result bytes still fail quorum and return the full pool', () => {
-  let value = submitAgentCommitment(proposal(), commitment(A, '0xaaaa'), 1000);
-  value = submitAgentCommitment(value, commitment(B, '0xbbbb'), 1000);
+  const other = ('0x' + 'aa'.repeat(32)) as `0x${string}`;
+  const another = ('0x' + 'bb'.repeat(32)) as `0x${string}`;
+  let value = submitAgentCommitment(proposal(), commitment(A, other), 1000);
+  value = submitAgentCommitment(value, commitment(B, another), 1000);
   const { result } = evaluateConsensus(value, 1000);
   assert.equal(result.consensusReached, false);
   assert.equal(result.clientRefundWei, 10n);

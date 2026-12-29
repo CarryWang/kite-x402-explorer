@@ -90,6 +90,19 @@ test('rejection when prompt tokens is nonpositive', () => {
   assert.match(decision.rejectionReason ?? '', /prompt tokens/i);
 });
 
+test('rejection when max completion tokens is negative', () => {
+  const req: ComputeRoutingRequest = {
+    requestId: 'req_invalid_completion_tokens',
+    payer: mockPayer,
+    promptTokens: 100,
+    maxCompletionTokens: -10,
+    maxBudgetUnits: 1_000_000_000_000_000n,
+  };
+  const decision = routeComputeRequest(req);
+  assert.equal(decision.isRoutable, false);
+  assert.match(decision.rejectionReason ?? '', /completion tokens/i);
+});
+
 test('rejection when SLA latency constraint cannot be met', () => {
   const req: ComputeRoutingRequest = {
     requestId: 'req_impossible_latency',

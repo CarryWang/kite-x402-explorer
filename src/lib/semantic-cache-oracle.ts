@@ -56,6 +56,12 @@ export interface CacheRegisterParams {
   ttlSeconds?: number;  // default 3600 (1 hour)
 }
 
+// Keep accumulated savings finite when huge valid base prices overflow the sum.
+function addSavings(current: number, delta: number): number {
+  const total = current + delta;
+  return Number.isFinite(total) ? total : Number.MAX_VALUE;
+}
+
 function proofPayload(proof: CacheHitProof): string {
   return JSON.stringify([
     proof.cacheKey, proof.generationId, proof.promptHash, proof.responseDigest,
@@ -65,6 +71,14 @@ function proofPayload(proof: CacheHitProof): string {
 
 function isTimestamp(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Keeps discounted prices finite for large valid base prices; divide before multiplying. */
+function discountedPrice(basePriceUsd: number, discountBps: number): number {
+  const raw = basePriceUsd * ((10000 - discountBps) / 10000);
+  const rounded = Number(raw.toPrecision(15));
+  // toPrecision can round values near Number.MAX_VALUE up to Infinity.
+  return Number.isFinite(rounded) ? rounded : raw;
 }
 
 export class SemanticCacheOracle {
@@ -105,6 +119,11 @@ export class SemanticCacheOracle {
     const discountBps = params.discountBps ?? 8000;
     if (!Number.isInteger(discountBps) || discountBps < 0 || discountBps > 9500) {
       throw new Error(`Discount BPS must be between 0 and 9500 (received ${discountBps})`);
+    }
+
+    const effectivePrice = discountedPrice(params.basePriceUsd, discountBps);
+    if (!Number.isFinite(effectivePrice) || effectivePrice <= 0) {
+      throw new Error('Discounted price must be a positive finite number');
     }
 
     const ttl = params.ttlSeconds ?? 3600;
@@ -176,11 +195,11 @@ export class SemanticCacheOracle {
     this.totalHits++;
     entry.hitCount++;
 
-    const effectivePriceUsd = Number((entry.basePriceUsd * (10000 - entry.discountBps) / 10000).toPrecision(15));
+    const effectivePriceUsd = discountedPrice(entry.basePriceUsd, entry.discountBps);
     const savingsUsd = Number((entry.basePriceUsd - effectivePriceUsd).toPrecision(15));
 
-    entry.totalSavingsUsd += savingsUsd;
-    this.totalUsdSaved += savingsUsd;
+    entry.totalSavingsUsd = addSavings(entry.totalSavingsUsd, savingsUsd);
+    this.totalUsdSaved = addSavings(this.totalUsdSaved, savingsUsd);
 
     const proof = this.generateProof(entry, effectivePriceUsd);
 
@@ -285,14 +304,20 @@ export class SemanticCacheOracle {
   /**
    * Returns current cache telemetry metrics.
    */
-  public getMetrics(): CacheOracleMetrics {
+  public getMetrics(now: number = Math.floor(Date.now() / 1000)): CacheOracleMetrics {
+    if (!isTimestamp(now)) throw new Error('Invalid cache metrics clock');
     const hitRatio = this.totalLookups > 0 ? Number((this.totalHits / this.totalLookups).toFixed(4)) : 0;
+    // Entries expire by time, not by access; report only live entries even before a lookup prunes them.
+    let activeEntries = 0;
+    for (const entry of this.entries.values()) {
+      if (now < entry.expiresAt) activeEntries++;
+    }
     return {
       totalLookups: this.totalLookups,
       totalHits: this.totalHits,
       totalMisses: this.totalMisses,
       hitRatio,
-      activeEntries: this.entries.size,
+      activeEntries,
       totalUsdSaved: this.totalUsdSaved,
     };
   }

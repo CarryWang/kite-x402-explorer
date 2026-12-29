@@ -115,6 +115,26 @@ test('calculateNetBalances and resolveBilateralNetTransfers compute accurate set
   assert.equal(totalNetSettled, 6n);
 });
 
+test('calculateNetBalances rejects receipts in different tokens instead of netting incompatible units', () => {
+  const otherToken = '0x2222222222222222222222222222222222222222' as `0x${string}`;
+  assert.throws(
+    () => calculateNetBalances([
+      makeMockReceipt({ receiptId: 't1', tokenAddress: TEST_TOKEN, nonce: '0x01', amount: 10n }),
+      makeMockReceipt({ receiptId: 't2', tokenAddress: otherToken, nonce: '0x02', amount: 1000000000000n }),
+    ]),
+    /same token address/
+  );
+
+  // The same token is matched case-insensitively, so mixed-case variants still net together.
+  const checksummed = '0xAbCdEfabcdefaBCDefABcDefabCDeFaBcDeFaBcD' as `0x${string}`;
+  const sameToken = calculateNetBalances([
+    makeMockReceipt({ receiptId: 'c1', tokenAddress: checksummed, nonce: '0x01', amount: 10n }),
+    makeMockReceipt({ receiptId: 'c2', tokenAddress: checksummed.toLowerCase() as `0x${string}`, nonce: '0x02', amount: 4n }),
+  ]);
+  assert.equal(sameToken.get(AGENT_A.toLowerCase())!.netAmount, -14n);
+  assert.equal(sameToken.get(AGENT_B.toLowerCase())!.netAmount, 14n);
+});
+
 test('computeAmortizedGasSavings calculates gas efficiency gains', () => {
   const savings = computeAmortizedGasSavings(100, 5);
   assert.equal(savings.individualTxEstimatedGas, 100n * (21000n + 65000n));

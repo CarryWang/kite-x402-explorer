@@ -88,23 +88,27 @@ test('successful clear removes only receipt storage before notifying subscribers
 
 test('a denied single deletion can be retried with the original record identity', (t) => {
   const f = storageFixture(t);
+  const failed = t.mock.fn();
   f.failures.write = true;
-  deleteProof(first.id);
-  f.events.length = 0;
+  deleteProof(first.id, failed);
+  assert.equal(failed.mock.callCount(), 1);
   f.failures.write = false;
-  deleteProof(first.id);
+  deleteProof(first.id, failed);
+  assert.equal(failed.mock.callCount(), 1);
   assert.deepEqual(getStoredProofs(), [second]);
   assert.deepEqual(f.events, [[second]]);
 });
 
 test('a denied clear can be retried and still respects unsubscribe', (t) => {
   const f = storageFixture(t);
+  const failed = t.mock.fn();
   f.failures.remove = true;
-  clearAllProofs();
-  f.events.length = 0;
+  clearAllProofs(failed);
+  assert.equal(failed.mock.callCount(), 1);
   f.failures.remove = false;
   f.unsubscribe();
-  clearAllProofs();
+  clearAllProofs(failed);
+  assert.equal(failed.mock.callCount(), 1);
   assert.deepEqual(getStoredProofs(), []);
   assert.deepEqual(f.events, []);
 });

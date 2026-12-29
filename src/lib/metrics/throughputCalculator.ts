@@ -11,7 +11,11 @@ export class ThroughputCalculator {
   private events: SettlementEvent[] = [];
 
   constructor(private readonly windowMs: number = 60000) {
-    if (!Number.isFinite(windowMs) || windowMs <= 0) throw new RangeError('windowMs must be positive and finite');
+    const windowSeconds = windowMs / 1000;
+    if (!Number.isFinite(windowMs) || windowMs <= 0 ||
+        !Number.isFinite(windowSeconds) || windowSeconds <= 0 || !Number.isFinite(1 / windowSeconds)) {
+      throw new RangeError('windowMs must be positive and finite with a representable seconds window');
+    }
   }
 
   public recordEvent(timestampMs: number): void {

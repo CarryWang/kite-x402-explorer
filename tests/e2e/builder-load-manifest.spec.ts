@@ -62,6 +62,42 @@ test('an existing service.yaml can be fixed and opened in the builder', async ({
   await expect(page.locator('pre').filter({ hasText: 'name: river-levels' })).toContainText('Unknown gauges return 404');
 });
 
+test('loading over an edited draft asks first and then replaces the tag text too', async ({ page }) => {
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: /Manifest Builder/ }).first().click();
+  const slug = page.getByLabel(/SERVICE SLUG/);
+  const tags = page.getByLabel('Search tags');
+  await tags.fill('mine, kept');
+
+  const prompts: string[] = [];
+  let answer = false;
+  page.on('dialog', async (dialog) => {
+    prompts.push(dialog.message());
+    await (answer ? dialog.accept() : dialog.dismiss());
+  });
+  await page.getByRole('button', { name: 'Load existing service.yaml' }).click();
+  const text = page.getByLabel('OR PASTE ITS CONTENT');
+  await text.fill(GOOD.replace('categories: [data]', 'categories: [data]\ntags: [rivers, floods]'));
+  await page.getByRole('button', { name: 'Check and load' }).click();
+  expect(prompts).toHaveLength(1);
+  expect(prompts[0]).toContain('river-levels');
+  await expect(slug).toHaveValue('agent-reasoning-engine');
+  await expect(tags).toHaveValue('mine, kept');
+  await expect(text).toBeVisible();
+
+  answer = true;
+  await page.getByRole('button', { name: 'Check and load' }).click();
+  expect(prompts).toHaveLength(2);
+  await expect(slug).toHaveValue('river-levels');
+  await expect(tags).toHaveValue('rivers, floods');
+  await expect(page.getByLabel('Endpoint path')).toHaveCount(2);
+
+  // The loaded file is the new starting point: switching presets right away asks nothing.
+  await page.getByRole('button', { name: 'DeFi', exact: true }).click();
+  expect(prompts).toHaveLength(2);
+});
+
 test('the load panel fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());

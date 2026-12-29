@@ -41,6 +41,21 @@ test('rate limits each TCP peer and returns the time until the next window', () 
   assert.equal(request(limit, firstPeer).continued, true);
 });
 
+test('rejects invalid rate limit configurations instead of silently disabling limits', () => {
+  for (const limits of [
+    { peerLimit: 0, processLimit: 10 },
+    { peerLimit: 10, processLimit: 0 },
+    { peerLimit: -1, processLimit: 10 },
+    { peerLimit: 10, processLimit: -1 },
+    { peerLimit: NaN, processLimit: 10 },
+    { peerLimit: 10, processLimit: Infinity },
+    { peerLimit: 1.5, processLimit: 10 },
+    { peerLimit: 10, processLimit: 2.5 },
+  ]) {
+    assert.throws(() => createRequestRateLimiter(limits), /positive integers/i);
+  }
+});
+
 test('the process cap applies across peers and endpoint quotas remain independent', () => {
   let now = 0;
   const proxy = createRequestRateLimiter({ peerLimit: 1, processLimit: 2 }, () => now);
@@ -54,4 +69,35 @@ test('the process cap applies across peers and endpoint quotas remain independen
 
   now = 60_000;
   assert.equal(request(proxy, '192.0.2.3').continued, true);
+});
+
+test('rejects non-finite clock timestamps without poisoning the rate-limit window', () => {
+  let now = 1_000;
+  const limit = createRequestRateLimiter({ peerLimit: 1, processLimit: 2 }, () => now);
+  assert.equal(request(limit, '192.0.2.1').continued, true);
+
+  for (const invalidTime of [NaN, Infinity, -Infinity]) {
+    now = invalidTime;
+    assert.throws(() => request(limit, '192.0.2.1'), /finite timestamp/i);
+  }
+
+  now = 2_000;
+  const blocked = request(limit, '192.0.2.1');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '59');
+});
+
+test('bounds Retry-After and preserves active quotas when the clock steps backward', () => {
+  let now = 120_000;
+  const limit = createRequestRateLimiter({ peerLimit: 1, processLimit: 2 }, () => now);
+  assert.equal(request(limit, '192.0.2.1').continued, true);
+
+  now = 10_000;
+  const blocked = request(limit, '192.0.2.1');
+  assert.equal(blocked.continued, false);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('Retry-After'), '60');
+
+  now = 70_000;
+  assert.equal(request(limit, '192.0.2.1').continued, true);
 });

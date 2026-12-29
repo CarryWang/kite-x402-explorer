@@ -31,6 +31,10 @@ export function buildDemoChallenge(
   if (!chain || chain.network !== service.network) {
     throw new Error('Unsupported payment network: ' + service.network);
   }
+  if (typeof service.pay_to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(service.pay_to) ||
+      /^0x0{40}$/i.test(service.pay_to)) {
+    throw new Error('Demo challenge requires a valid nonzero pay-to address');
+  }
   const amount = usdToAtomicUnits(endpoint.price_usd, chain.assetDecimals);
   if (amount === null) {
     throw new Error(`Price $${endpoint.price_usd} cannot be expressed in ${chain.assetSymbol} units`);

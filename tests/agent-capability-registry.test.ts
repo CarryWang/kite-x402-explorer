@@ -337,3 +337,90 @@ test('validates tool invocation arguments correctly against schema constraints',
   assert.equal(nonExistent.valid, false);
   assert.match(nonExistent.errors[0]!, /Capability not found/);
 });
+
+test('rejects unknown capability categories at runtime', () => {
+  const registry = new AgentCapabilityRegistry(() => true);
+  const baseInput: CapabilityRegistrationInput = {
+    provider: providerA,
+    name: 'Tool',
+    version: '1.0.0',
+    category: 'llm-inference',
+    toolSchema: sampleToolSchema,
+    costPerCallUsd: 0.001,
+    avgLatencyMs: 100,
+    reputationScore: 80,
+  };
+
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, category: 'unknown' as CapabilityRegistrationInput['category'] }),
+    /Invalid capability category/
+  );
+  assert.equal(registry.listCapabilities().length, 0);
+});
+
+test('rejects malformed tool schema metadata that would break invocation validation', () => {
+  const registry = new AgentCapabilityRegistry(() => true);
+  const baseInput = {
+    provider: providerA,
+    name: 'Tool',
+    version: '1.0.0',
+    category: 'llm-inference' as const,
+    costPerCallUsd: 0.001,
+    avgLatencyMs: 100,
+    reputationScore: 80,
+  };
+  const schemaWith = (parameters: unknown) => ({
+    name: 'run',
+    description: 'Run the tool',
+    parameters,
+  }) as unknown as ToolFunctionSchema;
+
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, toolSchema: schemaWith([{ name: 'mode', type: 'string', description: 'mode', enum: 'fast' }]) }),
+    /enum must be a non-empty array of unique strings/
+  );
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, toolSchema: schemaWith([{ name: 'mode', type: 'string', description: 'mode', enum: ['fast', 'fast'] }]) }),
+    /enum must be a non-empty array of unique strings/
+  );
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, toolSchema: schemaWith([{ name: 'count', type: 'number', description: 'count', enum: ['1'] }]) }),
+    /enum is only supported for string parameters/
+  );
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, toolSchema: schemaWith([
+      { name: 'mode', type: 'string', description: 'mode' },
+      { name: 'mode', type: 'string', description: 'duplicate' },
+    ]) }),
+    /Duplicate parameter name/
+  );
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, toolSchema: schemaWith([{ name: 'mode', type: 'string', description: 'mode', required: 'yes' }]) }),
+    /required must be a boolean/
+  );
+  assert.throws(
+    () => registry.registerCapability({ ...baseInput, toolSchema: { name: 'run', parameters: [] } as unknown as ToolFunctionSchema }),
+    /description must be a string/
+  );
+  assert.equal(registry.listCapabilities().length, 0);
+});
+
+test('validateToolInvocationArgs rejects non-object arguments instead of throwing', () => {
+  const registry = new AgentCapabilityRegistry(() => true);
+  const cap = registry.registerCapability({
+    provider: providerA,
+    name: 'Summarizer Pro',
+    version: '1.0.0',
+    category: 'llm-inference',
+    toolSchema: sampleToolSchema,
+    costPerCallUsd: 0.002,
+    avgLatencyMs: 450,
+    reputationScore: 92,
+  });
+
+  for (const args of [null, undefined, 'content', 42, []]) {
+    const result = registry.validateToolInvocationArgs(cap.capabilityId, args as unknown as Record<string, unknown>);
+    assert.equal(result.valid, false);
+    assert.deepEqual(result.errors, ['Tool arguments must be an object']);
+  }
+});

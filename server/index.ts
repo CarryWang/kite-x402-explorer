@@ -57,9 +57,15 @@ app.use('/api/proxy', (req: Request, res: Response, next: NextFunction) => {
 });
 app.use(express.json({limit: MAX_REQUEST_BODY_BYTES}));
 app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
-  if (typeof error === 'object' && error !== null && 'status' in error && error.status === 413) {
-    res.status(413).json({error: 'Request body too large'});
-    return;
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    if (error.status === 413) {
+      res.status(413).json({error: 'Request body too large'});
+      return;
+    }
+    if (error.status === 400 && error instanceof SyntaxError && 'body' in error) {
+      res.status(400).json({error: 'Invalid JSON request body'});
+      return;
+    }
   }
   next(error);
 });
@@ -107,7 +113,13 @@ app.get('/api/services', async (_req, res) => {
 
 // Validate manifest endpoint
 app.post('/api/validate-manifest', (req, res) => {
-  const { yaml: rawYaml } = req.body;
+  res.setHeader('Cache-Control', 'no-store');
+  const body = req.body;
+  const rawYaml =
+    typeof body === 'object' && body !== null && !Array.isArray(body) &&
+    Object.prototype.hasOwnProperty.call(body, 'yaml')
+      ? (body as Record<string, unknown>).yaml
+      : undefined;
   if (!rawYaml || typeof rawYaml !== 'string') {
     res.status(400).json({ valid: false, error: 'Missing "yaml" field in request body' });
     return;
@@ -127,6 +139,7 @@ app.get('/api/probe/:serviceName', async (req: Request, res: Response) => {
 
 // Local mock x402 simulator endpoint for end-to-end sandbox testing
 app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   const { serviceName } = req.params;
   const srv = INITIAL_SERVICES.find((s) => s.name === serviceName);
   if (!srv) {
@@ -135,9 +148,10 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
   }
   const isTestnet = srv.network === 'eip155:2368';
 
-  // Health checks (/healthz) on x402 services are free and not monetized
+  // Health checks (/healthz) on x402 services are free and not monetized.
+  // Only the exact /healthz path is free; unlisted or listed paths ending in /healthz must not bypass pricing or 404.
   const pathParam = req.params[0] || '';
-  if (pathParam === 'healthz' || req.path.endsWith('/healthz')) {
+  if (pathParam === 'healthz') {
     res.json({
       status: 'ok',
       service: srv.name,
@@ -159,9 +173,16 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
   }
 
   const paymentSignature = req.headers['payment-signature'];
+  if (
+    Array.isArray(paymentSignature) ||
+    (typeof paymentSignature === 'string' && Buffer.byteLength(paymentSignature, 'utf8') > MAX_PAYMENT_SIGNATURE_BYTES)
+  ) {
+    res.status(400).json({ error: 'Invalid payment signature header' });
+    return;
+  }
 
-  // If no payment signature is supplied, answer with HTTP 402 + PAYMENT-REQUIRED header
-  if (!paymentSignature) {
+  // If no non-empty payment signature is supplied, answer with HTTP 402 + PAYMENT-REQUIRED header
+  if (typeof paymentSignature !== 'string' || paymentSignature.trim().length === 0) {
     const challenge = buildDemoChallenge(srv, endpoint);
 
     const base64Challenge = Buffer.from(JSON.stringify(challenge)).toString('base64');
@@ -190,11 +211,17 @@ app.all(['/api/mock-x402/:serviceName', '/api/mock-x402/:serviceName/*'], (req: 
 
 // Full CORS Proxy Relay endpoint for real external targets
 app.all('/api/proxy', async (req: Request, res: Response) => {
-  const targetUrl = req.query.url as string;
-  if (!targetUrl) {
+  res.setHeader('Cache-Control', 'no-store');
+  const rawUrl = req.query.url;
+  if (rawUrl === undefined) {
     res.status(400).json({ error: 'Missing ?url query parameter' });
     return;
   }
+  if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) {
+    res.status(400).json({ error: 'Invalid ?url query parameter' });
+    return;
+  }
+  const targetUrl = rawUrl.trim();
 
   try {
     const headers: Record<string, string> = {

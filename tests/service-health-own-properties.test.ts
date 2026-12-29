@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DEFAULT_DIRECTORY_QUERY } from '../src/lib/directory-query.js';
 import { DirectoryView } from '../src/components/directory/DirectoryView.tsx';
 import { INITIAL_SERVICES } from '../src/services/sample-services.ts';
 import { validateServiceManifest } from '../src/services/schema-validator.ts';
@@ -20,7 +21,7 @@ function render(services: ServiceManifest[], healthMap: Record<string, ServiceHe
   // 直接渲染真实组件；不替换卡片或状态徽章，也不发起服务/付款请求。
   return renderToStaticMarkup(createElement(DirectoryView, {
     services, healthMap, isProbing: false, onRunBatchProbe: async () => {},
-    autoRefreshInterval: 0, onChangeAutoRefresh: () => {}, selectedNetwork: 'all',
+    autoRefreshInterval: 0, onChangeAutoRefresh: () => {}, query: DEFAULT_DIRECTORY_QUERY, onQueryChange: () => {},
     onSelectService: () => {}, onOpenPlayground: () => {},
   }));
 }

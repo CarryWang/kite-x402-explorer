@@ -36,3 +36,28 @@ test('valid inclusive endpoints and zero-length windows stay compatible', () => 
     true
   );
 });
+test('future-dated claims report no remaining countdown and active claims keep it', () => {
+  const nowMs = Date.parse('2026-12-22T00:00:00.000Z');
+  const current = Math.floor(nowMs / 1000);
+  const originalNow = Date.now;
+  Date.now = () => nowMs;
+  try {
+    const future = { ...make(), createdAtTimestamp: current + 30, challengeWindowSeconds: 60 };
+    assert.equal(isWithinChallengeWindow(future, current), false);
+    assert.deepEqual(formatDisputeDigest(future), {
+      disputeId: 'd',
+      windowRemainingSec: 0,
+      isEligibleForSlashing: false,
+    });
+
+    const active = { ...make(), createdAtTimestamp: current - 10, challengeWindowSeconds: 60 };
+    assert.equal(isWithinChallengeWindow(active, current), true);
+    assert.deepEqual(formatDisputeDigest(active), {
+      disputeId: 'd',
+      windowRemainingSec: 50,
+      isEligibleForSlashing: true,
+    });
+  } finally {
+    Date.now = originalNow;
+  }
+});

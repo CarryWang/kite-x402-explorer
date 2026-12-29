@@ -143,3 +143,54 @@ test('cannot sponsor the same agent nonce twice', () => {
 test('pool creation requires verified sponsor funding', () => {
   assert.throws(() => createPaymasterPoolVerified({ poolId: 'unfunded', sponsor: SPONSOR, initialDepositWei: 100n, policy: DEFAULT_POLICY }), /fund|verif/i);
 });
+
+test('policy address lists match relay addresses case-insensitively', () => {
+  const mixedAgent = `0x${'aB'.repeat(20)}`;
+  const mixedToken = `0x${'cD'.repeat(20)}`;
+  const mixedBlocked = `0x${'eF'.repeat(20)}`;
+  const basePool = createPaymasterPool({
+    poolId: 'case-policy',
+    sponsor: SPONSOR,
+    initialDepositWei: 10_000_000_000_000_000n,
+    policy: DEFAULT_POLICY,
+  });
+  const pool = {
+    ...basePool,
+    policy: {
+      ...basePool.policy,
+      allowedTokens: [mixedToken],
+      whitelistedAgents: [mixedAgent],
+      blacklistedAgents: [mixedBlocked],
+    },
+  };
+  const request: RelayRequest = {
+    agent: mixedAgent.toLowerCase(),
+    token: mixedToken.toLowerCase(),
+    amount: 1n,
+    estimatedGas: 100_000n,
+    nonce: 'case-nonce',
+    signature: 'signed',
+  };
+  const gasPrice = 1_000_000_000n;
+
+  assert.equal(validateSponsorshipEligibility(pool, request, gasPrice).eligible, true);
+
+  const blocked = validateSponsorshipEligibility(
+    pool,
+    { ...request, agent: mixedBlocked.toLowerCase() },
+    gasPrice,
+  );
+  assert.equal(blocked.eligible, false);
+  assert.match(blocked.reason ?? '', /blacklisted/);
+
+  const unlisted = validateSponsorshipEligibility(
+    pool,
+    { ...request, agent: `0x${'12'.repeat(20)}` },
+    gasPrice,
+  );
+  assert.equal(unlisted.eligible, false);
+  assert.match(unlisted.reason ?? '', /whitelist/);
+
+  const { receipt } = executeSponsoredRelay(pool, request, gasPrice, () => true);
+  assert.equal(receipt.status, 'sponsored');
+});

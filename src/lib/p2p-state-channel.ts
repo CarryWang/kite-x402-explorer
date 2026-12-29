@@ -34,6 +34,18 @@ export interface ChannelCloseProof {
 
 export const DEFAULT_CHALLENGE_PERIOD_SECONDS = 86400; // 24 hours
 
+function requireSafeTimestamp(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`Invalid channel ${label}: ${value}`);
+  }
+}
+
+function requireChallengePeriod(seconds: number): void {
+  if (!Number.isSafeInteger(seconds) || seconds < 0) {
+    throw new Error(`Invalid channel challenge period: ${seconds}`);
+  }
+}
+
 /**
  * Derives a deterministic state channel identifier.
  */
@@ -81,11 +93,16 @@ export function openStateChannel(params: {
   if (params.depositAmountWei <= 0n) {
     throw new Error('Deposit amount must be positive');
   }
-  if (!verifyFunding?.({ ...params })) {
+
+  const createdAt = params.timestamp ?? Date.now();
+  const challengePeriodSeconds = params.challengePeriodSeconds ?? DEFAULT_CHALLENGE_PERIOD_SECONDS;
+  requireSafeTimestamp(createdAt, 'timestamp');
+  requireChallengePeriod(challengePeriodSeconds);
+
+  if (verifyFunding?.({ ...params }) !== true) {
     throw new Error('Verified channel funding required');
   }
 
-  const createdAt = params.timestamp ?? Date.now();
   const nonce = params.nonce ?? 1n;
   const channelId = deriveChannelId(params.sender, params.receiver, nonce, createdAt);
 
@@ -96,7 +113,7 @@ export function openStateChannel(params: {
     depositAmountWei: params.depositAmountWei,
     settledAmountWei: 0n,
     currentNonce: 0n,
-    challengePeriodSeconds: params.challengePeriodSeconds ?? DEFAULT_CHALLENGE_PERIOD_SECONDS,
+    challengePeriodSeconds,
     status: 'open',
     createdAt,
   };
@@ -113,12 +130,16 @@ export function updateChannelState(
   if (channel.status !== 'open') {
     throw new Error(`Cannot update channel in status: ${channel.status}`);
   }
+  if (timestamp < channel.createdAt) {
+    throw new Error('Update timestamp cannot precede channel creation');
+  }
   if (transferredAmountWei <= channel.settledAmountWei) {
     throw new Error('Transferred amount must be monotonically increasing');
   }
   if (transferredAmountWei > channel.depositAmountWei) {
     throw new Error(`Transferred amount exceeds channel deposit capacity (${transferredAmountWei} > ${channel.depositAmountWei})`);
   }
+  requireSafeTimestamp(timestamp, 'update timestamp');
 
   const nextNonce = channel.currentNonce + 1n;
   const digest = computeStateDigest(channel.channelId, nextNonce, transferredAmountWei);
@@ -154,13 +175,16 @@ export function generateCloseProof(
   if (finalUpdate.channelId !== channel.channelId) {
     throw new Error('Update channel ID mismatch');
   }
+  if (!Number.isSafeInteger(finalUpdate.timestamp) || finalUpdate.timestamp < channel.createdAt) {
+    throw new Error('Invalid channel state update timestamp');
+  }
   if (finalUpdate.transferredAmountWei > channel.depositAmountWei) {
     throw new Error('Update exceeds total channel collateral');
   }
   if (finalUpdate.transferredAmountWei < 0n || finalUpdate.nonce !== channel.currentNonce || finalUpdate.transferredAmountWei !== channel.settledAmountWei || finalUpdate.digest !== computeStateDigest(channel.channelId, finalUpdate.nonce, finalUpdate.transferredAmountWei)) {
     throw new Error('Invalid channel state update');
   }
-  if (!verifyState?.({ ...channel }, { ...finalUpdate })) {
+  if (verifyState?.({ ...channel }, { ...finalUpdate }) !== true) {
     throw new Error('Verified signed channel state required');
   }
 
@@ -184,13 +208,22 @@ export function initiateChannelClose(
   channel: StateChannelConfig,
   timestamp: number = Date.now(),
 ): StateChannelConfig {
+  if (timestamp < channel.createdAt) {
+    throw new Error('Closing timestamp cannot precede channel creation');
+  }
   if (channel.status !== 'open') {
     throw new Error(`Cannot close channel in state: ${channel.status}`);
+  }
+  requireSafeTimestamp(timestamp, 'closing timestamp');
+  requireChallengePeriod(channel.challengePeriodSeconds);
+  const closingDeadline = timestamp + channel.challengePeriodSeconds * 1000;
+  if (!Number.isSafeInteger(closingDeadline)) {
+    throw new Error('Channel closing deadline exceeds safe timestamp range');
   }
 
   return {
     ...channel,
     status: 'closing',
-    closingDeadline: timestamp + channel.challengePeriodSeconds * 1000,
+    closingDeadline,
   };
 }

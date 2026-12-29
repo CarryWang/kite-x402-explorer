@@ -57,3 +57,11 @@ test('the field marks a missing base_url only when it is required', () => {
   const bad = renderToStaticMarkup(React.createElement(BaseUrlField, { value: 'https://x.example.com/v1', required: true, onChange: () => {} }));
   assert.match(bad, /role="alert"/);
 });
+
+test('base URL must resolve to an HTTPS origin without extra URL components', () => {
+  for (const suffix of ['?preview', '#section', '?', '#', ':65536', ':invalid', '\\path']) {
+    assert.match(baseUrlProblem('https://api.example.com' + suffix) ?? '', /https origin only/, suffix);
+  }
+  assert.ok(baseUrlProblem('https://user@api.example.com'));
+  assert.equal(baseUrlProblem('https://[::1]:8443'), null);
+});

@@ -138,3 +138,15 @@ test('failed, unavailable, stale and unchecked entries have separate filters and
   assert.deepEqual(names(queryDirectory(list, map, query({sortBy: 'latency-asc'}))),
     ['active', 'failed', 'blocked', 'old', 'unchecked']);
 });
+
+test('search accepts service paths and category badges copied from cards', () => {
+  const services = [
+    service('meteo', { categories: ['data', 'weather'] }),
+    service('meteo-plus', { description: 'Weather station' }),
+  ];
+  for (const search of ['  Services/METEO ', '#Weather']) {
+    assert.deepEqual(names(queryDirectory(services, {}, query({ search }))), ['meteo'], search);
+    assert.deepEqual(queryDirectory(services, {}, query({ search, network: 'mainnet' })), []);
+  }
+  assert.deepEqual(names(queryDirectory(services, {}, query({ search: 'meteo' }))), ['meteo', 'meteo-plus']);
+});

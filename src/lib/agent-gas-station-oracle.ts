@@ -2,9 +2,15 @@
  * Autonomous AI Agent Gas Station & Network Price Oracle for Kite AI chain.
  * Computes gas fee recommendations, priority fee tiers, and transaction cost
  * estimates across Kite Mainnet and Testnet settlement networks.
+ *
+ * Supported networks are `kite-mainnet` (base fee 15 Gwei) and `kite-testnet`
+ * (base fee 5 Gwei). Base fees can be refreshed at runtime via
+ * {@link AgentGasStationOracle.updateBaseFee}.
  */
 
 export type GasSpeedTier = 'SLOW' | 'STANDARD' | 'FAST' | 'INSTANT';
+
+const GAS_SPEED_TIERS: readonly GasSpeedTier[] = ['SLOW', 'STANDARD', 'FAST', 'INSTANT'];
 
 export interface GasPriceRecommendation {
   network: string;
@@ -31,10 +37,31 @@ export class AgentGasStationOracle {
   ]);
 
   /**
+   * Validates that `network` is one of the supported settlement networks.
+   *
+   * @param network - Network identifier to check (e.g. `kite-mainnet`).
+   * @throws {RangeError} If the network is not registered in the oracle.
+   */
+  private requireNetwork(network: string): void {
+    if (!this.networkBaseFeesGwei.has(network)) {
+      throw new RangeError('Unsupported gas network: ' + String(network));
+    }
+  }
+
+  /**
    * Returns gas recommendations for all speed tiers on a network.
+   *
+   * Each tier combines the network base fee with a fixed priority fee and a
+   * tier-specific max-fee multiplier, plus an estimated confirmation wait.
+   *
+   * @param network - Settlement network to price. Defaults to `kite-mainnet`.
+   * @returns One {@link GasPriceRecommendation} per tier, ordered
+   *   `SLOW`, `STANDARD`, `FAST`, `INSTANT`.
+   * @throws {RangeError} If `network` is not a supported settlement network.
    */
   public getRecommendations(network: string = 'kite-mainnet'): GasPriceRecommendation[] {
-    const baseFee = this.networkBaseFeesGwei.get(network) ?? 15;
+    this.requireNetwork(network);
+    const baseFee = this.networkBaseFeesGwei.get(network)!;
 
     return [
       {
@@ -74,6 +101,22 @@ export class AgentGasStationOracle {
 
   /**
    * Estimates transaction cost in native currency and USD equivalent.
+   *
+   * The cost is computed from the tier's `maxFeePerGasGwei` multiplied by
+   * `gasLimit`, converted from wei to native units (18 decimals), then priced
+   * with `nativeTokenPriceUsd`. A zero `gasLimit` or zero price is valid and
+   * yields a zero-cost estimate.
+   *
+   * @param network - Settlement network to price.
+   * @param gasLimit - Gas units to reserve. Defaults to `65_000n`, the standard
+   *   EIP-3009 `transferWithAuthorization` gas limit.
+   * @param speed - Fee tier to price against. Defaults to `STANDARD`.
+   * @param nativeTokenPriceUsd - USD price of the network's native token.
+   *   Defaults to `2.5`.
+   * @returns The estimated cost as fixed-precision native and USD strings.
+   * @throws {RangeError} If `network` or `speed` is unsupported, if `gasLimit`
+   *   or `nativeTokenPriceUsd` is negative or non-finite, or if the resulting
+   *   cost exceeds the supported numeric range.
    */
   public estimateSettlementCost(
     network: string,
@@ -85,8 +128,11 @@ export class AgentGasStationOracle {
     if (typeof gasLimit !== 'bigint' || gasLimit < 0n || !Number.isFinite(nativeTokenPriceUsd) || nativeTokenPriceUsd < 0) {
       throw new RangeError('Gas limit and native price must be nonnegative finite inputs');
     }
+    if (!GAS_SPEED_TIERS.includes(speed)) {
+      throw new RangeError('Unsupported gas speed tier: ' + String(speed));
+    }
     const recs = this.getRecommendations(network);
-    const tier = recs.find((r) => r.speed === speed) ?? recs[1];
+    const tier = recs.find((r) => r.speed === speed)!;
 
     const maxFeeGwei = BigInt(tier.maxFeePerGasGwei);
     const totalGasWei = gasLimit * maxFeeGwei * 1_000_000_000n;
@@ -110,8 +156,17 @@ export class AgentGasStationOracle {
 
   /**
    * Updates base fee for a network based on recent block feedback.
+   *
+   * The new base fee applies to all subsequent {@link getRecommendations} and
+   * {@link estimateSettlementCost} calls for that network.
+   *
+   * @param network - Settlement network whose base fee is being updated.
+   * @param newBaseFeeGwei - New base fee in Gwei; must be a safe integer >= 1.
+   * @throws {RangeError} If `network` is not a supported settlement network.
+   * @throws {Error} If `newBaseFeeGwei` is not a safe integer or is below 1 Gwei.
    */
   public updateBaseFee(network: string, newBaseFeeGwei: number): void {
+    this.requireNetwork(network);
     if (!Number.isSafeInteger(newBaseFeeGwei)) {
       throw new Error('Base fee must be a finite safe integer in Gwei');
     }

@@ -67,7 +67,7 @@ test.after(() => {
 
 const challenge = {
   x402Version: 2,
-  resource: { url: 'https://demo.sandbox.gokite.ai/v1/demo', description: '巴西天气 · São Paulo' },
+  resource: { url: 'https://demo.sandbox.gokite.ai/v1/demo', description: '巴西天气 · São Paulo · �' },
   accepts: [{ scheme: 'exact', network: 'eip155:2368', amount: '1000000000000000', payTo: '0x1111111111111111111111111111111111111111' }],
 };
 const paymentRequired = () =>
@@ -76,11 +76,26 @@ const paymentRequired = () =>
     headers: { 'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(challenge), 'utf8').toString('base64') },
   });
 
+test('agent tool rejects invalid UTF-8 inside otherwise parseable challenge JSON', async () => {
+  const bytes = Buffer.from(JSON.stringify(challenge));
+  bytes[bytes.indexOf(challenge.accepts[0].amount)] = 0xff;
+  const raw = bytes.toString('base64');
+  const { tool } = await loadTool(buildAgentToolSnippet(service(), endpoint()), () =>
+    new Response('', { status: 402, headers: { 'PAYMENT-REQUIRED': raw } }),
+  );
+
+  assert.deepEqual(await tool.execute({}), {
+    status: 402,
+    error: 'PAYMENT-REQUIRED header is not base64 JSON',
+    raw,
+  });
+});
+
 test('agent tool calls only code it defines and returns the decoded 402 terms', async () => {
   const ep = endpoint({ example_request: { query: { city: 'Lisbon' } } });
   const { tool, calls } = await loadTool(buildAgentToolSnippet(service(), ep), paymentRequired);
 
-  assert.equal(tool.name, 'demo_service');
+  assert.equal(tool.name, 'demo_service_get_demo');
   assert.deepEqual(Object.keys(tool.parameters.properties), ['city']);
 
   const result = await tool.execute({ city: 'São Paulo' });
@@ -136,4 +151,39 @@ test('every bundled sample endpoint renders a runnable agent tool', async () => 
       assert.equal(result.status, 402, `${svc.name} ${ep.path}`);
     }
   }
+});
+
+// Tool names must match ^[a-zA-Z0-9_-]{1,64}$ in function-calling APIs, and an
+// agent's tools are told apart by name and description.
+const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
+
+test('each endpoint of a service gets its own tool name, export and description', async () => {
+  let multi = 0;
+  for (const svc of INITIAL_SERVICES) {
+    if (svc.endpoints.length > 1) multi++;
+    const names = new Set<string>();
+    const exports = new Set<string>();
+    for (const ep of svc.endpoints) {
+      const code = buildAgentToolSnippet(svc, ep);
+      const exported = /export const (\w+) =/.exec(code)?.[1];
+      assert.ok(exported, `${svc.name} ${ep.path} exports a tool`);
+      const { tool } = await loadTool(code, paymentRequired);
+      assert.match(tool.name, TOOL_NAME, `${svc.name} ${ep.method} ${ep.path}`);
+      assert.ok(!names.has(tool.name), `${svc.name}: two endpoints share the tool name ${tool.name}`);
+      assert.ok(!exports.has(exported), `${svc.name}: two endpoints share the export ${exported}`);
+      names.add(tool.name);
+      exports.add(exported);
+      assert.ok(tool.description.includes(ep.summary), `${svc.name} ${ep.path}: the description says what this endpoint does`);
+      assert.ok(tool.description.includes(`${ep.method} ${ep.path}`));
+    }
+  }
+  assert.ok(multi > 0, 'the samples include services with several endpoints');
+});
+
+test('a tool name too long for function calling is cut to 64 characters and stays distinct', async () => {
+  const svc = service({ name: 'a-very-long-service-name-for-an-agent-marketplace-entry' });
+  const tools = await Promise.all(['/v1/reports/quarterly/revenue-by-region', '/v1/reports/quarterly/revenue-by-product'].map(async (path) =>
+    (await loadTool(buildAgentToolSnippet(svc, endpoint({ path })), paymentRequired)).tool));
+  for (const tool of tools) assert.match(tool.name, TOOL_NAME);
+  assert.notEqual(tools[0].name, tools[1].name);
 });

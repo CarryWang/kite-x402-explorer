@@ -29,7 +29,7 @@ async(page)=>{
   const toolbar=()=>heading().locator('..').locator('..').locator('..').locator('..');
   const panel=()=>toolbar().locator('..');
   const trigger=()=>page.locator('header.navbar').getByRole('button',{name:/^Proofs/});
-  const search=()=>page.getByPlaceholder('Search by service, endpoint, or txHash...',{exact:true});
+  const search=()=>page.getByRole('textbox', { name: 'Search proof logs' });
   const close=()=>toolbar().locator('button').last();
   const dialog=()=>page.getByRole('dialog',{name:'Persistent Proof Logs',exact:true});
   const open=async()=>{await trigger().focus();await trigger().press('Enter');await heading().waitFor();};

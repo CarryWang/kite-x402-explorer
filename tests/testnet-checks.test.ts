@@ -28,3 +28,30 @@ test('offline signing and blocked settlement checks cannot be mistaken for live 
   assert.equal(checkZeroDeduction().status,'blocked');
   assert.equal(checkZeroDeduction().scope,'not-run');
 });
+
+test('RPC diagnostics require canonical 0x-prefixed quantities', async () => {
+  for (const [chain, block] of [['0X940', '0x10'], ['0x0940', '0x10'], ['0x940', '0x010'], ['0x', '0x10']]) {
+    await assert.rejects(checkRpc(rpc(chain, block)), /Missing or invalid RPC quantity/, `${chain}/${block}`);
+  }
+});
+
+test('RPC diagnostics reject unsolicited, substituted and duplicate batch replies', async () => {
+  const chain = {jsonrpc:'2.0',id:1,result:'0x940'};
+  const block = {jsonrpc:'2.0',id:2,result:'0x10'};
+  const extra = {...block,id:99};
+  for (const replies of [[chain,block,extra], [chain,extra], [chain,chain]]) {
+    await assert.rejects(checkRpc(async () => Response.json(replies)), /Invalid JSON-RPC result/);
+  }
+});
+
+test('domain diagnostics reject replies carried over from the chain batch', async () => {
+  const fetcher: typeof fetch = async (_url, init) => {
+    const [request] = JSON.parse(init!.body as string);
+    if (request.id !== 3) return rpc()('');
+    return Response.json([
+      {jsonrpc:'2.0',id:1,result:'0x940'},
+      {jsonrpc:'2.0',id:3,result:'0x'+'00'.repeat(32)},
+    ]);
+  };
+  await assert.rejects(checkDomain(fetcher), /Invalid JSON-RPC result/);
+});

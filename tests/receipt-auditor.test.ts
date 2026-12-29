@@ -30,12 +30,28 @@ test('nonce replay detection scopes nonce to payer and token contract', () => {
     endpointPath: '/', httpMethod: 'POST', network: 'eip155:2368', tokenSymbol: 'pieUSD',
     tokenAddress: '0x01', amountFormatted: '1', amountRaw: '1', payerAddress: '0x01',
     payToAddress: '0x02', status: 'settled', responseStatus: 200,
+    txHash: `0x${'ab'.repeat(32)}`,
     eip3009Details: { from: '0x01', to: '0x02', value: '1', validAfter: 0, validBefore: 100, nonce: '0xabc' },
   };
   const auditor = new ReceiptAnomalyAuditor();
   assert.equal(auditor.auditBatch([base, { ...base, id: 'two', payerAddress: '0x03', eip3009Details: { ...base.eip3009Details!, from: '0x03' } }]).anomalies.length, 0);
   assert.equal(auditor.auditBatch([base, { ...base, id: 'three', tokenAddress: '0x04' }]).anomalies.length, 0);
   assert.equal(auditor.auditBatch([base, { ...base, id: 'four' }]).anomalies.length, 1);
+});
+
+test('a settled record without a transaction hash is a critical status invariant violation', () => {
+  const proof: PaymentProofRecord = {
+    id: 'missing-hash', timestamp: new Date().toISOString(), serviceName: 'demo',
+    serviceDisplayName: 'Demo', endpointPath: '/v1/demo', httpMethod: 'POST',
+    network: 'eip155:2368', tokenSymbol: 'pieUSD', tokenAddress: '0x' + '11'.repeat(20),
+    amountFormatted: '1', amountRaw: '1000000',
+    payerAddress: '0x' + '22'.repeat(20), payToAddress: '0x' + '33'.repeat(20),
+    status: 'settled', responseStatus: 200,
+  };
+  const result = new ReceiptAnomalyAuditor().auditSingle(proof);
+  assert.equal(result.hasAnomaly, true);
+  assert.equal(result.code, 'STATUS_INVARIANT_VIOLATION');
+  assert.equal(result.severity, 'CRITICAL');
 });
 
 test('expired dispute cannot be marked eligible for slashing', () => {

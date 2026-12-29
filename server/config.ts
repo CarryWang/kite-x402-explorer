@@ -11,6 +11,11 @@ export type ServerConfig = {
 };
 
 function parseOrigin(value: string, setting: string): string {
+  // URL parsing silently drops a bare trailing ?/# or an empty port.
+  const authority = value.replace(/^https:\/\//i, '').split('/')[0];
+  if (/[?#\\]/.test(value) || authority.endsWith(':')) {
+    throw new Error(setting + ' must contain only HTTPS origins');
+  }
   let url: URL;
   try {
     url = new URL(value);
@@ -27,6 +32,19 @@ function parseOrigin(value: string, setting: string): string {
 function readOrigins(env: NodeJS.ProcessEnv, setting: string): string[] {
   const values = (env[setting] ?? '').split(',').map(value => value.trim()).filter(Boolean);
   return [...new Set(values.map(value => parseOrigin(value, setting)))];
+}
+
+function registeredOrigin(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('Registered service base_url must contain only HTTPS origins');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+    throw new Error('Registered service base_url must contain only HTTPS origins');
+  }
+  return url.origin;
 }
 
 export function parseServerConfig(
@@ -47,7 +65,7 @@ export function parseServerConfig(
     officialProbeAllowedOrigins: readOrigins(env, 'OFFICIAL_PROBE_ALLOWED_ORIGINS'),
     corsAllowedOrigins: readOrigins(env, 'CORS_ALLOWED_ORIGINS'),
     allowedOrigins: [...new Set([
-      ...registeredUrls.map(value => new URL(value).origin),
+      ...registeredUrls.map(registeredOrigin),
       new URL(FACILITATOR_URL).origin,
       ...readOrigins(env, 'OUTBOUND_ALLOWED_ORIGINS'),
     ])],

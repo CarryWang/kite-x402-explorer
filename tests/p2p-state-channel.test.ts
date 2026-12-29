@@ -98,4 +98,64 @@ describe('p2p-state-channel', () => {
     expect(closing.status).toBe('closing');
     expect(closing.closingDeadline).toBe(1500 + 1800 * 1000);
   });
+
+  it('rejects invalid challenge periods when opening a channel', () => {
+    for (const challengePeriodSeconds of [-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => openStateChannel({
+        sender,
+        receiver,
+        depositAmountWei: 100n,
+        challengePeriodSeconds,
+      })).toThrow(/challenge period/i);
+    }
+  });
+
+  it('accepts a zero-second challenge period as an immediate close window', () => {
+    const channel = openStateChannel({
+      sender,
+      receiver,
+      depositAmountWei: 100n,
+      challengePeriodSeconds: 0,
+      timestamp: 1000,
+    });
+    expect(initiateChannelClose(channel, 1500).closingDeadline).toBe(1500);
+  });
+
+  it('rejects invalid channel and update timestamps', () => {
+    for (const timestamp of [-1, 1.5, NaN, Infinity]) {
+      expect(() => openStateChannel({
+        sender,
+        receiver,
+        depositAmountWei: 100n,
+        timestamp,
+      })).toThrow(/timestamp/i);
+    }
+
+    const channel = openStateChannel({ sender, receiver, depositAmountWei: 100n, timestamp: 1000 });
+    for (const timestamp of [-1, 1.5, NaN, Infinity]) {
+      expect(() => updateChannelState(channel, 10n, timestamp)).toThrow(/timestamp/i);
+    }
+  });
+
+  it('rejects invalid closing timestamps and unsafe closing deadlines', () => {
+    const channel = openStateChannel({
+      sender,
+      receiver,
+      depositAmountWei: 100n,
+      challengePeriodSeconds: 1800,
+      timestamp: 1000,
+    });
+    for (const timestamp of [-1, 1.5, NaN, Infinity]) {
+      expect(() => initiateChannelClose(channel, timestamp)).toThrow(/closing timestamp/i);
+    }
+
+    const overflowing = openStateChannel({
+      sender,
+      receiver,
+      depositAmountWei: 100n,
+      challengePeriodSeconds: Number.MAX_SAFE_INTEGER,
+      timestamp: 0,
+    });
+    expect(() => initiateChannelClose(overflowing, 0)).toThrow(/deadline/i);
+  });
 });

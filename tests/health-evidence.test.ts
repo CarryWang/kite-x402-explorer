@@ -52,3 +52,11 @@ test('malformed or future-dated observations cannot supply current latency or ex
     assert.equal(result.nextExpiry, Infinity);
   }
 });
+
+test('an invalid display clock cannot keep stale or future observations healthy', () => {
+  const expired = {...sample, lastCheckedAt: new Date(now - 180_000).toISOString()};
+  for (const clock of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(() => displayHealth({weather: expired}, false, clock), RangeError);
+    assert.throws(() => displayHealth({weather: sample}, false, clock), RangeError);
+  }
+});

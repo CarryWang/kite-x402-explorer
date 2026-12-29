@@ -24,6 +24,7 @@ export function currentLatency(health?: ServiceHealthStatus | null): number | nu
 export function displayHealth(
   results: Record<string, ServiceHealthStatus>, directoryStale: boolean, now: number,
 ) {
+  if (!Number.isFinite(now)) throw new RangeError('Health display clock must be a finite timestamp');
   const healthMap: Record<string, ServiceHealthStatus> = Object.create(null);
   let nextExpiry = Infinity;
   for (const [name, health] of Object.entries(results)) {

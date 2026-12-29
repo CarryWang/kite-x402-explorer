@@ -35,6 +35,12 @@ export interface TaskEscrowVault {
  * Creates and initializes a new milestone escrow vault.
  * Enforces basis points conservation: sum(milestone.percentageBps) === 10000.
  */
+function isValidEscrowAddress(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' &&
+    /^0x[0-9a-fA-F]{40}$/.test(value) &&
+    !/^0x0{40}$/i.test(value);
+}
+
 export function createMilestoneTask(
   taskId: string,
   client: `0x${string}`,
@@ -43,6 +49,8 @@ export function createMilestoneTask(
   milestonesConfig: Array<{ milestoneId: string; title: string; percentageBps: number; deliverableHash?: `0x${string}` }>,
   durationSeconds: number = 86400 * 7 // 7 days default
 ): TaskEscrowVault {
+  if (!isValidEscrowAddress(client)) throw new Error(`Invalid client address: ${String(client)}`);
+  if (!isValidEscrowAddress(agentWorker)) throw new Error(`Invalid agent worker address: ${String(agentWorker)}`);
   if (totalDepositWei <= 0n) throw new Error('Escrow deposit must be positive');
   // 无效时限会使模型的到期比较失效；保持所有既有有限时限和严格到期边界。
   if (!Number.isFinite(durationSeconds)) throw new Error('Milestone duration must be finite');
@@ -102,6 +110,9 @@ export function releaseMilestonePayout(
   if (vault.status !== 'funded' && vault.status !== 'in_progress') {
     throw new Error(`Cannot release milestone on vault with status: ${vault.status}`);
   }
+  if (!Number.isFinite(vault.expiryTimestamp)) {
+    throw new Error(`Invalid expiry timestamp on vault ${vault.taskId}`);
+  }
   if (Math.floor(Date.now() / 1000) > vault.expiryTimestamp) {
     throw new Error(`Cannot release milestone on expired vault ${vault.taskId}`);
   }
@@ -154,8 +165,14 @@ export function checkTimeoutRefundEligibility(
   vault: TaskEscrowVault,
   currentTimestamp: number = Math.floor(Date.now() / 1000)
 ): { isEligible: boolean; refundableWei: bigint } {
+  if (!Number.isSafeInteger(currentTimestamp) || currentTimestamp < 0) {
+    throw new Error('Refund check clock must be a non-negative safe integer timestamp');
+  }
   if (vault.status === 'completed' || vault.status === 'refunded') {
     return { isEligible: false, refundableWei: 0n };
+  }
+  if (!Number.isFinite(vault.expiryTimestamp)) {
+    throw new Error(`Invalid expiry timestamp on vault ${vault.taskId}`);
   }
 
   const isExpired = currentTimestamp > vault.expiryTimestamp;

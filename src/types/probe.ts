@@ -41,14 +41,14 @@ export function isProbeTimestamp(value: unknown): value is string {
 export function isProbeResult(value: unknown): value is ProbeResult {
   if (typeof value !== 'object' || value === null) return false;
   const result = value as Record<string, unknown>;
-  if (typeof result.serviceName !== 'string' || !result.serviceName ||
+  if (typeof result.serviceName !== 'string' || !result.serviceName.trim() ||
       !isProbeTimestamp(result.checkedAt)) return false;
   if (result.kind === 'unavailable') {
     return result.source === 'none' && typeof result.reason === 'string' &&
       probeUnavailableReasons.some(reason => reason === result.reason);
   }
   return result.kind === 'observed' && result.source === 'live' &&
-    typeof result.endpoint === 'string' &&
+    typeof result.endpoint === 'string' && result.endpoint.trim().length > 0 &&
     Number.isInteger(result.httpStatus) && (result.httpStatus as number) >= 100 &&
     (result.httpStatus as number) <= 599 &&
     (result.network === null || typeof result.network === 'string') &&

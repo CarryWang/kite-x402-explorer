@@ -66,3 +66,27 @@ test('an exported batch can be imported back into an empty log in the same order
   assert.deepEqual(importProofs([...receipts].reverse()), { added: 3, skipped: 0, total: 3 });
   assert.deepEqual(ids(getStoredProofs()), ['a', 'b', 'c']);
 });
+
+test('confirmation counts only displaced local records and cancellation preserves the log', () => {
+  const local = Array.from({ length: MAX_STORED_PROOFS - 1 }, (_, i) => proof(String(i), i));
+  useStorage(local);
+  const calls: number[] = [];
+  const cancel = (count: number) => { calls.push(count); return false; };
+  const incoming = [proof('a', 0), proof('a', 0), proof('b', 1), proof('c', 2), proof('old', 365)];
+  assert.equal(importProofs(incoming, cancel).cancelled, true);
+  assert.deepEqual(calls, [2]);
+  assert.deepEqual(getStoredProofs(), local);
+  assert.equal(importProofs([incoming[0]], cancel).added, 1);
+  assert.equal(importProofs([proof('tie', 98)], cancel).skipped, 1);
+  assert.deepEqual(calls, [2]);
+});
+
+test('confirmation cannot overwrite a changed proof history', () => {
+  useStorage(Array.from({ length: MAX_STORED_PROOFS }, (_, i) => proof(String(i), i)));
+  const result = importProofs([proof('new', 0)], () => {
+    useStorage([proof('another-tab', 0)]);
+    return true;
+  });
+  assert.match(result.error ?? '', /retry/);
+  assert.deepEqual(ids(getStoredProofs()), ['another-tab']);
+});

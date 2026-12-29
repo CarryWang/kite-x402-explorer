@@ -5,8 +5,17 @@ export interface FlowNode {
   volumePercent: number;
 }
 
-export const TokenFlowSankeyMini: React.FC<{ flows?: FlowNode[] }> = ({ flows = [] }) => {
-  const observedFlows = flows.filter((flow) => Number.isFinite(flow.volumePercent) && flow.volumePercent >= 0 && flow.volumePercent <= 100);
+function isObservedFlow(flow: unknown): flow is FlowNode {
+  if (typeof flow !== 'object' || flow === null) return false;
+  const candidate = flow as Partial<FlowNode>;
+  return typeof candidate.label === 'string' && candidate.label.trim().length > 0 &&
+    typeof candidate.volumePercent === 'number' &&
+    Number.isFinite(candidate.volumePercent) &&
+    candidate.volumePercent >= 0 && candidate.volumePercent <= 100;
+}
+
+export const TokenFlowSankeyMini: React.FC<{ flows?: readonly FlowNode[] | null }> = ({ flows }) => {
+  const observedFlows = (Array.isArray(flows) ? flows : []).filter(isObservedFlow);
   return (
     <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
       <h5 className="text-xs font-semibold text-neutral-300">Token Volume Distribution</h5>

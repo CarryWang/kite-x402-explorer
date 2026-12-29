@@ -228,3 +228,37 @@ for (const {label, tree, error} of [
     assert.equal(urls.length, 1);
   });
 }
+
+test('directory fetch dates never roll an impossible calendar day into the next month', async () => {
+  const load = (fetchedAt: string, status = 200) => loadDirectory(async () => Response.json({
+    services: [], registry: {source: 'official', commit: sha, stale: true, fetchedAt},
+  }, {status}));
+
+  for (const date of ['2026-02-29T12:34:56.000Z', '2026-04-31', '2026-02-30T01:00:00+08:00']) {
+    const {registry} = await load(date);
+    assert.equal(registry.fetchedAt, null, date);
+    assert.equal(registry.commit, sha);
+    assert.equal(registry.stale, true);
+  }
+  await assert.rejects(load('2026-02-30T12:00:00Z', 503), {registry: {source: 'official', commit: sha, stale: true, fetchedAt: null, error: null, errors: []}});
+  assert.equal((await load('2024-02-29')).registry.fetchedAt, '2024-02-29T00:00:00.000Z');
+  assert.equal((await load('2024-03-01T01:00:00+08:00')).registry.fetchedAt, '2024-02-29T17:00:00.000Z');
+});
+
+test('directory fetch dates require an explicit zone and reject rolled-over times', async () => {
+  const load = (fetchedAt: string) => loadDirectory(async () => Response.json({
+    services: [], registry: {source: 'official', commit: sha, stale: true, fetchedAt},
+  }));
+
+  for (const date of [
+    '2026-12-27T12:00:00',
+    '2026-12-27 12:00:00',
+    '2026-12-27T24:00:00Z',
+    '2026-12-27T12:60:00Z',
+    '2026-12-27T12:00:00+24:00',
+  ]) {
+    assert.equal((await load(date)).registry.fetchedAt, null, date);
+  }
+  assert.equal((await load('2026-12-27T12:00:00Z')).registry.fetchedAt, '2026-12-27T12:00:00.000Z');
+  assert.equal((await load('2026-12-27T12:00:00.000+08:00')).registry.fetchedAt, '2026-12-27T04:00:00.000Z');
+});

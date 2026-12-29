@@ -116,6 +116,8 @@ async function requestProbe(service: ServiceManifest, timeoutMs: number, signal?
       details:healthy ? (status === 'healthy' ? 'Live service and facilitator checks passed' : 'Live checks passed with high latency')
         : 'Live network, asset or facilitator verification is missing or failed'};
   } catch {
+    // A caller cancellation is not a probe result; propagate it after cleanup.
+    signal?.throwIfAborted();
     return {...base,status:'unavailable',httpStatus:failedHttpStatus,latencyMs:Math.max(1,Math.round(performance.now()-started)),
       details:failedHttpStatus === null ? 'Live probe unavailable, invalid or timed out' : 'Probe failed with HTTP ' + failedHttpStatus};
   } finally {

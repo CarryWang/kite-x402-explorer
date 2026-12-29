@@ -62,13 +62,12 @@ const EIP712_TYPES = {
     { name: 'value', type: 'uint256' },
     { name: 'validAfter', type: 'uint256' },
     { name: 'validBefore', type: 'uint256' },
-    { name: 'nonce', type: 'bytes32' },
-    { name: 'v', type: 'uint8' },
-    { name: 'r', type: 'bytes32' },
-    { name: 's', type: 'bytes32' }
+    { name: 'nonce', type: 'bytes32' }
   ]
 };
 ```
+
+The signature's `v`, `r`, and `s` values are split from the 65-byte signed payload; they are not fields of the `TransferWithAuthorization` EIP-712 struct (matching `EIP3009_TYPES` in `src/lib/eip3009.ts`).
 
 ### Critical Rules
 1. **Never Settle Before Upstream Returns < 400**: If the upstream service fails with 5xx or 4xx, the payment middleware must abort settlement.
@@ -88,7 +87,7 @@ App.tsx
 │   └── ServiceCard.tsx (Pricing, Network badge, Endpoints preview)
 ├── ServiceDetailModal.tsx (Deep inspect, Schema specs, cURL/TS code snippets)
 ├── PlaygroundView.tsx (3-step payment flow simulation & JSON response viewer)
-└── DocsView.tsx (Architecture docs & 28-day roadmap)
+└── DocsView.tsx (Architecture docs & original feature milestones)
 ```
 
 ---

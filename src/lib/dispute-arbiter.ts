@@ -38,6 +38,42 @@ export interface SlashingDistribution {
 /** Default challenge window: 1 hour (3600 seconds) */
 export const DEFAULT_CHALLENGE_WINDOW_SECONDS = 3600;
 
+const DISPUTE_REASONS: readonly DisputeReason[] = [
+  'invalid_output_hash',
+  'response_timeout',
+  'service_unavailable',
+  'malformed_signature',
+  'upstream_sla_violation',
+];
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+const TX_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+const ZERO_TX_HASH_PATTERN = /^0x0{64}$/i;
+
+function isNonZeroAddress(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && EVM_ADDRESS_PATTERN.test(value) && !ZERO_ADDRESS_PATTERN.test(value);
+}
+
+function isNonZeroTxHash(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && TX_HASH_PATTERN.test(value) && !ZERO_TX_HASH_PATTERN.test(value);
+}
+
+function hasValidSlashingTerms(claim: OptimisticDisputeClaim): boolean {
+  return (
+    typeof claim.disputeId === 'string' &&
+    claim.disputeId.trim().length > 0 &&
+    isNonZeroTxHash(claim.txHash) &&
+    isNonZeroAddress(claim.payer) &&
+    isNonZeroAddress(claim.payee) &&
+    claim.payer.toLowerCase() !== claim.payee.toLowerCase() &&
+    typeof claim.paymentValueWei === 'bigint' &&
+    claim.paymentValueWei > 0n &&
+    typeof claim.challengerBondWei === 'bigint' &&
+    claim.challengerBondWei > 0n &&
+    DISPUTE_REASONS.includes(claim.reason)
+  );
+}
+
 // 无效时锁没有可执行的挑战窗口，也不能向调用方返回 NaN/Infinity 倒计时。
 function challengeWindowEnd(claim: OptimisticDisputeClaim): number | null {
   const { createdAtTimestamp, challengeWindowSeconds } = claim;
@@ -67,7 +103,7 @@ export function isWithinChallengeWindow(
  * - 5% is allocated as protocol arbiter coordination fee
  */
 export function calculateSlashingPayout(escrowWei: bigint): SlashingDistribution {
-  if (escrowWei <= 0n) {
+  if (typeof escrowWei !== 'bigint' || escrowWei <= 0n) {
     return {
       payerRefundWei: 0n,
       challengerBountyWei: 0n,
@@ -98,12 +134,16 @@ export function formatDisputeDigest(claim: OptimisticDisputeClaim): {
 } {
   const now = Math.floor(Date.now() / 1000);
   const windowEnd = challengeWindowEnd(claim);
-  const remaining = windowEnd === null ? 0 : Math.max(0, windowEnd - now);
+  const remaining = windowEnd !== null && now >= claim.createdAtTimestamp && now <= windowEnd
+    ? windowEnd - now
+    : 0;
 
   return {
     disputeId: claim.disputeId,
     windowRemainingSec: remaining,
-    isEligibleForSlashing: isWithinChallengeWindow(claim, now) &&
+    isEligibleForSlashing:
+      hasValidSlashingTerms(claim) &&
+      isWithinChallengeWindow(claim, now) &&
       (claim.status === 'opened' || claim.status === 'in_challenge_window'),
   };
 }

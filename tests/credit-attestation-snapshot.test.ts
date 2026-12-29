@@ -30,3 +30,13 @@ test('a valid immutable proof retains normal credit behavior', () => {
   const proof = { ...makeProof(), reputationScore: 900 };
   assert.equal(evaluateAgentCreditLine(proof, { currentTimestamp: 50, verifyAttestation: () => true }).maxCreditLimitWei, 5_000_000_000_000_000_000n);
 });
+
+test('a verifier that throws on a malformed proof yields an unverified profile', () => {
+  const proof = { ...makeProof(), reputationScore: 900 };
+  const result = evaluateAgentCreditLine(proof, { currentTimestamp: 50, verifyAttestation: () => {
+    throw new Error('malformed attestation');
+  } });
+  assert.equal(result.tier, 'unverified');
+  assert.equal(result.maxCreditLimitWei, 0n);
+  assert.equal(result.isEligibleForPostSettlement, false);
+});

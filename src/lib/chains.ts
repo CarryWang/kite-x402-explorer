@@ -20,6 +20,7 @@ export const kiteMainnetChain = defineChain({
 export const kiteTestnetChain = defineChain({
   id: KITE_TESTNET.chainId,
   name: 'Kite AI Testnet',
+  testnet: true,
   nativeCurrency: {
     decimals: 18,
     name: 'Kite Testnet',

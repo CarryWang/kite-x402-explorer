@@ -1,7 +1,7 @@
 import React from 'react';
 import { ClipboardCopyButton } from './ClipboardCopyButton.js';
 import type { ServiceManifest } from '../../types/service.js';
-import { validateServiceManifest } from '../../services/schema-validator.js';
+import { registryNewFileLink } from '../../lib/github-new-file.js';
 import {
   X,
   GitPullRequest,
@@ -10,13 +10,27 @@ import {
   FileText,
   ShieldCheck,
 } from 'lucide-react';
-import { buildServiceReadme } from '../../lib/registry-submission.js';
+import { buildServiceReadme, validateSubmission } from '../../lib/registry-submission.js';
+import { buildPullRequestBody, buildServicesIndexRow, servicesIndexRowScript } from '../../lib/registry-index.js';
 
 interface PRSubmissionModalProps {
   isOpen: boolean;
   onClose: () => void;
   manifest: ServiceManifest;
   yamlContent: string;
+}
+
+/**
+ * Picks a heredoc delimiter that cannot terminate the body early. A manifest
+ * description or body may contain a line equal to EOF/README_EOF; without a
+ * unique delimiter the remaining generated script would run as shell commands.
+ */
+function uniqueHeredocDelimiter(base: string, contents: readonly string[]): string {
+  const lines = new Set(contents.flatMap((content) => content.split(/\r?\n/)));
+  let delimiter = base;
+  let suffix = 2;
+  while (lines.has(delimiter)) delimiter = `${base}_${suffix++}`;
+  return delimiter;
 }
 
 export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
@@ -61,15 +75,17 @@ export const PRSubmissionModal: React.FC<PRSubmissionModalProps> = ({
   if (!isOpen) return null;
 
   // Never hand out a submission link for a manifest the official schema rejects.
-  const validation = validateServiceManifest(manifest);
+  const validation = validateSubmission(manifest);
 
-  const githubNewFileUrl = `https://github.com/gokite-ai/kite-x402-services/new/main?filename=services/${encodeURIComponent(
-    manifest.name
-  )}/service.yaml&value=${encodeURIComponent(yamlContent)}`;
+  // A long manifest does not fit in the link (GitHub answers 414); then the editor opens empty.
+  const githubLink = registryNewFileLink(manifest.name, yamlContent);
+  const githubNewFileUrl = githubLink.url;
   // The registry CI rejects services/<name>/ without a README.md next to service.yaml.
   const readmeContent = buildServiceReadme(manifest);
 
   // Contributors cannot push to gokite-ai/kite-x402-services, so the script works from a fork.
+  const yamlDelimiter = uniqueHeredocDelimiter('EOF', [yamlContent]);
+  const readmeDelimiter = uniqueHeredocDelimiter('README_EOF', [readmeContent]);
   const cliCommands = `# Requires the GitHub CLI, signed in (gh auth login).
 # Without it: fork gokite-ai/kite-x402-services on github.com, clone your fork, and push there.
 
@@ -84,15 +100,20 @@ git checkout -b add-service-${manifest.name} upstream/main
 
 # 3. Create service directory and paste service.yaml
 mkdir -p services/${manifest.name}
-cat << 'EOF' > services/${manifest.name}/service.yaml
+cat << '${yamlDelimiter}' > services/${manifest.name}/service.yaml
 ${yamlContent}
-EOF
+${yamlDelimiter}
 # The registry CI also requires a README.md next to service.yaml
-cat << 'README_EOF' > services/${manifest.name}/README.md
-${readmeContent}README_EOF
+cat << '${readmeDelimiter}' > services/${manifest.name}/README.md
+${readmeContent}${readmeDelimiter}
 git add services/${manifest.name}/README.md
+# CONTRIBUTING.md: services/README.md has a row per service. A new service gets one;
+# a listed one has its row brought up to date (status, network, endpoints)
+${servicesIndexRowScript(manifest)}
 
 # 4. Commit and push to your fork
+# A service that is already listed keeps its own README.md; the generated one is only for new services.
+if git cat-file -e upstream/main:services/${manifest.name}/README.md 2>/dev/null; then git checkout upstream/main -- services/${manifest.name}/README.md; fi
 git add services/${manifest.name}/service.yaml
 git commit -m "feat(services): add ${manifest.name} manifest"
 git push -u origin add-service-${manifest.name}
@@ -100,25 +121,8 @@ git push -u origin add-service-${manifest.name}
 # 5. Open the pull request against the official registry (paste the PR body below)
 gh pr create --repo gokite-ai/kite-x402-services --base main --title "feat(services): add ${manifest.name} manifest"`;
 
-  // 构建器只验证清单结构；服务测试须由贡献者实际完成后再勾选。
-  const prBody = `### New x402 Service Registration
-
-#### Service Details
-- **Name**: \`${manifest.name}\`
-- **Display Name**: ${manifest.display_name}
-- **Description**: ${manifest.description}
-- **Network**: \`${manifest.network}\`
-- **Pay To**: \`${manifest.pay_to}\`
-- **Maintainer**: @${manifest.maintainer.github}
-- **Upstream**: ${manifest.upstream.name} (${manifest.upstream.url})
-
-#### Endpoints Included (${manifest.endpoints.length})
-${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd}) — ${ep.summary}`).join('\n')}
-
-#### Verification Checklist
-- [x] Manifest conforms to \`service.schema.json\`
-- [ ] Tested in Kite x402 Explorer & Playground
-- [ ] Endpoints respond with valid HTTP 402 challenge when unpaid`;
+  // The registry's own PR template. The builder only checks the manifest, so every box stays for the author to tick.
+  const prBody = buildPullRequestBody(manifest);
 
   return (
     <dialog
@@ -290,12 +294,23 @@ ${manifest.endpoints.map((ep) => `- \`${ep.method} ${ep.path}\` ($${ep.price_usd
               <ShieldCheck size={16} color="var(--accent-emerald)" />
               <strong style={{ fontSize: '0.9rem' }}>Method 1: Direct GitHub Web Editor (Fastest)</strong>
             </div>
+            {!githubLink.prefilled && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.82rem', color: 'var(--accent-amber)', margin: '0 0 0.5rem' }}>
+                <span>
+                  This manifest is too long for a GitHub link, so the editor opens with the filename only.
+                  Copy the YAML and paste it there.
+                </span>
+                <ClipboardCopyButton text={yamlContent} label="Copy service.yaml" style={{ fontSize: '0.72rem', padding: '2px 8px' }} />
+              </div>
+            )}
             <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
               Click the button above. GitHub will automatically open a fork editor with the target filename{' '}
               <code>services/{manifest.name}/service.yaml</code> and your validated YAML pre-filled.
               The registry CI also requires <code>services/{manifest.name}/README.md</code>, which this editor
               cannot create in the same step: before opening the pull request, add it to the same branch with
-              GitHub's <em>Add file</em> button, using the README below.
+              GitHub's <em>Add file</em> button, using the README below. If this service is already listed, keep its README.md instead and edit its existing service.yaml on GitHub.
+              In the table in <code>services/README.md</code>, add this row for a new service, or put it in place of
+              the existing row of a listed one: <code>{buildServicesIndexRow(manifest)}</code>
             </p>
           </div>
 

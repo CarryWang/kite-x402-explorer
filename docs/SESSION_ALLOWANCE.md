@@ -17,7 +17,7 @@ The session-allowance helper maintains a local budget record. It does not create
    - Every spend must satisfy: $\text{spentUnits} + \text{amountUnits} \le \text{totalAllowanceUnits}$.
    - Overdraws are rejected before payment challenge verification.
 3. **Temporal Validity Window**:
-   - Enforces $[\text{validAfter}, \text{validBefore}]$ block or epoch timestamps.
+   - Enforces $[\text{validAfter}, \text{validBefore}]$ Unix timestamps in seconds against the trusted server clock (`currentTimestamp`, defaulting to the current Unix time).
    - Spends outside the window are rejected with explicit reason codes (`not yet active` / `expired`).
 4. **Merchant / Recipient Allowlisting**:
    - Granters can restrict worker agent spends to approved service contracts (`allowedRecipients`), preventing funds from being siphoned to untrusted third parties.

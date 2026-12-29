@@ -4,7 +4,8 @@ import type { ServiceManifest } from '../../types/service.js';
 import { MAX_MANIFEST_BYTES, readManifestText } from '../../lib/load-manifest.js';
 
 interface LoadManifestPanelProps {
-  onLoad: (manifest: ServiceManifest) => void;
+  /** Returns false when the author keeps the current draft instead. */
+  onLoad: (manifest: ServiceManifest) => boolean;
 }
 
 /**
@@ -26,8 +27,8 @@ export const LoadManifestPanel: React.FC<LoadManifestPanelProps> = ({ onLoad }) 
       setProblems(result.problems);
       return;
     }
-    onLoad(result.manifest);
     setProblems([]);
+    if (!onLoad(result.manifest)) return;
     setText('');
     setOpen(false);
     setLoadedName(result.manifest.name);

@@ -1,22 +1,47 @@
 import type { PaymentProofRecord } from '../types/proof.js';
 import { isProofRecord } from '../lib/proof-schema.js';
+import { hasPrivateFields, redactProof } from '../lib/proof-privacy.js';
 
 const STORAGE_KEY = 'kite_x402_proof_records_v1';
 type ProofUpdateListener = (proofs: PaymentProofRecord[]) => void;
 const listeners: Set<ProofUpdateListener> = new Set();
 let storageWindow: Window | null = null;
 
-/**
- * Retrieves all stored payment proof records from local storage.
- */
+export const MAX_STORED_PROOFS = 100;
+
+/** Read existing v1 records, scrubbing legacy signatures even on a read-only visit. */
 export function getStoredProofs(): PaymentProofRecord[] {
+  return readProofSnapshot() ?? [];
+}
+
+// A failed read is safe to display as an empty list, but never safe to write back.
+function readProofSnapshot(): PaymentProofRecord[] | null {
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    console.warn('Failed to read stored payment proofs from localStorage');
+    return null;
+  }
+  try {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isProofRecord).slice(0, 100) : [];
-  } catch (err) {
-    console.warn('Failed to parse stored payment proofs from localStorage', err);
+    if (!Array.isArray(parsed)) return [];
+    const proofs = parsed.filter(isProofRecord).slice(0, MAX_STORED_PROOFS).map(redactProof);
+    if (parsed.some(hasPrivateFields)) {
+      try {
+        // Do not replace a newer snapshot written by another tab during migration.
+        if (localStorage.getItem(STORAGE_KEY) === raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(proofs));
+        }
+      } catch {
+        // Never fall back to exposing signatures if storage is read-only. Retry on the next read.
+        console.warn('Could not remove legacy authorization data from proof storage');
+      }
+    }
+    return proofs;
+  } catch {
+    console.warn('Failed to read stored payment proofs from localStorage');
     return [];
   }
 }
@@ -29,30 +54,31 @@ export function saveProof(
     id?: string;
     timestamp?: string;
   }
-): PaymentProofRecord {
-  const current = getStoredProofs();
+): PaymentProofRecord | null {
+  const current = readProofSnapshot();
+  if (current === null) return null;
 
-  const newRecord: PaymentProofRecord = {
+  const candidate = {
     ...proofData,
     id: proofData.id || `prf_${Math.random().toString(36).substring(2, 8)}_${Date.now().toString(36)}`,
     timestamp: proofData.timestamp || new Date().toISOString(),
   };
 
-  // Prepend new record, cap at 100 items to avoid quota issues
-  const updated = [newRecord, ...current].slice(0, 100);
+  if (!isProofRecord(candidate)) throw new Error('Invalid payment proof');
+  const newRecord = redactProof(candidate);
+  const updated = [newRecord, ...current].slice(0, MAX_STORED_PROOFS);
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to write payment proof to localStorage', err);
+    // 写入未提交时不能向订阅者发布不存在的回执，也不能返回已保存的记录。
+    return null;
   }
 
   notifyListeners(updated);
   return newRecord;
 }
-
-/** At most this many records are kept; the oldest are dropped first. */
-export const MAX_STORED_PROOFS = 100;
 
 const newestFirst = (a: PaymentProofRecord, b: PaymentProofRecord) => Date.parse(b.timestamp) - Date.parse(a.timestamp);
 
@@ -62,19 +88,25 @@ const newestFirst = (a: PaymentProofRecord, b: PaymentProofRecord) => Date.parse
  * importing old receipts never pushes out newer local ones. `skipped` counts new records that
  * were not kept because they are older than all retained records.
  */
-export function importProofs(incoming: PaymentProofRecord[]): { added: number; skipped: number; total: number } {
+export function importProofs(
+  incoming: PaymentProofRecord[],
+  confirmRemoval?: (count: number) => boolean,
+): { added: number; skipped: number; total: number; error?: string; cancelled?: boolean } {
   if (!incoming || incoming.length === 0) {
     return { added: 0, skipped: 0, total: getStoredProofs().length };
   }
 
-  const current = getStoredProofs();
+  const current = readProofSnapshot();
+  if (current === null) {
+    return { added: 0, skipped: 0, total: 0, error: 'Failed to read existing proofs' };
+  }
   const existingIds = new Set(current.map((p) => p.id));
   const newRecords: PaymentProofRecord[] = [];
 
   for (const record of incoming) {
     if (!isProofRecord(record)) continue;
     if (!existingIds.has(record.id)) {
-      newRecords.push(record);
+      newRecords.push(redactProof(record));
       existingIds.add(record.id);
     }
   }
@@ -85,11 +117,24 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
   const added = newRecords.filter((p) => kept.has(p.id)).length;
   const skipped = newRecords.length - added;
 
+  const removed = current.length + added - updated.length;
+  if (removed > 0 && confirmRemoval) {
+    const unchanged = { added: 0, skipped: 0, total: current.length };
+    if (!confirmRemoval(removed)) return { ...unchanged, cancelled: true };
+    // Another tab may have changed the history while the prompt was open.
+    const latest = readProofSnapshot();
+    if (latest === null || JSON.stringify(latest) !== JSON.stringify(current)) {
+      return { ...unchanged, error: 'Could not verify unchanged proof history. Review your records and retry the import.' };
+    }
+  }
+
   if (added > 0) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (err) {
       console.error('Failed to write imported proofs to localStorage', err);
+      // 导入结果只在存储提交成功后才算已加入，失败时保留现有列表并报告错误。
+      return { added: 0, skipped: 0, total: current.length, error: 'Failed to persist imported proofs' };
     }
     notifyListeners(updated);
     return { added, skipped, total: updated.length };
@@ -101,14 +146,19 @@ export function importProofs(incoming: PaymentProofRecord[]): { added: number; s
 /**
  * Deletes a single proof record by ID.
  */
-export function deleteProof(id: string): void {
-  const current = getStoredProofs();
+export function deleteProof(id: string, onFailure?: () => void): void {
+  const current = readProofSnapshot();
+  if (current === null) {
+    onFailure?.();
+    return;
+  }
   const updated = current.filter((p) => p.id !== id);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
     console.error('Failed to remove payment proof from localStorage', err);
     // 存储未提交时保留抽屉现有记录，不能通知组件删除已成功。
+    onFailure?.();
     return;
   }
   notifyListeners(updated);
@@ -117,12 +167,13 @@ export function deleteProof(id: string): void {
 /**
  * Clears all proof records from local storage.
  */
-export function clearAllProofs(): void {
+export function clearAllProofs(onFailure?: () => void): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch (err) {
     console.error('Failed to clear payment proofs from localStorage', err);
     // 清空被浏览器拒绝时，持久化回执仍存在，不发布虚假的空列表。
+    onFailure?.();
     return;
   }
   notifyListeners([]);
@@ -135,7 +186,7 @@ function handleProofStorageChange(event: StorageEvent): void {
   } catch {
     return;
   }
-  // 跨页事件只重读当前有效记录；不采用可能过时的newValue，也不回写产生循环。
+  // Read the latest snapshot, never the stale event payload. Clean records need no write.
   notifyListeners(getStoredProofs());
 }
 

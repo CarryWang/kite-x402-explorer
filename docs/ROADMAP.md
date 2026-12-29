@@ -1,8 +1,8 @@
 # Engineering Roadmap & Release Milestones
 
-The sections below record the original project milestones. The active 28-day development plan begins on 2026-11-13 and is tracked in [the current implementation plan](superpowers/plans/2026-11-13-four-week-explorer.md).
+The sections below record the original project milestones. The current development plan runs from 2026-12-15 through 2027-01-11 and is tracked in [the second four-week plan](superpowers/plans/2026-12-15-four-week-explorer.md).
 
-The original checklist describes features that were built, not evidence of a live payment. The playground and payment receipts are local demonstrations; the testnet suite performs read-only diagnostics and an offline signature roundtrip. Official directory entries are metadata, and live probing in official mode remains unavailable.
+The original checklist describes features that were built, not evidence of a live payment. The playground and payment receipts are local demonstrations; the testnet suite performs read-only diagnostics and an offline signature roundtrip. Official directory entries are metadata; live probing in official mode is disabled unless `OFFICIAL_PROBE_ALLOWED_ORIGINS` approves both the service and facilitator origins.
 
 ---
 

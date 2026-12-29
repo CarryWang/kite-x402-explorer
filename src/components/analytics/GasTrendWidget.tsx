@@ -16,12 +16,15 @@ interface GasTrendWidgetProps {
 export const GasTrendWidget: FC<GasTrendWidgetProps> = ({ dataPoints }) => {
   const points = dataPoints.filter((point) =>
     Number.isFinite(point.baseFeeGwei) && point.baseFeeGwei >= 0 &&
+    Number.isFinite(point.priorityFeeGwei) && point.priorityFeeGwei >= 0 &&
     Number.isFinite(point.latencyMs) && point.latencyMs >= 0
   ).slice(-24);
   const latest = points.at(-1);
-  const averageBaseFee = points.length
-    ? points.reduce((total, point) => total + point.baseFeeGwei, 0) / points.length
-    : 0;
+  let averageBaseFee = 0;
+  points.forEach((point, index) => {
+    // Update the mean incrementally so summing large finite fees cannot overflow.
+    averageBaseFee += (point.baseFeeGwei - averageBaseFee) / (index + 1);
+  });
   const latencies = points.map((point) => point.latencyMs).sort((a, b) => a - b);
   const p95Latency = latencies[Math.ceil(latencies.length * 0.95) - 1];
 

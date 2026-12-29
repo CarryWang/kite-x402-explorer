@@ -11,6 +11,9 @@ const ALLOWED_KEYS = ['query', 'headers', 'body'];
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const isStringRecord = (value: unknown): value is Record<string, string> =>
+  isPlainObject(value) && Object.values(value).every((entry) => typeof entry === 'string');
+
 /** The registry CI requires an example_request on every endpoint once a service is not a draft. */
 export const exampleRequestRequired = (status: ServiceStatus) => status !== 'draft';
 
@@ -22,7 +25,8 @@ export function formatExampleRequest(value: ExampleRequest | undefined): string 
 /**
  * Parses the builder's example_request text. Empty text removes the field.
  * Otherwise it must be a JSON object with only `query`, `headers` and `body`,
- * where `query` and `headers` are objects, the shape the registry schema accepts.
+ * where `query` and `headers` are objects mapping names to string values, as
+ * required by the manifest types and the generated request snippets.
  */
 export function parseExampleRequestInput(text: string): ExampleRequestParse {
   if (text.trim() === '') return { ok: true, value: undefined };
@@ -37,6 +41,7 @@ export function parseExampleRequestInput(text: string): ExampleRequestParse {
   if (unknown.length > 0) return { ok: false, error: `Only query, headers and body are allowed (found ${unknown.join(', ')})` };
   for (const key of ['query', 'headers'] as const) {
     if (key in parsed && !isPlainObject(parsed[key])) return { ok: false, error: `${key} must be an object` };
+    if (key in parsed && !isStringRecord(parsed[key])) return { ok: false, error: `${key} values must be strings` };
   }
   return { ok: true, value: parsed as ExampleRequest };
 }

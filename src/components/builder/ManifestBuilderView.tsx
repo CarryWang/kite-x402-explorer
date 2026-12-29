@@ -7,14 +7,15 @@ import type {
   HttpMethod,
   ServiceEndpoint,
 } from '../../types/service.js';
-import { validateServiceManifest, type ValidationResult } from '../../services/schema-validator.js';
+import { validateSubmission } from '../../lib/registry-submission.js';
+import type { ValidationResult } from '../../services/schema-validator.js';
 import { dumpManifestToYaml } from '../../services/manifest-loader.js';
 import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
 import { BaseUrlField } from './BaseUrlField.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
 import { ExampleRequestField } from './ExampleRequestField.js';
 import { LoadManifestPanel } from './LoadManifestPanel.js';
-import { exampleRequestRequired } from '../../lib/example-request.js';
+import { exampleRequestRequired, formatExampleRequest } from '../../lib/example-request.js';
 import { nextBuilderEndpointPath } from '../../lib/builder-endpoint-path.js';
 import {
   FileCode,
@@ -28,7 +29,7 @@ import {
   Play,
   Layers,
 } from 'lucide-react';
-import { useBuilderDraft } from '../../lib/builder-draft.js';
+import { draftSnapshot, useBuilderDraft } from '../../lib/builder-draft.js';
 
 /** Submit button that stays disabled until the manifest passes the official schema. */
 export const SubmitPrButton: React.FC<{
@@ -55,10 +56,33 @@ export const SubmitPrButton: React.FC<{
   );
 };
 
+/** Starts a service.yaml download without revoking the object URL before the transfer starts. */
+export function downloadManifestYaml(yamlContent: string): void {
+  const blob = new Blob([yamlContent], { type: 'text/yaml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'service.yaml';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Keep the object URL alive until the browser has begun reading the download.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 interface ManifestBuilderViewProps {
   onTestInPlayground: (manifest: ServiceManifest) => void;
   onAddToDirectory?: (manifest: ServiceManifest) => void;
 }
+
+const providerLabel: React.CSSProperties = {
+  display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600,
+};
+const providerControl: React.CSSProperties = {
+  width: '100%', padding: '0.5rem 0.75rem', background: 'var(--bg-secondary)',
+  border: '1px solid var(--border-glass)', borderRadius: 'var(--radius-md)',
+  color: 'var(--text-primary)', fontSize: '0.82rem',
+};
 
 const ALL_CATEGORIES: { id: ServiceCategory; label: string }[] = [
   { id: 'ai', label: 'AI & ML' },
@@ -190,7 +214,13 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   onTestInPlayground,
   onAddToDirectory,
 }) => {
-  const [formData, setFormData] = useBuilderDraft(TEMPLATES.ai.data);
+  const exampleEditors = React.useRef<(HTMLTextAreaElement | null)[]>([]);
+  const [formData, setFormData, preset, applyPreset] = useBuilderDraft(TEMPLATES.ai.data);
+  // Preserve separators and the caret while the manifest stores individual tags.
+  const [tagText, setTagText] = useState(() => formData.tags?.join(', ') ?? '');
+  // Keep unfinished JSON with its editor across deletions and path edits, outside service.yaml.
+  const [endpointKeys, setEndpointKeys] = useState(() => formData.endpoints.map((_, index) => index));
+  const nextEndpointKey = React.useRef(endpointKeys.length);
   const [isPrModalOpen, setIsPrModalOpen] = useState(false);
 
   // Convert current form data to YAML
@@ -204,32 +234,54 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   // Live schema validation
   const validationResult = useMemo(() => {
-    return validateServiceManifest(formData);
+    return validateSubmission(formData);
   }, [formData]);
 
   // 实例前缀让可见标签始终关联本表单字段；增删端点后不能指向另一行。
   const formId = React.useId();
 
+  // Unfinished JSON and tag separators can differ from the serialized manifest.
+  const draftEdited = () => tagText !== (preset.tags?.join(', ') ?? '') ||
+    draftSnapshot(formData) !== draftSnapshot(preset) ||
+    formData.endpoints.some((endpoint, index) => {
+      const editor = exampleEditors.current[index];
+      return editor && editor.value !== formatExampleRequest(endpoint.example_request);
+    });
+
+  // Tag text and endpoint row keys live outside the manifest and must follow a replaced draft.
+  const replaceDraft = (next: ServiceManifest) => {
+    setTagText(next.tags?.join(', ') ?? '');
+    setEndpointKeys(next.endpoints.map(() => nextEndpointKey.current++));
+    applyPreset(next);
+  };
+
   const handleApplyTemplate = (key: string) => {
-    if (TEMPLATES[key]) {
-      setFormData(JSON.parse(JSON.stringify(TEMPLATES[key].data)));
+    const template = TEMPLATES[key];
+    if (!template) return;
+    if (draftEdited() && !window.confirm(`Replace your draft with the "${template.label}" preset? Your current edits will be lost.`)) {
+      return;
     }
+    replaceDraft(template.data);
+  };
+
+  const handleLoadManifest = (manifest: ServiceManifest) => {
+    if (draftEdited() && !window.confirm(`Replace your draft with ${manifest.name} from service.yaml? Your current edits will be lost.`)) {
+      return false;
+    }
+    replaceDraft(manifest);
+    return true;
   };
 
   const handleDownloadYaml = () => {
-    const blob = new Blob([yamlContent], { type: 'text/yaml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'service.yaml';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadManifestYaml(yamlContent);
   };
 
   // Endpoint helpers
+  const pendingPathFocus = React.useRef<number | null>(null);
   const handleAddEndpoint = () => {
+    const key = nextEndpointKey.current++;
+    pendingPathFocus.current = key;
+    setEndpointKeys(keys => [...keys, key]);
     setFormData((prev) => {
       // 与实际追加使用同一份最新表单，避免按旧数量生成已占用路径。
       const newEp: ServiceEndpoint = {
@@ -244,6 +296,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
   const handleRemoveEndpoint = (index: number) => {
     if (formData.endpoints.length <= 1) return;
+    setEndpointKeys(keys => keys.filter((_, i) => i !== index));
     setFormData((prev) => ({
       ...prev,
       endpoints: prev.endpoints.filter((_, i) => i !== index),
@@ -273,6 +326,22 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
       updated[index] = value === undefined ? rest : { ...rest, example_request: value };
       return { ...prev, endpoints: updated };
     });
+  };
+
+  const handlePitfalls = (index: number, text: string) => {
+    const pitfalls = text.split('\n').map(line => line.trim()).filter(Boolean);
+    setFormData(prev => {
+      const endpoints = [...prev.endpoints];
+      const { pitfalls: _previous, ...rest } = endpoints[index];
+      endpoints[index] = pitfalls.length ? { ...rest, pitfalls } : rest;
+      return { ...prev, endpoints };
+    });
+  };
+
+  const handleTags = (text: string) => {
+    setTagText(text);
+    const tags = text.split(',').map(tag => tag.trim()).filter(Boolean);
+    setFormData(({ tags: _previous, ...rest }) => tags.length ? { ...rest, tags } : rest);
   };
 
   const handleToggleCategory = (cat: ServiceCategory) => {
@@ -349,7 +418,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
         </div>
       </div>
 
-      <LoadManifestPanel onLoad={setFormData} />
+      <LoadManifestPanel onLoad={handleLoadManifest} />
 
       {/* 布局规则仅作用于Builder；窄屏字段与工具按钮必须留在内容区内。 */}
       <div
@@ -486,6 +555,29 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                 })}
               </div>
             </div>
+
+            <div style={{ marginTop: '1rem' }}>
+              <label htmlFor={`${formId}-tags`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
+                Search tags
+              </label>
+              <input
+                id={`${formId}-tags`}
+                aria-describedby={`${formId}-tags-help`}
+                aria-invalid={validationResult.errors.some(error => error.path === '/tags' || error.path.startsWith('/tags/'))}
+                type="text"
+                value={tagText}
+                onChange={event => handleTags(event.target.value)}
+                placeholder="weather, sea-level"
+                style={{
+                  width: '100%', padding: '0.5rem 0.75rem', background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-glass)', borderRadius: 'var(--radius-sm)',
+                  color: 'var(--text-primary)', fontSize: '0.82rem',
+                }}
+              />
+              <small id={`${formId}-tags-help`} style={{ color: 'var(--text-muted)' }}>
+                Up to 10 comma-separated tags. Use 2–30 lowercase letters, digits or hyphens per tag.
+              </small>
+            </div>
           </div>
 
           {/* Card 2: Network & Settlement Economics */}
@@ -577,54 +669,88 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
-                <label htmlFor={`${formId}-maintainer`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
-                  MAINTAINER GITHUB USERNAME *
-                </label>
-                <input id={`${formId}-maintainer`}
-                  type="text"
+                <label htmlFor={`${formId}-maintainer`} style={providerLabel}>MAINTAINER GITHUB USERNAME *</label>
+                <input
+                  id={`${formId}-maintainer`}
                   value={formData.maintainer.github}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      maintainer: { ...formData.maintainer, github: e.target.value },
-                    })
-                  }
+                  onChange={(e) => setFormData({
+                    ...formData, maintainer: { ...formData.maintainer, github: e.target.value },
+                  })}
                   placeholder="gokite-ai"
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem 0.75rem',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.82rem',
-                  }}
+                  style={providerControl}
                 />
               </div>
-
               <div>
-                <label htmlFor={`${formId}-upstream`} style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontWeight: 600 }}>
-                  UPSTREAM API URL * (https://...)
-                </label>
-                <input id={`${formId}-upstream`}
-                  type="text"
-                  value={formData.upstream.url}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      upstream: { ...formData.upstream, url: e.target.value },
-                    })
-                  }
-                  placeholder="https://api.example.com"
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem 0.75rem',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-glass)',
-                    borderRadius: 'var(--radius-sm)',
-                    color: 'var(--text-primary)',
-                    fontSize: '0.82rem',
+                <label htmlFor={`${formId}-contact`} style={providerLabel}>MAINTAINER CONTACT EMAIL (optional)</label>
+                <input
+                  id={`${formId}-contact`}
+                  type="email"
+                  value={formData.maintainer.contact ?? ''}
+                  onChange={(e) => {
+                    const maintainer = { ...formData.maintainer };
+                    if (e.target.value) maintainer.contact = e.target.value;
+                    else delete maintainer.contact;
+                    setFormData({ ...formData, maintainer });
                   }}
+                  placeholder="team@example.org"
+                  style={providerControl}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-upstream-name`} style={providerLabel}>UPSTREAM NAME *</label>
+                <input
+                  id={`${formId}-upstream-name`}
+                  value={formData.upstream.name}
+                  onChange={(e) => setFormData({
+                    ...formData, upstream: { ...formData.upstream, name: e.target.value },
+                  })}
+                  style={providerControl}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-upstream`} style={providerLabel}>UPSTREAM API URL * (https://...)</label>
+                <input
+                  id={`${formId}-upstream`}
+                  value={formData.upstream.url}
+                  onChange={(e) => setFormData({
+                    ...formData, upstream: { ...formData.upstream, url: e.target.value },
+                  })}
+                  placeholder="https://api.example.com"
+                  style={providerControl}
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-requires-key`} style={providerLabel}>UPSTREAM REQUIRES API KEY</label>
+                <select
+                  id={`${formId}-requires-key`}
+                  value={formData.upstream.requires_api_key?.toString() ?? ''}
+                  onChange={(e) => {
+                    const upstream = { ...formData.upstream };
+                    if (e.target.value === '') delete upstream.requires_api_key;
+                    else upstream.requires_api_key = e.target.value === 'true';
+                    setFormData({ ...formData, upstream });
+                  }}
+                  style={providerControl}
+                >
+                  <option value="">Unspecified</option>
+                  <option value="true">Yes</option>
+                  <option value="false">No</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${formId}-terms`} style={providerLabel}>UPSTREAM TERMS URL (optional)</label>
+                <input
+                  id={`${formId}-terms`}
+                  type="url"
+                  value={formData.upstream.terms_url ?? ''}
+                  onChange={(e) => {
+                    const upstream = { ...formData.upstream };
+                    if (e.target.value) upstream.terms_url = e.target.value;
+                    else delete upstream.terms_url;
+                    setFormData({ ...formData, upstream });
+                  }}
+                  placeholder="https://example.org/terms"
+                  style={providerControl}
                 />
               </div>
             </div>
@@ -651,7 +777,7 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
               {formData.endpoints.map((ep, idx) => (
                 <div
                   className="builder-endpoint"
-                  key={idx}
+                  key={endpointKeys[idx]}
                   role="group"
                   aria-label={`Endpoint ${idx + 1}`}
                   style={{
@@ -684,6 +810,12 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                       </select>
 
                       <input aria-label="Endpoint path"
+                        ref={input => {
+                          if (!input || pendingPathFocus.current !== endpointKeys[idx]) return;
+                          pendingPathFocus.current = null;
+                          input.focus();
+                          input.select();
+                        }}
                         type="text"
                         value={ep.path}
                         onChange={(e) => handleUpdateEndpoint(idx, 'path', e.target.value)}
@@ -756,7 +888,27 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
                         padding: '4px 8px',
                       }}
                     />
+                    <label htmlFor={`${formId}-endpoint-${idx}-pitfalls`} style={providerLabel}>
+                      Endpoint pitfalls
+                    </label>
+                    <textarea
+                      id={`${formId}-endpoint-${idx}-pitfalls`}
+                      aria-describedby={`${formId}-endpoint-${idx}-pitfalls-help`}
+                      defaultValue={ep.pitfalls?.join('\n') ?? ''}
+                      onChange={event => handlePitfalls(idx, event.target.value)}
+                      rows={2}
+                      style={{
+                        width: '100%', resize: 'vertical', background: 'var(--bg-card)',
+                        border: '1px solid var(--border-glass)', color: 'var(--text-primary)',
+                        fontSize: '0.78rem', borderRadius: 'var(--radius-sm)', padding: '4px 8px',
+                      }}
+                    />
+                    <small id={`${formId}-endpoint-${idx}-pitfalls-help`} style={{ color: 'var(--text-muted)' }}>
+                      Optional. One per line, up to 200 characters each.
+                    </small>
                     <ExampleRequestField
+                      editorRef={editor => { exampleEditors.current[idx] = editor; }}
+                      draftKey={ep}
                       value={ep.example_request}
                       required={exampleRequestRequired(formData.status)}
                       onChange={(value) => handleUpdateExampleRequest(idx, value)}

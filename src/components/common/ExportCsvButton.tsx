@@ -4,7 +4,8 @@ export type CsvRow = Record<string, unknown>;
 
 const encodeCell = (value: unknown): string => {
   const raw = value == null ? '' : String(value);
-  const safe = typeof value === 'string' && (/^\s*[=+\-@]/.test(raw) || /^[\t\r\n]/.test(raw)) ? `'${raw}` : raw;
+  const isNumeric = typeof value === 'number' || typeof value === 'bigint';
+  const safe = !isNumeric && (/^\s*[=+\-@]/.test(raw) || /^[\t\r\n]/.test(raw)) ? `'${raw}` : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 };
 
@@ -14,7 +15,11 @@ export const buildCsv = (rows: readonly CsvRow[]): string => {
   const headers = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   return [
     headers.map(encodeCell).join(','),
-    ...rows.map((row) => headers.map((key) => encodeCell(row[key])).join(',')),
+    ...rows.map((row) =>
+      headers
+        .map((key) => encodeCell(Object.prototype.hasOwnProperty.call(row, key) ? row[key] : undefined))
+        .join(','),
+    ),
   ].join('\r\n');
 };
 

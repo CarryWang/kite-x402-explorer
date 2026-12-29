@@ -21,6 +21,7 @@ export interface StreamChannelState {
   recipient: `0x${string}`;
   currentNonce: number;
   totalCumulativeWei: bigint;
+  settledCumulativeWei: bigint;
   maxChannelCapacityWei: bigint;
   settlementThresholdWei: bigint;
   lastSettledAt: number;
@@ -43,12 +44,15 @@ export function openStreamChannel(
   payer: `0x${string}`,
   recipient: `0x${string}`,
   capacityWei: bigint,
-  thresholdWei: bigint = capacityWei / 2n
+  thresholdWei?: bigint
 ): StreamChannelState {
   if (capacityWei <= 0n) {
     throw new Error('Channel capacity must be positive');
   }
-  if (thresholdWei <= 0n || thresholdWei > capacityWei) {
+  // 1 单位容量时 capacityWei / 2n 会截断为 0，默认阈值至少为 1 才可触发结算。
+  const defaultThresholdWei = capacityWei / 2n > 0n ? capacityWei / 2n : 1n;
+  const threshold = thresholdWei ?? defaultThresholdWei;
+  if (threshold <= 0n || threshold > capacityWei) {
     throw new Error('Settlement threshold must be positive and within channel capacity');
   }
   return {
@@ -57,8 +61,9 @@ export function openStreamChannel(
     recipient,
     currentNonce: 0,
     totalCumulativeWei: 0n,
+    settledCumulativeWei: 0n,
     maxChannelCapacityWei: capacityWei,
-    settlementThresholdWei: thresholdWei,
+    settlementThresholdWei: threshold,
     lastSettledAt: Date.now(),
     isOpen: true,
   };
@@ -106,12 +111,30 @@ export function allocateStreamTicket(
   return { channel: updatedChannel, ticket };
 }
 
+function hasValidChannelAccounting(channel: StreamChannelState): boolean {
+  return (
+    channel.maxChannelCapacityWei > 0n &&
+    channel.settlementThresholdWei > 0n &&
+    channel.settlementThresholdWei <= channel.maxChannelCapacityWei &&
+    channel.settledCumulativeWei >= 0n &&
+    channel.totalCumulativeWei >= channel.settledCumulativeWei &&
+    channel.totalCumulativeWei <= channel.maxChannelCapacityWei
+  );
+}
+
 /**
  * Checks whether the stream channel has reached its checkpoint settlement criteria.
  */
 export function shouldTriggerCheckpoint(channel: StreamChannelState): boolean {
-  if (!channel.isOpen) return false;
-  return channel.totalCumulativeWei >= channel.settlementThresholdWei;
+  if (!channel.isOpen || !hasValidChannelAccounting(channel)) return false;
+  // 只有存在未结算累计额且达到阈值（或已触达通道总容量上限）时才触发下一次 checkpoint，
+  // 避免已结算金额反复触发，同时防止剩余容量低于阈值时尾款被卡死。
+  const unsettledWei = channel.totalCumulativeWei - channel.settledCumulativeWei;
+  if (unsettledWei <= 0n) return false;
+  return (
+    unsettledWei >= channel.settlementThresholdWei ||
+    channel.totalCumulativeWei >= channel.maxChannelCapacityWei
+  );
 }
 
 /**
@@ -123,6 +146,12 @@ export function closeOrSettleChannel(
 ): { channel: StreamChannelState; settlement: CheckpointSettlement } {
   // 完全关闭是终态，不能通过默认 checkpoint 参数重新打开同一通道。
   if (!channel.isOpen) throw new Error('Cannot settle a closed stream channel');
+  if (!hasValidChannelAccounting(channel)) {
+    throw new Error('Invalid stream channel accounting state');
+  }
+  if (!isFullClose && !shouldTriggerCheckpoint(channel)) {
+    throw new Error('Stream channel has not reached checkpoint settlement criteria');
+  }
   const reason: CheckpointSettlement['settlementTriggerReason'] = isFullClose
     ? 'channel_close'
     : channel.totalCumulativeWei >= channel.maxChannelCapacityWei
@@ -139,7 +168,9 @@ export function closeOrSettleChannel(
 
   const updatedChannel: StreamChannelState = {
     ...channel,
-    totalCumulativeWei: isFullClose ? 0n : 0n,
+    // 结算不重置 lifetime 累计额：后续 ticket 的 cumulativeWei 保持单调，
+    // 且整个通道生命周期内的总支出仍受 maxChannelCapacityWei 限制。
+    settledCumulativeWei: channel.totalCumulativeWei,
     lastSettledAt: Date.now(),
     isOpen: !isFullClose,
   };

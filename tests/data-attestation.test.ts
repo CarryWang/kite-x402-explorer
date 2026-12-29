@@ -127,6 +127,35 @@ test('attestation rejection on invalid record count or quality score', () => {
   assert.equal(evaluateDataAttestation(outOfRangeScore).isValid, false);
 });
 
+test('dispute eligibility stops at the 90% score cutoff regardless of tier', () => {
+  const record = (qualityScoreBps: number): DataAttestationRecord => ({
+    datasetId: 'ds_dispute_cutoff',
+    provider: mockProvider,
+    contentMerkleRoot: mockRoot,
+    recordCount: 2000,
+    qualityScoreBps,
+    schemaVersion: '1.0.0',
+    timestamp: Date.now(),
+    attestationNonce: mockNonce,
+  });
+
+  for (const [score, tier, eligible] of [
+    [2999, 'unverified', true],
+    [3000, 'bronze', true],
+    [6000, 'silver', true],
+    [8000, 'gold', true],
+    [8999, 'gold', true],
+    [9000, 'gold', false],
+    [9499, 'gold', false],
+    [9500, 'sovereign', false],
+  ] as const) {
+    const result = evaluateDataAttestation(record(score), 500_000_000_000_000n, () => true);
+    assert.equal(result.isValid, true);
+    assert.equal(result.qualityTier, tier, String(score));
+    assert.equal(result.isEligibleForDispute, eligible, String(score));
+  }
+});
+
 test('Merkle inclusion proof verification succeeds with valid path', () => {
   const leaf1 = '0x1111111111111111111111111111111111111111111111111111111111111111' as Hex;
   const leaf2 = '0x2222222222222222222222222222222222222222222222222222222222222222' as Hex;

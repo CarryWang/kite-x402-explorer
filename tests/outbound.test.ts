@@ -35,8 +35,11 @@ function transport(status: number, chunks: string[], stalled = false) {
 test('only configured HTTPS origins and public DNS addresses are accepted', async () => {
   for(const raw of ['http://service.example','https://evil.example','https://user:pass@service.example'])
     assert.throws(() => validateTarget(raw,[origin]));
-  for(const ip of ['127.0.0.1','10.0.0.1','169.254.169.254','100.64.0.1','::1','::ffff:127.0.0.1','2001:db8::1']) assert.equal(isPublicAddress(ip),false,ip);
+  for(const ip of ['127.0.0.1','10.0.0.1','169.254.169.254','100.64.0.1','::1','::ffff:127.0.0.1','2001:db8::1',
+    '2001::4136:e378:8000:63bf:3fff:fdd2','2002:7f00:1::1','3fff::1']) assert.equal(isPublicAddress(ip),false,ip);
   assert.equal(isPublicAddress('93.184.216.34'),true);
+  assert.equal(isPublicAddress('2001:4860:4860::8888'),true);
+  assert.equal(isPublicAddress('2606:4700:4700::1111'),true);
   const mock=transport(200,['ok']);
   await assert.rejects(requestPublic(origin,{allowedOrigins:[origin],request:mock.request,
     resolve:(async () => [{address:'127.0.0.1',family:4}]) as unknown as typeof lookup}));

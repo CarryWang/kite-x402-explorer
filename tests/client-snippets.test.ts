@@ -245,9 +245,29 @@ test('client snippets omit the query delimiter for an empty map', () => {
   }
 });
 
+test('Rust target URL uses Rust string escapes for control characters', () => {
+  // JSON.stringify emits \u0008, which Rust rejects; rustString emits \u{8}.
+  const ep = endpoint({ path: '/v1/demo\u0008\u0001' });
+  const code = buildRustSnippet(service(), ep);
+  const literal = code.match(/let target = (".*");/)?.[1];
+  assert.ok(literal, 'Rust target literal is present');
+  assert.equal(decodeRustString(literal), 'https://demo.sandbox.gokite.ai/v1/demo\u0008\u0001');
+  assert.doesNotMatch(literal, /\\u[0-9a-fA-F]{4}|\\b|\\f/, 'Rust literals cannot use JSON-only escapes');
+});
+
 test('snippet context keeps blank and reserved-character query values', () => {
   const { queryParams } = snippetContext(service(), endpoint({
     example_request: { query: { blank: '', search: 'a+b & 中文' } },
   }));
   assert.equal(queryParams, '?blank=&search=a%2Bb+%26+%E4%B8%AD%E6%96%87');
+});
+
+test('Rust adds the JSON Accept default only when the example omits Accept', () => {
+  for (const [name, value] of [['Accept', 'text/plain'], ['aCcEpT', 'text/csv'], ['accept', '']]) {
+    const ep = endpoint({ example_request: { headers: { [name]: value } } });
+    const code = buildRustSnippet(service(), ep);
+    assert.ok(code.includes(`.header("${name}", "${value}")`));
+    assert.doesNotMatch(code, /reqwest::header::ACCEPT/);
+  }
+  assert.match(buildRustSnippet(service(), endpoint()), /\.header\(reqwest::header::ACCEPT, "application\/json"\)/);
 });

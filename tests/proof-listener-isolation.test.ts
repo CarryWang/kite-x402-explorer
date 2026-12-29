@@ -71,3 +71,20 @@ test('JSON-compatible extra properties and clear/unsubscribe retain their behavi
   saveProof(proof());
   assert.equal(calls, 2);
 });
+
+test('an unsubscribed listener is never invoked while other listeners keep receiving updates', () => {
+  storage();
+  let removedCalls = 0;
+  let remaining: PaymentProofRecord[] = [];
+  const offRemoved = subscribeToProofs(() => { removedCalls++; });
+  const offRemaining = subscribeToProofs(records => { remaining = records; });
+  try {
+    offRemoved();
+    saveProof(proof());
+    assert.equal(removedCalls, 0);
+    assert.deepEqual(remaining, [proof()]);
+    clearAllProofs();
+    assert.equal(removedCalls, 0);
+    assert.deepEqual(remaining, []);
+  } finally { offRemoved(); offRemaining(); }
+});

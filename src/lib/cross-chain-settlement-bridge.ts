@@ -33,6 +33,13 @@ export const KITE_TESTNET_CHAIN_ID = 2368;
 export const DEFAULT_BRIDGE_FEE_BPS = 15; // 0.15% bridge fee
 export const BPS_DENOMINATOR = 10_000;
 
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+const ZERO_TX_HASH_PATTERN = /^0x0{64}$/i;
+
+function isValidNonZeroAddress(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && isAddress(value) && !ZERO_ADDRESS_PATTERN.test(value);
+}
+
 /**
  * Derives a deterministic unique ID for a cross-chain settlement intent.
  */
@@ -102,10 +109,10 @@ export function createBridgeIntent(params: {
   ttlSeconds?: number;
   timestamp?: number;
 }): CrossChainBridgeIntent {
-  if (!isAddress(params.sourceToken)) {
+  if (!isValidNonZeroAddress(params.sourceToken)) {
     throw new Error(`Invalid source token address: ${params.sourceToken}`);
   }
-  if (!isAddress(params.destinationRecipient)) {
+  if (!isValidNonZeroAddress(params.destinationRecipient)) {
     throw new Error(`Invalid recipient address: ${params.destinationRecipient}`);
   }
   if (params.sourceAmountWei <= 0n) {
@@ -114,9 +121,18 @@ export function createBridgeIntent(params: {
 
   const destinationChainId = params.destinationChainId ?? KITE_TESTNET_CHAIN_ID;
   const createdAt = params.timestamp ?? Date.now();
+  if (!Number.isSafeInteger(createdAt) || createdAt < 0) {
+    throw new Error('Invalid bridge intent timestamp');
+  }
   const nonce = params.nonce ?? BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`);
   const ttl = params.ttlSeconds ?? 1800; // 30 minutes
+  if (!Number.isSafeInteger(ttl) || ttl <= 0) {
+    throw new Error('Bridge intent TTL must be a positive safe integer');
+  }
   const expiryTimestamp = createdAt + ttl * 1000;
+  if (!Number.isSafeInteger(expiryTimestamp)) {
+    throw new Error('Invalid bridge intent expiry timestamp');
+  }
 
   const quote = calculateBridgeRouteQuote({
     sourceChainId: params.sourceChainId,
@@ -177,21 +193,27 @@ export function attestBridgeFulfillment(
   if (intent.status !== 'pending') {
     throw new Error(`Cannot attest intent in state: ${intent.status}`);
   }
-  if (!isAddress(params.relayerAddress)) {
+  if (!isValidNonZeroAddress(params.relayerAddress)) {
     throw new Error(`Invalid relayer address: ${params.relayerAddress}`);
   }
 
   const now = params.timestamp ?? Date.now();
+  if (!Number.isSafeInteger(now) || now < 0) {
+    throw new Error('Invalid bridge attestation timestamp');
+  }
   if (now > intent.expiryTimestamp) {
     return {
       ...intent,
       status: 'expired',
     };
   }
-  if (params.destinationChainId !== intent.destinationChainId || params.destinationRecipient?.toLowerCase() !== intent.destinationRecipient.toLowerCase() || params.destinationAmountWei === undefined || params.destinationAmountWei < intent.minDestinationAmountWei || !/^0x[0-9a-fA-F]{64}$/.test(params.destinationTxHash)) {
+  const destinationTxHashValid = typeof params.destinationTxHash === 'string' &&
+    /^0x[0-9a-fA-F]{64}$/.test(params.destinationTxHash) &&
+    !ZERO_TX_HASH_PATTERN.test(params.destinationTxHash);
+  if (params.destinationChainId !== intent.destinationChainId || params.destinationRecipient?.toLowerCase() !== intent.destinationRecipient.toLowerCase() || typeof params.destinationAmountWei !== 'bigint' || params.destinationAmountWei < intent.minDestinationAmountWei || !destinationTxHashValid) {
     throw new Error('Destination proof does not match bridge intent');
   }
-  if (!verifyFulfillment?.({ ...intent }, { ...params })) {
+  if (verifyFulfillment?.({ ...intent }, { ...params }) !== true) {
     throw new Error('Verified cross-chain fulfillment proof required');
   }
 
