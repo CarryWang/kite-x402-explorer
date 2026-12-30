@@ -14,7 +14,7 @@ function renderCliScript(): string {
   }));
   const script = html.match(/<pre[^>]*>((?:(?!<\/pre>).)*gh repo fork(?:(?!<\/pre>).)*)<\/pre>/s)?.[1];
   assert.ok(script, 'CLI script must render');
-  return script;
+  return script.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, '&');
 }
 
 test('CLI script forks the registry instead of pushing to the official repository', () => {
@@ -25,13 +25,13 @@ test('CLI script forks the registry instead of pushing to the official repositor
 
 test('CLI script branches from upstream main, pushes to the fork, then opens the PR upstream', () => {
   const script = renderCliScript();
-  const branch = `add-service-${manifest.name}`;
   const steps = [
     'gh repo fork gokite-ai/kite-x402-services --clone',
     'git fetch upstream',
-    `git checkout -b ${branch} upstream/main`,
-    `git push -u origin ${branch}`,
-    'gh pr create --repo gokite-ai/kite-x402-services --base main',
+    `branch="$change-service-${manifest.name}-`,
+    'git checkout -b "$branch" upstream/main',
+    'git push -u origin "$branch"',
+    'gh pr create --repo gokite-ai/kite-x402-services --base main --head "$branch"',
   ];
   const positions = steps.map((step) => script.indexOf(step));
   for (const [i, position] of positions.entries()) {
