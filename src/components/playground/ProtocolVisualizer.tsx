@@ -53,7 +53,9 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
   latencyBreakdown,
 }) => {
   const chainConfig = KITE_CHAINS[network] || KITE_CHAINS['eip155:2368'];
-  const isSettled = responseStatus !== null && responseStatus >= 200 && responseStatus < 300 && Boolean(txHash);
+  // HTTP 状态决定响应颜色，交易标识仍单独决定是否显示结算结果。
+  const hasSuccessfulResponse = responseStatus !== null && responseStatus >= 200 && responseStatus < 300;
+  const isSettled = hasSuccessfulResponse && Boolean(txHash);
   const [copied, setCopied] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -218,12 +220,12 @@ export const ProtocolVisualizer: React.FC<ProtocolVisualizerProps> = ({
             </span>
             {isSettled && <CheckCircle2 size={14} color="var(--accent-emerald)" />}
           </div>
-          <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '0.25rem' }}>Upstream 200 OK</div>
+          <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '0.25rem' }}>HTTP Response</div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            {responseStatus ? (
-              <span style={{ color: responseStatus === 200 ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
+            {responseStatus !== null ? (
+              <span style={{ color: hasSuccessfulResponse ? 'var(--accent-emerald)' : 'var(--accent-rose)' }}>
                 Status {responseStatus}
-                {latencyBreakdown?.totalMs && ` (${latencyBreakdown.totalMs}ms)`}
+                {latencyBreakdown?.totalMs !== undefined ? ` (${latencyBreakdown.totalMs}ms)` : null}
               </span>
             ) : (
               'Pending result'
