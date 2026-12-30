@@ -63,6 +63,7 @@ probing. This list is separate from the general relay allowlist.
 4. **Local Proof Logs & Receipt Export**:
    - The browser keeps up to 100 receipts with payment metadata, status, nonce and validity times. Saving or importing a receipt discards signed authorizations, signature components, raw challenges and response bodies.
    - Proof details, clipboard copies and JSON or CSV exports omit the signed header and signature components. The demo sends the header only to its local mock route. Browser network tools can still show the request.
+   - **Payment statistics** follows the current filters. Reported settlement and simulation success rates use separate attempt counts, including failures, expirations and aborts. Only successful receipts contribute to totals by network and token contract. Unknown contracts use base units. Each receipt counts once, with no on-chain verification or transaction deduplication.
    - Search proof logs by service, endpoint, transaction hash, payer or payee address, or full receipt ID. Address fragments are supported. Search ignores letter case and surrounding whitespace.
    - Filter receipts by local calendar date. Today, Last 7 days and Last 30 days include today. Custom ranges include both dates and allow either boundary to be left blank. Choose All dates to clear the date filter.
    - Choose **Reset proof filters** to clear search, status and date settings together and return focus to search. Stored receipts stay unchanged.
