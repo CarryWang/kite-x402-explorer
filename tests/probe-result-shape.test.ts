@@ -29,3 +29,15 @@ test('probe results require a non-blank service name and observed endpoint', () 
     assert.equal(isProbeResult({ ...observed, endpoint }), false, JSON.stringify(endpoint));
   }
 });
+
+test('observed probe results reject blank network and asset identifiers', () => {
+  for (const field of ['network', 'asset'] as const) {
+    for (const value of ['', '   ', '\t\n']) {
+      assert.equal(
+        isProbeResult({ ...observed, [field]: value }),
+        false,
+        `${field}=${JSON.stringify(value)}`,
+      );
+    }
+  }
+});
