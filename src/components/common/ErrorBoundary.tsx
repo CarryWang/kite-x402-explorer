@@ -7,7 +7,22 @@ interface Props {
 
 interface State {
   hasError: boolean;
-  error: Error | null;
+  error: unknown;
+}
+
+/** React can rethrow any value, not only Error instances. */
+export function boundaryErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  if (typeof error === 'string') return error;
+  try {
+    return JSON.stringify(error) ?? String(error);
+  } catch {
+    try {
+      return String(error);
+    } catch {
+      return 'Unknown error';
+    }
+  }
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -16,11 +31,11 @@ export class ErrorBoundary extends Component<Props, State> {
     error: null,
   };
 
-  public static getDerivedStateFromError(error: Error): State {
+  public static getDerivedStateFromError(error: unknown): State {
     return { hasError: true, error };
   }
 
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+  public componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
     console.error('Uncaught error in Kite x402 Explorer:', error, errorInfo);
   }
 
@@ -58,21 +73,19 @@ export class ErrorBoundary extends Component<Props, State> {
             <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.5rem', lineHeight: 1.6 }}>
               An unexpected error occurred while rendering the service view. This has been logged for diagnosis.
             </p>
-            {this.state.error && (
-              <pre
-                className="code-block"
-                style={{
-                  textAlign: 'left',
-                  fontSize: '0.78rem',
-                  marginBottom: '1.5rem',
-                  color: 'var(--accent-rose)',
-                  maxHeight: '160px',
-                  overflowY: 'auto',
-                }}
-              >
-                {this.state.error.message}
-              </pre>
-            )}
+            <pre
+              className="code-block"
+              style={{
+                textAlign: 'left',
+                fontSize: '0.78rem',
+                marginBottom: '1.5rem',
+                color: 'var(--accent-rose)',
+                maxHeight: '160px',
+                overflowY: 'auto',
+              }}
+            >
+              {boundaryErrorMessage(this.state.error)}
+            </pre>
             <button className="btn btn-primary" onClick={this.handleReset} style={{ margin: '0 auto' }}>
               <RotateCcw size={14} /> Reload Interface
             </button>
