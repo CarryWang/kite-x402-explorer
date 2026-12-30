@@ -41,6 +41,10 @@ current official snapshot and sends GET requests to the service's `/healthz`
 and the facilitator's `/v2/supported`. A missing or stale snapshot prevents
 probing. This list is separate from the general relay allowlist.
 
+Proof Log record detail buttons identify their service and endpoint, expose
+expanded/collapsed state, and identify the current detail panel while expanded.
+See the [actual-App disclosure regression](tests/browser/proof-record-details.md).
+
 ### Key Capabilities
 
 1. **Service Directory & Inspection**:
