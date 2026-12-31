@@ -16,8 +16,11 @@ test('snippet copy retains focus and ignores repeated activation during a write'
   const copy = page.getByTitle('Copy snippet');
   await copy.press('Enter');
   await expect(copy).toContainText('Copying');
-  await expect(copy).toBeFocused();
+  // Natively disabled while pending (not just aria-disabled), so neither
+  // keyboard nor pointer activation can start a second clipboard write.
   await expect(copy).toBeDisabled();
+  await expect(copy).not.toHaveAttribute('aria-disabled', 'true');
+  await copy.click({ force: true });
   await page.keyboard.press('Space');
   await expect(page.locator('html')).toHaveAttribute('data-writes', '1');
   await page.evaluate(() => window.dispatchEvent(new Event('finish-copy')));

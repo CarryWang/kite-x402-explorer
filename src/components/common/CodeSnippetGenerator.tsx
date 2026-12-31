@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ServiceManifest, ServiceEndpoint } from '../../types/service.js';
 import { generateCurlSnippet } from '../../lib/curl-snippet.js';
 import { buildStreamChannelSnippet } from '../../lib/stream-channel-snippet.js';
@@ -68,6 +68,8 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   // 仅向辅助技术声明当前示例语言；不改变代码生成、布局或复制状态。
   const [activeTab, setActiveTab] = useState<LangTab>('curl');
   const [copyResult, setCopyResult] = useState<{ text: string; status: 'pending' | 'copied' | 'failed' }>();
+  const copyButtonRef = useRef<HTMLButtonElement>(null);
+  const copyHadFocusRef = useRef(false);
 
   useEffect(() => {
     if (copyResult?.status !== 'copied') return;
@@ -80,6 +82,8 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
 
   const handleCopy = async (text: string) => {
     if (copyResult?.status === 'pending') return;
+    // Native disabled drops focus while pending; remember to restore it.
+    copyHadFocusRef.current = document.activeElement === copyButtonRef.current;
     setCopyResult({ text, status: 'pending' });
     try {
       await navigator.clipboard.writeText(text);
@@ -138,6 +142,13 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
   const copyStatus = copyResult?.status === 'pending' || copyResult?.text === activeCode
     ? copyResult.status
     : 'idle';
+
+  useEffect(() => {
+    if (copyStatus !== 'pending' && copyHadFocusRef.current) {
+      copyHadFocusRef.current = false;
+      copyButtonRef.current?.focus();
+    }
+  }, [copyStatus]);
 
   return (
     <div style={{ marginTop: '1rem' }}>
@@ -326,8 +337,9 @@ export const CodeSnippetGenerator: React.FC<CodeSnippetGeneratorProps> = ({
         </pre>
         <button
           type="button"
+          ref={copyButtonRef}
           onClick={() => handleCopy(activeCode)}
-          aria-disabled={copyStatus === 'pending'}
+          disabled={copyStatus === 'pending'}
           style={{
             position: 'absolute',
             top: '8px',
