@@ -190,6 +190,10 @@ export class AgentSLAOracle {
     penaltyId: string,
     rebateAmountKite: number
   ): SLARefundVoucher {
+    // 空白或非字符串收款方无法兑付，也会永久占用该罚没记录的赔付池额度。
+    if (typeof recipientCaller !== 'string' || recipientCaller.trim() === '') {
+      throw new Error('Refund recipient must be a non-empty string');
+    }
     const penalty = this.penalties.find((entry) => entry.penaltyId === penaltyId);
     const allocated = this.allocatedRefunds.get(penaltyId) ?? 0;
     // 签发即占用赔付池；兑换只改变凭券状态，不能重新释放已经承诺给调用方的额度。
