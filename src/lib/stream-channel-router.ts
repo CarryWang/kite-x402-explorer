@@ -36,6 +36,10 @@ export interface CheckpointSettlement {
   timestamp: string;
 }
 
+function isValidChannelParty(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value) && !/^0x0{40}$/i.test(value);
+}
+
 /**
  * Initializes a new high-frequency streaming micropayment channel.
  */
@@ -60,6 +64,15 @@ export function openStreamChannel(
   const threshold = thresholdWei ?? defaultThresholdWei;
   if (threshold <= 0n || threshold > capacityWei) {
     throw new Error('Settlement threshold must be positive and within channel capacity');
+  }
+  if (typeof channelId !== 'string' || channelId.trim() === '') {
+    throw new Error('Channel ID must be a non-empty string');
+  }
+  if (!isValidChannelParty(payer) || !isValidChannelParty(recipient)) {
+    throw new Error('Channel payer and recipient must be valid nonzero EVM addresses');
+  }
+  if (payer.toLowerCase() === recipient.toLowerCase()) {
+    throw new Error('Channel payer and recipient must be different addresses');
   }
   return {
     channelId,
