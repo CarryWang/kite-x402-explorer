@@ -81,8 +81,9 @@ export function calculateInsurancePremium(params: {
   insuredAmountWei: bigint;
   providerReputationScore?: number; // 0 to 1000 (default 500)
 }): bigint {
-  if (params.insuredAmountWei <= 0n) {
-    throw new Error('Insured amount must be positive');
+  if (!params || typeof params !== 'object' ||
+      typeof params.insuredAmountWei !== 'bigint' || params.insuredAmountWei <= 0n) {
+    throw new Error('Insured amount must be a positive bigint');
   }
 
   const suppliedScore = params.providerReputationScore ?? 500;
