@@ -484,7 +484,7 @@ export const INITIAL_SERVICES: ServiceManifest[] = [
         price_usd: '0.02',
         example_request: {
           body: {
-            tx_hash: '0x5b38da6a701c568545dcfcb03fcb875f56beddc4',
+            tx_hash: '0x5b38da6a701c568545dcfcb03fcb875f56beddc4875f56beddc4875f56beddc4',
             reason: 'invalid_output_hash',
             bond_wei: '100000000000000000',
             evidence_uri: 'ipfs://QmXoypizjW3WknFiJnKLwHCnL72vedxjQkDDP1mXWo6uco',
