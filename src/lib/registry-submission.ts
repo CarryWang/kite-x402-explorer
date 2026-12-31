@@ -5,6 +5,14 @@ function cell(value: string): string {
   return value.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
 }
 
+/** Wraps text in a Markdown inline code span that stays valid when it contains backticks. */
+function codeSpan(value: string): string {
+  const text = cell(value);
+  const fence = text.includes('`') ? '``' : '`';
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
 /**
  * Starter README for services/<name>/README.md.
  *
@@ -31,7 +39,7 @@ export function buildServiceReadme(manifest: ServiceManifest): string {
     '| Method | Path | Price (USD) | Summary |',
     '|---|---|---|---|',
     ...manifest.endpoints.map((endpoint) =>
-      `| ${endpoint.method} | \`${cell(endpoint.path)}\` | ${cell(endpoint.price_usd)} | ${cell(endpoint.summary)} |`),
+      `| ${endpoint.method} | ${codeSpan(endpoint.path)} | ${cell(endpoint.price_usd)} | ${cell(endpoint.summary)} |`),
   ];
   if (manifest.base_url && manifest.endpoints.length > 0) {
     lines.push(
