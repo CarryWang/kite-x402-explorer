@@ -73,6 +73,13 @@ function isTimestamp(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+function normalizeProvider(provider: unknown): string {
+  if (typeof provider !== 'string' || provider.trim().length === 0) {
+    throw new Error('Provider cannot be empty');
+  }
+  return provider.trim().toLowerCase();
+}
+
 /** Keeps discounted prices finite for large valid base prices; divide before multiplying. */
 function discountedPrice(basePriceUsd: number, discountBps: number): number {
   const raw = basePriceUsd * ((10000 - discountBps) / 10000);
@@ -94,6 +101,9 @@ export class SemanticCacheOracle {
    * Normalizes prompt text and computes a deterministic SHA-256 hash.
    */
   public static hashPrompt(prompt: string): string {
+    if (typeof prompt !== 'string' || prompt.trim().length === 0) {
+      throw new Error('Prompt cannot be empty');
+    }
     const normalized = prompt.trim().toLowerCase().replace(/\s+/g, ' ');
     return crypto.createHash('sha256').update(normalized, 'utf8').digest('hex');
   }
@@ -102,6 +112,9 @@ export class SemanticCacheOracle {
    * Computes a deterministic SHA-256 digest of response payload.
    */
   public static digestPayload(payload: string): string {
+    if (typeof payload !== 'string') {
+      throw new Error('Response payload must be a string');
+    }
     return crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
   }
 
@@ -109,9 +122,16 @@ export class SemanticCacheOracle {
    * Registers a prompt response into the semantic cache.
    */
   public register(params: CacheRegisterParams): CacheEntry {
-    if (!params.prompt || params.prompt.trim().length === 0) {
+    if (!params || typeof params !== 'object' || Array.isArray(params)) {
+      throw new Error('Cache registration parameters must be an object');
+    }
+    if (typeof params.prompt !== 'string' || params.prompt.trim().length === 0) {
       throw new Error('Prompt cannot be empty');
     }
+    if (params.topic !== undefined && typeof params.topic !== 'string') {
+      throw new Error('Topic must be a string');
+    }
+    const provider = normalizeProvider(params.provider);
     if (!Number.isFinite(params.basePriceUsd) || params.basePriceUsd <= 0) {
       throw new Error('Base price must be greater than zero');
     }
@@ -136,7 +156,6 @@ export class SemanticCacheOracle {
     const now = Math.floor(Date.now() / 1000);
     const expiresAt = now + ttl;
     if (!isTimestamp(now) || !isTimestamp(expiresAt)) throw new Error('Invalid cache expiry timestamp');
-    const provider = params.provider.toLowerCase();
     const cacheKey = crypto
       .createHash('sha256')
       .update(`${provider}:${promptHash}`)
@@ -146,7 +165,7 @@ export class SemanticCacheOracle {
       cacheKey,
       generationId: crypto.randomUUID(),
       promptHash,
-      topic: params.topic || 'general',
+      topic: params.topic && params.topic.trim().length > 0 ? params.topic.trim() : 'general',
       responsePayload: params.responsePayload,
       responseDigest,
       provider,
@@ -172,11 +191,12 @@ export class SemanticCacheOracle {
   ): CacheLookupResult {
     // 无效时钟会绕过到期比较，必须在命中统计和缓存状态变化之前拒绝。
     if (!isTimestamp(now)) throw new Error('Invalid cache lookup clock');
-    this.totalLookups++;
     const promptHash = SemanticCacheOracle.hashPrompt(prompt);
+    const normalizedProvider = normalizeProvider(provider);
+    this.totalLookups++;
     const cacheKey = crypto
       .createHash('sha256')
-      .update(`${provider.toLowerCase()}:${promptHash}`)
+      .update(`${normalizedProvider}:${promptHash}`)
       .digest('hex');
 
     const entry = this.entries.get(cacheKey);
@@ -283,14 +303,17 @@ export class SemanticCacheOracle {
    * Invalidates a specific cache entry.
    */
   public invalidate(cacheKey: string): boolean {
-    return this.entries.delete(cacheKey);
+    if (typeof cacheKey !== 'string' || cacheKey.trim().length === 0) {
+      return false;
+    }
+    return this.entries.delete(cacheKey.trim().toLowerCase());
   }
 
   /**
    * Invalidates all cache entries for a specific provider.
    */
   public invalidateByProvider(provider: string): number {
-    const p = provider.toLowerCase();
+    const p = normalizeProvider(provider);
     let count = 0;
     for (const [key, entry] of this.entries.entries()) {
       if (entry.provider === p) {
