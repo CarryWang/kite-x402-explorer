@@ -77,7 +77,10 @@ export function createVaultPool(params: {
 }, verifyDeposit?: (params: { settlementAsset: `0x${string}`; initialDepositWei: bigint }) => boolean): VaultPool {
   // 入金校验与安装的资金条款使用同一快照，验证器只能取得独立副本。
   params = { ...params };
-  if (!isAddress(params.settlementAsset)) {
+  if (typeof params.name !== 'string' || params.name.trim() === '') {
+    throw new Error('Vault name must be a non-empty string');
+  }
+  if (!isAddress(params.settlementAsset) || /^0x0{40}$/i.test(params.settlementAsset)) {
     throw new Error(`Invalid settlement asset address: ${params.settlementAsset}`);
   }
   assertBigintAmount(params.initialDepositWei, 'Initial deposit');
@@ -147,7 +150,7 @@ export function authorizeAgentCreditLine(params: {
   velocityLimitWei: bigint,
   velocityWindowSeconds?: number,
 }): AgentCreditLine {
-  if (!isAddress(params.agentAddress)) {
+  if (!isAddress(params.agentAddress) || /^0x0{40}$/i.test(params.agentAddress)) {
     throw new Error(`Invalid agent address: ${params.agentAddress}`);
   }
   assertBigintAmount(params.creditLimitWei, 'Credit limit');
