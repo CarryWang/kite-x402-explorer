@@ -68,9 +68,14 @@ export interface ParetoEvaluation {
   reputationScore: number;
 }
 
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
 export function normalizeAddress(address: string): `0x${string}` {
+  if (typeof address !== 'string') {
+    throw new Error(`Invalid Ethereum address format: ${String(address)}`);
+  }
   const trimmed = address.trim().toLowerCase();
-  if (!/^0x[0-9a-f]{40}$/.test(trimmed)) {
+  if (!/^0x[0-9a-f]{40}$/.test(trimmed) || ZERO_ADDRESS_PATTERN.test(trimmed)) {
     throw new Error(`Invalid Ethereum address format: ${address}`);
   }
   return trimmed as `0x${string}`;
@@ -240,6 +245,9 @@ export class AgentCapabilityRegistry {
   }
 
   public updateCapabilityStatus(capabilityId: string, active: boolean): boolean {
+    if (typeof active !== 'boolean') {
+      throw new TypeError('Capability active status must be a boolean');
+    }
     const existing = this.capabilities.get(capabilityId);
     if (!existing) {
       return false;
