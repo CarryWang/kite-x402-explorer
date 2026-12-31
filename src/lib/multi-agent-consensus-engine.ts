@@ -15,13 +15,14 @@ export type ConsensusStatus =
 
 const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 const BYTES32_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+const ZERO_BYTES32_PATTERN = /^0x0{64}$/i;
 
 function isValidNonZeroAddress(value: unknown): value is `0x${string}` {
   return typeof value === 'string' && EVM_ADDRESS_PATTERN.test(value) && !/^0x0{40}$/i.test(value);
 }
 
-function isValidBytes32(value: unknown): value is `0x${string}` {
-  return typeof value === 'string' && BYTES32_PATTERN.test(value);
+function isValidResultHash(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && BYTES32_PATTERN.test(value) && !ZERO_BYTES32_PATTERN.test(value);
 }
 
 export interface AgentCommitment {
@@ -137,6 +138,9 @@ export function submitAgentCommitment(
   commitment: AgentCommitment,
   currentTimestamp: number = Math.floor(Date.now() / 1000)
 ): ConsensusProposal {
+  if (!commitment || typeof commitment !== 'object' || Array.isArray(commitment)) {
+    throw new Error('Agent commitment must be an object');
+  }
   if (proposal.status !== 'open' && proposal.status !== 'evaluating') {
     throw new Error(`Cannot submit commitment: proposal is in '${proposal.status}' state`);
   }
@@ -157,11 +161,15 @@ export function submitAgentCommitment(
     throw new Error('Invalid agent EVM address');
   }
 
-  if (!isValidBytes32(commitment.resultHash)) {
+  if (!isValidResultHash(commitment.resultHash)) {
     throw new Error('Invalid cryptographic result hash');
   }
 
-  if (!commitment.signature || commitment.signature.trim().length === 0) {
+  if (!isTimestamp(commitment.submittedAt)) {
+    throw new Error('Invalid commitment submission timestamp');
+  }
+
+  if (typeof commitment.signature !== 'string' || commitment.signature.trim().length === 0) {
     throw new Error('Agent cryptographic signature required');
   }
 
