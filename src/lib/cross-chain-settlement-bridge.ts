@@ -73,6 +73,9 @@ export function calculateBridgeRouteQuote(params: {
       !Number.isSafeInteger(params.destinationChainId) || params.destinationChainId <= 0) {
     throw new Error('Bridge chain IDs must be positive safe integers');
   }
+  if (typeof params.sourceAmountWei !== 'bigint') {
+    throw new Error('Source amount must be a positive bigint');
+  }
   if (params.sourceAmountWei <= 0n) {
     throw new Error('Source amount must be positive');
   }
@@ -119,6 +122,9 @@ export function createBridgeIntent(params: {
   if (!isValidNonZeroAddress(params.destinationRecipient)) {
     throw new Error(`Invalid recipient address: ${params.destinationRecipient}`);
   }
+  if (typeof params.sourceAmountWei !== 'bigint') {
+    throw new Error('Source amount must be a positive bigint');
+  }
   if (params.sourceAmountWei <= 0n) {
     throw new Error('Source amount must be positive');
   }
@@ -128,7 +134,12 @@ export function createBridgeIntent(params: {
   if (!Number.isSafeInteger(createdAt) || createdAt < 0) {
     throw new Error('Invalid bridge intent timestamp');
   }
-  const nonce = params.nonce ?? BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`);
+  const nonce = params.nonce === undefined
+    ? BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`)
+    : params.nonce;
+  if (typeof nonce !== 'bigint' || nonce < 0n) {
+    throw new Error('Bridge intent nonce must be a non-negative bigint');
+  }
   const ttl = params.ttlSeconds ?? 1800; // 30 minutes
   if (!Number.isSafeInteger(ttl) || ttl <= 0) {
     throw new Error('Bridge intent TTL must be a positive safe integer');
