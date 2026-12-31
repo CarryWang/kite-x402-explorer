@@ -22,3 +22,10 @@ test('exact context capacity and zero-completion requests retain compatible nano
     assert.equal(result.selectedTier, 'nano');
   }
 });
+
+test('negative and oversized completion token counts are rejected', () => {
+  for (const [prompt, completion] of [[-1, 1], [1, -1], [0, 8193], [8193, 0]]) {
+    const result = routeComputeRequest(request(prompt, completion));
+    assert.equal(result.isRoutable, false);
+  }
+});
