@@ -24,6 +24,18 @@ export interface SettlementCostEstimate {
   timestamp: number;
 }
 
+function ceilFeePercent(baseFeeGwei: number, numerator: bigint, denominator: bigint): number {
+  return Number((BigInt(baseFeeGwei) * numerator + denominator - 1n) / denominator);
+}
+
+function maxTierFeeGwei(baseFeeGwei: number): bigint {
+  return ceilFeeBigInt(baseFeeGwei, 3n, 2n) + 10n;
+}
+
+function ceilFeeBigInt(baseFeeGwei: number, numerator: bigint, denominator: bigint): bigint {
+  return (BigInt(baseFeeGwei) * numerator + denominator - 1n) / denominator;
+}
+
 export class AgentGasStationOracle {
   private networkBaseFeesGwei: Map<string, number> = new Map([
     ['kite-mainnet', 15],
@@ -50,7 +62,7 @@ export class AgentGasStationOracle {
         speed: 'STANDARD',
         baseFeeGwei: baseFee,
         priorityFeeGwei: 2,
-        maxFeePerGasGwei: Math.ceil(baseFee * 1.15) + 2,
+        maxFeePerGasGwei: ceilFeePercent(baseFee, 115n, 100n) + 2,
         estimatedWaitSeconds: 10,
       },
       {
@@ -58,7 +70,7 @@ export class AgentGasStationOracle {
         speed: 'FAST',
         baseFeeGwei: baseFee,
         priorityFeeGwei: 5,
-        maxFeePerGasGwei: Math.ceil(baseFee * 1.3) + 5,
+        maxFeePerGasGwei: ceilFeePercent(baseFee, 130n, 100n) + 5,
         estimatedWaitSeconds: 3,
       },
       {
@@ -66,7 +78,7 @@ export class AgentGasStationOracle {
         speed: 'INSTANT',
         baseFeeGwei: baseFee,
         priorityFeeGwei: 10,
-        maxFeePerGasGwei: Math.ceil(baseFee * 1.5) + 10,
+        maxFeePerGasGwei: ceilFeePercent(baseFee, 150n, 100n) + 10,
         estimatedWaitSeconds: 1,
       },
     ];
@@ -117,6 +129,9 @@ export class AgentGasStationOracle {
     }
     if (newBaseFeeGwei < 1) {
       throw new Error('Base fee cannot be lower than 1 Gwei');
+    }
+    if (maxTierFeeGwei(newBaseFeeGwei) > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error('Base fee is too high to quote safe maximum fees');
     }
     this.networkBaseFeesGwei.set(network, newBaseFeeGwei);
   }
