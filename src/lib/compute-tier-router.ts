@@ -133,6 +133,13 @@ export function computeExecutionTicketHash(
   return keccak256(toHex(JSON.stringify([requestId, payer.toLowerCase(), tier, model, costUnits.toString()])));
 }
 
+const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isValidPayer(payer: unknown): payer is `0x${string}` {
+  return typeof payer === 'string' && EVM_ADDRESS_PATTERN.test(payer) && !ZERO_ADDRESS_PATTERN.test(payer);
+}
+
 /**
  * Selects the optimal model compute tier matching budget, latency, token limits,
  * and reasoning requirements. Performs graceful degradation when preferred tiers
@@ -152,6 +159,20 @@ export function routeComputeRequest(
       estimatedLatencyMs: 0,
       fallbackTriggered: false,
       rejectionReason: 'Maximum budget must be strictly positive',
+    };
+  }
+
+  // Ticket hashing lowercases the payer, so malformed values must be rejected before routing.
+  if (!isValidPayer(request.payer)) {
+    return {
+      requestId: request.requestId,
+      isRoutable: false,
+      estimatedCostUnits: 0n,
+      baseCostUnits: 0n,
+      tokenCostUnits: 0n,
+      estimatedLatencyMs: 0,
+      fallbackTriggered: false,
+      rejectionReason: 'Payer must be a valid non-zero EVM address',
     };
   }
 
