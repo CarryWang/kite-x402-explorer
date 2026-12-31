@@ -46,6 +46,7 @@ probing. This list is separate from the general relay allowlist.
 1. **Service Directory & Inspection**:
    - Multi-facet filtering by category (`AI`, `Search`, `DeFi`, `Weather`, `Data`), status (`live`, `testnet`, `draft`), and network.
    - Deep endpoint inspection drawer with parameter schemas, pricing, token unit conversion, and multi-language client code generator (cURL, TypeScript, Python, Agent Tool).
+   - Shareable service links: `/?service=<name>` opens that service's details, the address bar follows the open dialog, and **Copy link** copies it. Builder drafts get no link because they exist only in your browser.
 
 2. **Interactive x402 Protocol Playground**:
    - 3-step local protocol demonstration:

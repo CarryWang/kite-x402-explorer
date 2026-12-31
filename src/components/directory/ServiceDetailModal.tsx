@@ -5,6 +5,7 @@ import { ExampleRequestDetails } from './ExampleRequestDetails.js';
 import type { ServiceHealthStatus } from '../../types/health.js';
 import { X, Play, AlertTriangle, Activity, RefreshCw, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { CodeSnippetGenerator } from '../common/CodeSnippetGenerator.js';
+import { ClipboardCopyButton } from '../builder/ClipboardCopyButton.js';
 import { currentLatency } from '../../lib/health-evidence.js';
 import { StatusBadge } from '../common/StatusBadge.js';
 import { KITE_CHAINS } from '../../types/kite.js';
@@ -16,6 +17,8 @@ interface ServiceDetailModalProps {
   onClose: () => void;
   onOpenPlayground: (service: ServiceManifest, endpoint?: ServiceEndpoint) => void;
   onRecheckHealth?: (service: ServiceManifest) => Promise<void>;
+  /** A link that opens these details; absent for a builder draft, which exists only in this browser. */
+  shareUrl?: string;
 }
 
 export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
@@ -24,6 +27,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   onClose,
   onOpenPlayground,
   onRecheckHealth,
+  shareUrl,
 }) => {
   const [selectedEndpointIndex, setSelectedEndpointIndex] = useState<number>(0);
   const [probing, setProbing] = useState(false);
@@ -164,8 +168,12 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
               {service.status}
             </span>
           </div>
-          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-            services/{service.name}/service.yaml
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+              services/{service.name}/service.yaml
+            </span>
+            {shareUrl && <ClipboardCopyButton text={shareUrl} label="Copy link"
+              style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem' }} />}
           </div>
           <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', marginTop: '0.5rem', lineHeight: 1.5 }}>
             {service.description}

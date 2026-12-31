@@ -15,6 +15,7 @@ import type { ServiceManifest, ServiceEndpoint } from './types/service.js';
 import type { ServiceHealthStatus, HealthAutoRefreshInterval } from './types/health.js';
 import { createHealthRefreshController, healthTargetKey } from './services/health-prober.js';
 import { getStoredProofs, subscribeToProofs } from './services/proof-logger.js';
+import { linkedServiceName, withLinkedService } from './lib/service-link.js';
 
 export type DirectoryFeedbackState = {
   kind: 'loading' | 'ready' | 'empty' | 'stale' | 'failed';
@@ -55,6 +56,9 @@ export const App: React.FC = () => {
   const localServices = useRef(new Map<string,ServiceManifest>());
   // 同名服务更换网络或地址时重置详情和探测按钮，仅更新描述时保留选择。
   const [selectedService, setSelectedService] = useState<ServiceManifest | null>(null);
+  // A ?service=<name> link opens that service once the first directory snapshot arrives.
+  const pendingLink = useRef(typeof window === 'undefined' ? null : linkedServiceName(window.location.search));
+  const [missingLink, setMissingLink] = useState<string | null>(null);
   const [playgroundTarget, setPlaygroundTarget] = useState<{
     service: ServiceManifest;
     endpoint?: ServiceEndpoint;
@@ -109,6 +113,12 @@ export const App: React.FC = () => {
                 item.method === original.method && item.path === original.path);
               return { service, endpoint };
             });
+          }
+          if (pendingLink.current !== null) {
+            const linked = directory.services.find(service => service.name === pendingLink.current);
+            if (linked) setSelectedService(linked);
+            else setMissingLink(pendingLink.current);
+            pendingLink.current = null;
           }
           snapshotSource = directory.registry.source;
           hasSnapshot = true;
@@ -191,6 +201,18 @@ export const App: React.FC = () => {
     return () => clearInterval(timerId);
   }, [autoRefreshInterval, hasServices]);
 
+  // Builder drafts exist only in this browser, so a link to one would open nothing elsewhere.
+  const isLocalDraft = (service: ServiceManifest) => localServices.current.get(service.name) === service;
+  const linkedName = activeTab === 'directory' && selectedService && !isLocalDraft(selectedService) ? selectedService.name : null;
+  const shareUrl = linkedName && typeof window !== 'undefined' ? withLinkedService(window.location.href, linkedName) : undefined;
+
+  // The address bar names the open service, so it can be copied or bookmarked as it is.
+  useEffect(() => {
+    if (pendingLink.current !== null || typeof window === 'undefined') return;
+    const next = withLinkedService(window.location.href, linkedName);
+    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+  }, [linkedName, missingLink]);
+
   const handleOpenPlayground = (service: ServiceManifest, endpoint?: ServiceEndpoint) => {
     setPlaygroundTarget({ service, endpoint });
     setActiveTab('playground');
@@ -235,6 +257,12 @@ export const App: React.FC = () => {
 
       <main className="main-content">
         {activeTab === 'directory' && <DirectoryFeedback state={directoryDisplayState} />}
+        {activeTab === 'directory' && missingLink && (
+          <p role="status">
+            The link asked for <code>{missingLink}</code>, which is not in this directory.{' '}
+            <button type="button" className="btn btn-secondary" onClick={() => setMissingLink(null)}>Dismiss</button>
+          </p>
+        )}
         {activeTab === 'directory' && registry && <DirectoryProvenanceDetails registry={registry} />}
         {activeTab === 'directory' && <div aria-busy={directoryDisplayState.kind === 'loading'}>
           {services.length > 0 && (
@@ -289,6 +317,7 @@ export const App: React.FC = () => {
         onClose={() => setSelectedService(null)}
         onOpenPlayground={(srv, ep) => handleOpenPlayground(srv, ep)}
         onRecheckHealth={handleProbeSingle}
+        shareUrl={shareUrl}
         key={selectedService ? healthTargetKey(selectedService, directorySource) : 'closed'}
       />
 
