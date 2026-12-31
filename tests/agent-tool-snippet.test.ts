@@ -124,6 +124,17 @@ test('agent tool sends JSON-object bodies for POST endpoints', async () => {
   assert.equal(calls[0].init.body, JSON.stringify({ prompt: 'hello', lang: 'pt' }));
 });
 
+test('agent tool keeps a literal __proto__ example parameter in its schema and request', async () => {
+  const query = JSON.parse('{"__proto__":"safe","city":"Lisbon"}');
+  const ep = endpoint({ example_request: { query } });
+  const { tool, calls } = await loadTool(buildAgentToolSnippet(service(), ep), paymentRequired);
+
+  assert.equal(Object.hasOwn(tool.parameters.properties, '__proto__'), true);
+  assert.deepEqual(Object.keys(tool.parameters.properties), ['__proto__', 'city']);
+  await tool.execute(query);
+  assert.equal(calls[0].url, 'https://demo.sandbox.gokite.ai/v1/demo?__proto__=safe&city=Lisbon');
+});
+
 test('agent tool without example parameters declares none', async () => {
   const { tool, calls } = await loadTool(buildAgentToolSnippet(service(), endpoint()), paymentRequired);
   assert.deepEqual(tool.parameters.properties, {});

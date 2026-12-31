@@ -84,7 +84,8 @@ export function buildAgentToolSnippet(service: ServiceManifest, endpoint: Servic
   const { keys, inBody } = argumentShape(endpoint);
   const method = endpoint.method.toUpperCase();
   const properties = keys.length
-    ? `{\n${keys.map((k) => `      ${JSON.stringify(k)}: { type: "string" },`).join('\n')}\n    }`
+    // Computed keys keep a literal "__proto__" parameter as an own property.
+    ? `{\n${keys.map((k) => `      [${JSON.stringify(k)}]: { type: "string" },`).join('\n')}\n    }`
     : '{}';
   const request = inBody
     ? `  const res = await fetch(${JSON.stringify(fullUrl)}, {
