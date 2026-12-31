@@ -39,6 +39,9 @@ export function buildDemoChallenge(
   if (amount === null) {
     throw new Error(`Price $${endpoint.price_usd} cannot be expressed in ${chain.assetSymbol} units`);
   }
+  if (amount === '0') {
+    throw new Error(`Price $${endpoint.price_usd} must be greater than zero for a payment challenge`);
+  }
   return {
     x402Version: 2,
     accepts: [
