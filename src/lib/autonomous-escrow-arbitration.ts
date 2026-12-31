@@ -54,7 +54,7 @@ export function deriveEscrowId(
 const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
 
 function isNonZeroAddress(value: unknown): value is `0x${string}` {
-  return typeof value === 'string' && isAddress(value) && !ZERO_ADDRESS_PATTERN.test(value);
+  return typeof value === 'string' && isAddress(value, { strict: false }) && !ZERO_ADDRESS_PATTERN.test(value);
 }
 
 /**
@@ -89,8 +89,8 @@ export function createEscrowContract(params: {
   if (new Set(params.arbiters.map((arb) => arb.toLowerCase())).size !== params.arbiters.length) {
     throw new Error('Duplicate arbiters are not allowed');
   }
-  if (params.escrowAmountWei <= 0n) {
-    throw new Error('Escrow amount must be positive');
+  if (typeof params.escrowAmountWei !== 'bigint' || params.escrowAmountWei <= 0n) {
+    throw new Error('Escrow amount must be a positive bigint');
   }
   assertBytes32(params.taskSpecHash, 'Task spec hash');
 
