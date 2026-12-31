@@ -66,6 +66,7 @@ test('submitAgentCommitment rejects malformed addresses and result hashes', () =
     'ab'.repeat(32),
     '0x' + 'ab'.repeat(31),
     '0x' + 'ab'.repeat(33),
+    '0x' + '0'.repeat(64),
   ]) {
     assert.throws(
       () => submitAgentCommitment(proposal, { ...commitment, resultHash: badHash as `0x${string}` }, 1010),
@@ -76,4 +77,38 @@ test('submitAgentCommitment rejects malformed addresses and result hashes', () =
   assert.equal(proposal.commitments.length, 0);
   const updated = submitAgentCommitment(proposal, commitment, 1010);
   assert.equal(updated.commitments.length, 1);
+});
+
+test('submitAgentCommitment rejects malformed commitments and submission timestamps', () => {
+  const proposal = createConsensusProposal(baseProposal);
+  const commitment: AgentCommitment = {
+    agentAddress: agent,
+    resultHash,
+    signature: '0xsig',
+    computeUnits: 10n,
+    submittedAt: 1010,
+  };
+
+  for (const malformed of [null, undefined, 'commitment', 123, []]) {
+    assert.throws(
+      () => submitAgentCommitment(proposal, malformed as unknown as AgentCommitment, 1010),
+      /Agent commitment must be an object/
+    );
+  }
+
+  for (const signature of [undefined, null, 123, {}, '   ']) {
+    assert.throws(
+      () => submitAgentCommitment(proposal, { ...commitment, signature: signature as string }, 1010),
+      /Agent cryptographic signature required/
+    );
+  }
+
+  for (const submittedAt of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '1010']) {
+    assert.throws(
+      () => submitAgentCommitment(proposal, { ...commitment, submittedAt: submittedAt as number }, 1010),
+      /Invalid commitment submission timestamp/
+    );
+  }
+
+  assert.equal(proposal.commitments.length, 0);
 });
