@@ -29,11 +29,13 @@ export interface AttestationVerificationResult {
   rejectionReason?: string;
 }
 
+const ZERO_BYTES32_PATTERN = /^0x0{64}$/i;
+
 /**
  * Validates 32-byte hex string (0x + 64 hex chars).
  */
 export function isValidBytes32(hex: string): boolean {
-  return /^0x[0-9a-fA-F]{64}$/.test(hex);
+  return typeof hex === 'string' && /^0x[0-9a-fA-F]{64}$/.test(hex);
 }
 
 /**
@@ -84,12 +86,22 @@ export function evaluateDataAttestation(
   baseFeeUnits: bigint = 500_000_000_000_000n, // 0.0005 pieUSD
   verifyTrustedAttestation?: (record: DataAttestationRecord) => boolean
 ): AttestationVerificationResult {
-  // 定价与可信验证绑定同一记录，验证器修改参数不改变费用或数据集归属。
-  record = { ...record };
-  if (!record.datasetId || record.datasetId.trim().length === 0) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
     return {
       isValid: false,
-      datasetId: record.datasetId,
+      datasetId: '',
+      computedFeeUnits: 0n,
+      qualityTier: 'unverified',
+      isEligibleForDispute: false,
+      rejectionReason: 'Attestation record must be an object',
+    };
+  }
+  // 定价与可信验证绑定同一记录，验证器修改参数不改变费用或数据集归属。
+  record = { ...record };
+  if (typeof record.datasetId !== 'string' || record.datasetId.trim().length === 0) {
+    return {
+      isValid: false,
+      datasetId: typeof record.datasetId === 'string' ? record.datasetId : '',
       computedFeeUnits: 0n,
       qualityTier: 'unverified',
       isEligibleForDispute: false,
@@ -97,7 +109,11 @@ export function evaluateDataAttestation(
     };
   }
 
-  if (!/^0x[0-9a-fA-F]{40}$/.test(record.provider) || /^0x0{40}$/i.test(record.provider)) {
+  if (
+    typeof record.provider !== 'string' ||
+    !/^0x[0-9a-fA-F]{40}$/.test(record.provider) ||
+    /^0x0{40}$/i.test(record.provider)
+  ) {
     return {
       isValid: false,
       datasetId: record.datasetId,
@@ -108,25 +124,41 @@ export function evaluateDataAttestation(
     };
   }
 
-  if (!isValidBytes32(record.contentMerkleRoot)) {
+  if (!isValidBytes32(record.contentMerkleRoot) || ZERO_BYTES32_PATTERN.test(record.contentMerkleRoot)) {
     return {
       isValid: false,
       datasetId: record.datasetId,
       computedFeeUnits: 0n,
       qualityTier: 'unverified',
       isEligibleForDispute: false,
-      rejectionReason: 'Content Merkle root must be a valid 32-byte hex hash',
+      rejectionReason: 'Content Merkle root must be a valid non-zero 32-byte hex hash',
     };
   }
 
-  if (!isValidBytes32(record.attestationNonce) || typeof baseFeeUnits !== 'bigint' || baseFeeUnits <= 0n) {
+  if (
+    !isValidBytes32(record.attestationNonce) ||
+    ZERO_BYTES32_PATTERN.test(record.attestationNonce) ||
+    typeof baseFeeUnits !== 'bigint' ||
+    baseFeeUnits <= 0n
+  ) {
     return {
       isValid: false,
       datasetId: record.datasetId,
       computedFeeUnits: 0n,
       qualityTier: 'unverified',
       isEligibleForDispute: false,
-      rejectionReason: 'Attestation nonce and positive base fee are required',
+      rejectionReason: 'Non-zero attestation nonce and positive base fee are required',
+    };
+  }
+
+  if (typeof record.schemaVersion !== 'string' || record.schemaVersion.trim().length === 0) {
+    return {
+      isValid: false,
+      datasetId: record.datasetId,
+      computedFeeUnits: 0n,
+      qualityTier: 'unverified',
+      isEligibleForDispute: false,
+      rejectionReason: 'Schema version cannot be empty',
     };
   }
 
@@ -141,14 +173,14 @@ export function evaluateDataAttestation(
     };
   }
 
-  if (record.recordCount <= 0 || !Number.isInteger(record.recordCount)) {
+  if (!Number.isSafeInteger(record.recordCount) || record.recordCount <= 0) {
     return {
       isValid: false,
       datasetId: record.datasetId,
       computedFeeUnits: 0n,
       qualityTier: 'unverified',
       isEligibleForDispute: false,
-      rejectionReason: 'Record count must be a positive integer',
+      rejectionReason: 'Record count must be a positive safe integer',
     };
   }
 
