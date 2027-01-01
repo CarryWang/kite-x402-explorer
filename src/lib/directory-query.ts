@@ -32,8 +32,27 @@ export const DEFAULT_DIRECTORY_QUERY: DirectoryQuery = {
   network: 'all', status: 'all', category: 'all', health: 'all', search: '', sortBy: 'price-asc',
 };
 
-const minPrice = (srv: ServiceManifest) =>
-  srv.endpoints.reduce((min, ep) => Math.min(min, parseFloat(ep.price_usd)), Infinity);
+// Only a finite, non-negative price is comparable; a service with no usable
+// price sorts after priced services in both directions instead of first
+// (price-desc) or in NaN order (an unparseable price_usd).
+const minPrice = (srv: ServiceManifest): number | null => {
+  let min: number | null = null;
+  for (const ep of srv.endpoints) {
+    const text = typeof ep.price_usd === 'string' ? ep.price_usd.trim() : '';
+    const price = text === '' ? NaN : Number(text);
+    if (Number.isFinite(price) && price >= 0 && (min === null || price < min)) min = price;
+  }
+  return min;
+};
+
+function comparePrice(a: ServiceManifest, b: ServiceManifest, direction: 1 | -1): number {
+  const priceA = minPrice(a);
+  const priceB = minPrice(b);
+  if (priceA === null || priceB === null) {
+    return priceA === priceB ? 0 : priceA === null ? 1 : -1;
+  }
+  return direction * (priceA - priceB);
+}
 
 // Failed responses follow usable samples. Other entries have no comparable latency.
 function latencyRank(health: ServiceHealthStatus | undefined): [number, number] {
@@ -83,9 +102,9 @@ export function queryDirectory(
     .sort((a, b) => {
       switch (query.sortBy) {
         case 'price-asc':
-          return minPrice(a) - minPrice(b);
+          return comparePrice(a, b, 1);
         case 'price-desc':
-          return minPrice(b) - minPrice(a);
+          return comparePrice(a, b, -1);
         case 'endpoints':
           return b.endpoints.length - a.endpoints.length;
         case 'latency-asc': {
