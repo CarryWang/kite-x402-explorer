@@ -32,7 +32,12 @@ export function parseExampleRequestInput(text: string): ExampleRequestParse {
   if (text.trim() === '') return { ok: true, value: undefined };
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    let overflow = false;
+    parsed = JSON.parse(text, (_, value) => {
+      if (typeof value === 'number' && !Number.isFinite(value)) overflow = true;
+      return value;
+    });
+    if (overflow) return { ok: false, error: 'Numbers must be finite' };
   } catch {
     return { ok: false, error: 'Not valid JSON' };
   }

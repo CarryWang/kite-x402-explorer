@@ -22,3 +22,14 @@ test('example query and header values must be strings', () => {
     if (!result.ok) assert.match(result.error, new RegExp(`${key} values must be strings`), input);
   }
 });
+
+test('example numbers must not overflow and serialize as null', () => {
+  for (const input of ['{"body":{"x":1e400}}', '{"body":[{"values":[-1e400]}]}']) {
+    const result = parseExampleRequestInput(input);
+    assert.equal(result.ok, false, input);
+    if (!result.ok) assert.match(result.error, /finite/);
+  }
+
+  const valid = { body: { values: [Number.MAX_VALUE, null, '1e400'] } };
+  assert.deepEqual(parseExampleRequestInput(formatExampleRequest(valid)), { ok: true, value: valid });
+});
