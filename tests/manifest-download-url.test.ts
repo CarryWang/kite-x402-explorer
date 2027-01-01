@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { downloadManifestYaml } from '../src/components/builder/ManifestBuilderView.tsx';
 
-test('service.yaml download keeps the object URL alive until after the click', async (t: TestContext) => {
+interface DownloadStubs {
+  anchor: { href: string; download: string; click: () => void; remove: () => void };
+  events: string[];
+  revoked: string[];
+  getCreatedBlob: () => Blob | undefined;
+}
+
+function installDownloadStubs(t: TestContext): DownloadStubs {
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   const previousCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   const previousRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
@@ -51,12 +58,23 @@ test('service.yaml download keeps the object URL alive until after the click', a
     if (previousRevoke) Object.defineProperty(URL, 'revokeObjectURL', previousRevoke);
     else Reflect.deleteProperty(URL, 'revokeObjectURL');
   });
+  return {
+    anchor,
+    events,
+    revoked,
+    getCreatedBlob: () => createdBlob,
+  };
+}
+
+test('service.yaml download keeps the object URL alive until after the click', async (t: TestContext) => {
+  const { anchor, events, revoked, getCreatedBlob } = installDownloadStubs(t);
 
   downloadManifestYaml('schema: 1\nname: demo\n');
 
   assert.equal(anchor.href, 'blob:service-yaml');
   assert.equal(anchor.download, 'service.yaml');
   assert.deepEqual(events, ['create', 'createElement', 'append', 'click', 'remove']);
+  const createdBlob = getCreatedBlob();
   assert.equal(createdBlob?.type, 'text/yaml');
   assert.equal(await createdBlob?.text(), 'schema: 1\nname: demo\n');
   assert.deepEqual(revoked, [], 'revoking before the download starts can cancel it');
