@@ -25,7 +25,8 @@ const ValueTable: React.FC<{ title: string; keyLabel: string; entries: [string, 
           {entries.map(([k, v]) => (
             <tr key={k} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
               <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>{k}</td>
-              <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--text-code)' }}>{formatExampleValue(v)}</td>
+              {/* 保留示例值中需要原样读取的连续空格与换行。 */}
+              <td style={{ padding: '6px 12px', fontFamily: 'var(--font-mono)', color: 'var(--text-code)', whiteSpace: 'pre-wrap' }}>{formatExampleValue(v)}</td>
             </tr>
           ))}
         </tbody>
