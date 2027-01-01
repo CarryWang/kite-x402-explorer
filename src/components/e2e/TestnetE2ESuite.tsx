@@ -76,6 +76,7 @@ export const TestnetE2ESuite: React.FC = () => {
   const [logs, setLogs] = useState<string[]>([
     `[${new Date().toLocaleTimeString()}] Kite Testnet E2E Suite initialized. Ready for execution.`,
   ]);
+  const [reportLogStart, setReportLogStart] = useState(0);
 
   const addLog = (msg: string) => {
     setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
@@ -109,6 +110,8 @@ export const TestnetE2ESuite: React.FC = () => {
     setIsRunningAll(true);
     // 当前轮次尚未执行的检查不能沿用上一轮结论、错误或耗时，下载报告也使用此快照。
     setTests(INITIAL_TESTS.map((test) => ({...test})));
+    // 控制台保留历史供排查，报告仅导出与本轮结果对应的日志。
+    setReportLogStart(logs.length);
     addLog('=== Starting Comprehensive Kite Testnet E2E Suite ===');
 
     await runRpcTest();
@@ -136,9 +139,14 @@ export const TestnetE2ESuite: React.FC = () => {
       network: KITE_TESTNET,
       settlementVerified: false,
       results: tests,
-      logs,
+      logs: logs.slice(reportLogStart),
     };
     downloadTestnetReport(report);
+  };
+
+  const handleClearLogs = () => {
+    setLogs([`[${new Date().toLocaleTimeString()}] Logs cleared.`]);
+    setReportLogStart(0);
   };
 
   const passedCount = tests.filter((t) => t.status === 'passed').length;
@@ -390,7 +398,7 @@ export const TestnetE2ESuite: React.FC = () => {
                 <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>Execution Logs</span>
               </div>
               <button
-                onClick={() => setLogs([`[${new Date().toLocaleTimeString()}] Logs cleared.`])}
+                onClick={handleClearLogs}
                 style={{
                   background: 'none',
                   border: 'none',
