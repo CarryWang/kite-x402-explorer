@@ -151,6 +151,10 @@ test('a mixed receipt import preserves provenance and drops contradictory settle
 });
 
 test('keyboard users can correct a rejected file without exposing it or losing focus', async ({ page }) => {
+  // Playwright turns on file chooser interception when the first listener is
+  // added, asynchronously. Added together with the key press, a busy machine
+  // let the real picker open and be dismissed first, and the test timed out.
+  page.on('filechooser', () => {});
   await page.route('**/api/probe/**', route => route.abort());
   await page.goto('/');
   const opener = page.getByRole('button', { name: /^Proofs/ });
@@ -192,5 +196,28 @@ test('keyboard users can correct a rejected file without exposing it or losing f
   await page.keyboard.press('Space');
   await expect(drawer.getByText(/has not verified the transaction/)).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+});
+
+// A file input fires a bubbling "cancel" event when its picker is dismissed.
+// The drawer took it for Escape on the dialog and closed, so choosing Import
+// and then Cancel in the file picker threw the user out of the proof log.
+test('dismissing the file picker keeps the proof log open', async ({ page }) => {
+  await page.route('**/api/probe/**', route => route.abort());
+  await page.goto('/');
+  const opener = page.getByRole('button', { name: /^Proofs/ });
+  await opener.click();
+  const drawer = page.getByRole('dialog');
+  const dismissed = page.evaluate(() => new Promise<boolean>((resolve) => {
+    document.querySelector('dialog input[type=file]')!.addEventListener('cancel', (event) => resolve(event.bubbles), { once: true });
+  }));
+  // No file chooser listener: headless Chromium dismisses the picker as a user pressing Cancel would.
+  await drawer.getByRole('button', { name: 'Import', exact: true }).click();
+  expect(await dismissed).toBe(true);
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Import', exact: true })).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
   await expect(opener).toBeFocused();
 });

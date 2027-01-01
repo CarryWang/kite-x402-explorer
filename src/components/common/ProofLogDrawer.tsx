@@ -282,6 +282,9 @@ export const ProofLogDrawer: React.FC<ProofLogDrawerProps> = ({ isOpen, onClose 
       aria-labelledby={titleId}
       onKeyDown={handleKeyDown}
       onCancel={(event) => {
+        // A file input also fires a bubbling cancel event when its picker is
+        // dismissed. Only Escape on the dialog itself closes the drawer.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         handleClose();
       }}
