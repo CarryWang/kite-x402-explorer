@@ -17,7 +17,7 @@ interface DirectoryViewProps {
   query: DirectoryQuery;
   onQueryChange: (query: DirectoryQuery) => void;
   onSelectService: (service: ServiceManifest) => void;
-  onOpenPlayground: (service: ServiceManifest) => void;
+  onOpenPlayground?: (service: ServiceManifest) => void;
 }
 
 const CATEGORIES: { id: ServiceCategory | 'all'; label: string }[] = [
