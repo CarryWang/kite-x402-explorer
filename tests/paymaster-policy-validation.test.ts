@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createPaymasterPool,
+  executeSponsoredRelay,
   validateSponsorshipEligibility,
   type PaymasterPolicy,
   type RelayRequest,
+  type SponsorshipPool,
 } from '../src/lib/gasless-paymaster-relay.js';
 
 const SPONSOR = '0x1111111111111111111111111111111111111111';
@@ -82,4 +84,27 @@ test('restored pools with malformed policies cannot authorize sponsorship', () =
   const check = validateSponsorshipEligibility(malformed, request(), 1n);
   assert.equal(check.eligible, false);
   assert.match(check.reason ?? '', /policy is invalid/i);
+});
+
+test('restored pools with missing or malformed policy address lists are rejected without throwing', () => {
+  const pool = createPaymasterPool(params(), () => true);
+  const malformedPolicies: Array<[string, unknown]> = [
+    ['missing allowedTokens', { ...pool.policy, allowedTokens: undefined }],
+    ['non-array allowedTokens', { ...pool.policy, allowedTokens: TOKEN }],
+    ['non-array whitelist', { ...pool.policy, whitelistedAgents: 'agent' }],
+    ['non-string blacklist entry', { ...pool.policy, blacklistedAgents: [1] }],
+    ['missing policy', undefined],
+  ];
+  for (const [label, policy] of malformedPolicies) {
+    const malformed = { ...pool, policy } as unknown as SponsorshipPool;
+    assert.doesNotThrow(() => validateSponsorshipEligibility(malformed, request(), 1n), label);
+    const check = validateSponsorshipEligibility(malformed, request(), 1n);
+    assert.equal(check.eligible, false, label);
+    assert.match(check.reason ?? '', /policy (must be an object|is invalid)/i, label);
+    assert.throws(
+      () => executeSponsoredRelay(malformed, request(), 1n, () => true),
+      /policy (must be an object|is invalid)/i,
+      label,
+    );
+  }
 });
