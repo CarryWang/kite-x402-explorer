@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
 
+/**
+ * Verifies the accessible disclosure behavior of proof detail toggles in the Proofs drawer.
+ *
+ * The test seeds two proof records into localStorage, opens the Proofs drawer, and checks that:
+ * - each toggle exposes an accessible name and starts collapsed (`aria-expanded="false"`);
+ * - expanding a toggle sets `aria-expanded="true"` and associates it with a visible panel via `aria-controls`;
+ * - toggling with Enter/Space collapses the panel and removes the `aria-controls` relationship;
+ * - expanding one proof does not affect the expansion state of sibling toggles.
+ */
 test('proof detail toggles expose a name, expansion state, and panel relationship', async ({ page }) => {
   await page.addInitScript(() => {
     const common = {
