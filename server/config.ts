@@ -41,6 +41,21 @@ export function parseServerConfig(
   if (commit !== undefined && !/^[a-f0-9]{40}$/i.test(commit)) {
     throw new Error('REGISTRY_COMMIT must be a full Git commit SHA');
   }
+  for (const value of registeredUrls) {
+    // URL parsing silently drops a bare trailing ?/# or an empty port, and treats
+    // backslashes as path separators, so reject them before normalizing.
+    const authority = value.replace(/^https:\/\//i, '').split('/')[0];
+    let url: URL;
+    try {
+      url = new URL(value);
+    } catch {
+      throw new Error('Registered service base_url must contain only HTTPS origins');
+    }
+    if (/[?#\\]/.test(value) || authority.endsWith(':') ||
+        url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('Registered service base_url must contain only HTTPS origins');
+    }
+  }
   return {
     registrySource: source,
     registryCommit: commit,
