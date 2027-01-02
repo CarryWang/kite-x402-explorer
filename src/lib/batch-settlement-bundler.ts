@@ -1,5 +1,11 @@
 import { keccak256, stringToHex, isAddress } from 'viem';
 
+const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+
+function isNonZeroAddress(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && isAddress(value, { strict: false }) && !ZERO_ADDRESS_PATTERN.test(value);
+}
+
 export interface BundledReceipt {
   receiptId: string;
   payer: `0x${string}`;
@@ -97,6 +103,16 @@ export function hashReceipt(receipt: BundledReceipt): `0x${string}` {
     receipt.timestamp.toString(),
   ].join(':');
 
+  if (!isNonZeroAddress(receipt.payer)) {
+    throw new Error(`Invalid payer address: ${receipt.payer}`);
+  }
+  if (!isNonZeroAddress(receipt.recipient)) {
+    throw new Error(`Invalid recipient address: ${receipt.recipient}`);
+  }
+  if (!isNonZeroAddress(receipt.tokenAddress)) {
+    throw new Error(`Invalid token contract address: ${receipt.tokenAddress}`);
+  }
+
   return keccak256(stringToHex(payload));
 }
 
@@ -141,6 +157,26 @@ export function computeReceiptMerkleRoot(receiptHashes: `0x${string}`[]): `0x${s
  * cannot be netted against each other.
  */
 export function calculateNetBalances(receipts: BundledReceipt[]): Map<string, NetBalanceSummary> {
+  if (!Array.isArray(receipts)) {
+    throw new Error('Receipts must be an array');
+  }
+  for (const receipt of receipts) {
+    if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
+      throw new Error('Invalid receipt payload');
+    }
+    if (!isNonZeroAddress(receipt.payer)) {
+      throw new Error(`Invalid payer address: ${receipt.payer}`);
+    }
+    if (!isNonZeroAddress(receipt.recipient)) {
+      throw new Error(`Invalid recipient address: ${receipt.recipient}`);
+    }
+    if (!isNonZeroAddress(receipt.tokenAddress)) {
+      throw new Error(`Invalid token contract address: ${receipt.tokenAddress}`);
+    }
+    if (typeof receipt.amount !== 'bigint' || receipt.amount <= 0n) {
+      throw new Error(`Payment amount must be strictly positive, received ${String(receipt.amount)}`);
+    }
+  }
   const summaries = new Map<string, NetBalanceSummary>();
   let tokenAddress: string | undefined;
 
@@ -293,15 +329,31 @@ export function createSettlementBundle(params: {
 }): SettlementBundle {
   const { bundleId, receipts: suppliedReceipts, tokenAddress, baseTxGas, perTransferGas, verifyReceiptAuthorization } = params;
   // 在执行回调前固定批次成员及每条授权，哈希、金额和返回值始终使用同一快照。
-  const receipts = suppliedReceipts?.map((receipt) => ({ ...receipt }));
+  const receipts = Array.isArray(suppliedReceipts)
+    ? suppliedReceipts.map((receipt) => {
+        if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {
+          throw new Error('Invalid receipt payload');
+        }
+        if (!isNonZeroAddress(receipt.payer)) {
+          throw new Error(`Invalid payer address: ${receipt.payer}`);
+        }
+        if (!isNonZeroAddress(receipt.recipient)) {
+          throw new Error(`Invalid recipient address: ${receipt.recipient}`);
+        }
+        if (!isNonZeroAddress(receipt.tokenAddress)) {
+          throw new Error(`Invalid token contract address: ${receipt.tokenAddress}`);
+        }
+        return { ...receipt };
+      })
+    : undefined;
 
   if (!bundleId || bundleId.trim().length === 0) {
     throw new Error('Bundle ID must be a non-empty string');
   }
-  if (!isAddress(tokenAddress, { strict: false })) {
+  if (!isNonZeroAddress(tokenAddress)) {
     throw new Error(`Invalid bundle token address: ${tokenAddress}`);
   }
-  if (!receipts || receipts.length === 0) {
+  if (!Array.isArray(receipts) || receipts.length === 0) {
     throw new Error('Cannot create an empty settlement bundle');
   }
   if (typeof verifyReceiptAuthorization !== 'function') {
