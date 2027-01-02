@@ -35,3 +35,21 @@ test('buildCsv neutralizes spreadsheet formulas from non-string objects while pr
     '"\'=HYPERLINK(""https://evil.invalid"")","\'\t+1+1","-42","-100"',
   );
 });
+
+test('buildCsv neutralizes formulas hidden behind leading control characters', () => {
+  const csv = buildCsv([
+    {
+      nul: '\u0000=1+1',
+      bell: '\u0007@SUM(A1:A2)',
+      unitSeparator: '\u001f-cmd|\' /c calc\'!A0',
+      verticalTab: '\u000b+2+2',
+      printable: 'plain text',
+    },
+  ]);
+
+  const [, dataLine] = csv.split('\r\n');
+  assert.equal(
+    dataLine,
+    '"\'\u0000=1+1","\'\u0007@SUM(A1:A2)","\'\u001f-cmd|\' /c calc\'!A0","\'\u000b+2+2","plain text"',
+  );
+});
