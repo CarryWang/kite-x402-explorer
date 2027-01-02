@@ -35,8 +35,26 @@ export class MerchantFeeTierEngine {
   private tiers: FeeTier[];
 
   constructor(customTiers?: FeeTier[]) {
+    if (customTiers !== undefined && !Array.isArray(customTiers)) {
+      throw new Error('Invalid fee tier configuration');
+    }
+    const tiers = customTiers || DEFAULT_FEE_TIERS;
+    const ids = new Set<string>();
+    const thresholds = new Set<number>();
+    for (const tier of tiers) {
+      if (!tier || typeof tier !== 'object' || Array.isArray(tier) ||
+          typeof tier.id !== 'string' || tier.id.trim().length === 0 ||
+          typeof tier.name !== 'string' || tier.name.trim().length === 0 ||
+          !Number.isFinite(tier.minVolumeUsd)) {
+        throw new Error('Invalid fee tier configuration');
+      }
+      if (ids.has(tier.id)) throw new Error('Invalid fee tier configuration: duplicate tier id');
+      if (thresholds.has(tier.minVolumeUsd)) throw new Error('Invalid fee tier configuration: duplicate volume threshold');
+      ids.add(tier.id);
+      thresholds.add(tier.minVolumeUsd);
+    }
     // 安装和校验私有费率快照，调用方后续修改对象不能改变生效策略。
-    this.tiers = (customTiers || DEFAULT_FEE_TIERS).map((tier) => ({ ...tier })).sort((a, b) => a.minVolumeUsd - b.minVolumeUsd);
+    this.tiers = tiers.map((tier) => ({ ...tier })).sort((a, b) => a.minVolumeUsd - b.minVolumeUsd);
     if (this.tiers.length === 0 || this.tiers[0].minVolumeUsd !== 0 || this.tiers.some((tier) =>
       !Number.isFinite(tier.minVolumeUsd) || tier.minVolumeUsd < 0 ||
       !Number.isFinite(tier.baseFeeBps) || tier.baseFeeBps < 0 || tier.baseFeeBps > 10000 ||
