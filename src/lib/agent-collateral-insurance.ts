@@ -118,8 +118,8 @@ export function createInsurancePolicy(params: {
   if (!isAddress(params.providerAgent) || /^0x0{40}$/i.test(params.providerAgent)) {
     throw new Error(`Invalid provider agent address: ${params.providerAgent}`);
   }
-  if (!params.targetServiceUrl) {
-    throw new Error('Target service URL cannot be empty');
+  if (typeof params.targetServiceUrl !== 'string' || params.targetServiceUrl.trim().length === 0) {
+    throw new Error('Target service URL must be a non-empty string');
   }
 
   const createdAt = params.timestamp ?? Date.now();
