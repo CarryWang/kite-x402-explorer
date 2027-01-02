@@ -135,9 +135,12 @@ export class AnomalySpikeDetector {
    * @throws {Error} If any field of `obs` is invalid.
    */
   public recordObservation(obs: VolumeObservation): AnomalyAlert {
+    if (!obs || typeof obs !== 'object' || Array.isArray(obs)) {
+      throw new Error('Invalid volume observation');
+    }
     if (!Number.isFinite(obs.volumeUsd) || obs.volumeUsd < 0 ||
       !Number.isFinite(obs.failureRate) || obs.failureRate < 0 || obs.failureRate > 1 ||
-      !Number.isFinite(obs.timestamp)) {
+      !Number.isFinite(obs.timestamp) || obs.timestamp < 0) {
       throw new Error('Invalid volume observation');
     }
     let alert: AnomalyAlert = {
