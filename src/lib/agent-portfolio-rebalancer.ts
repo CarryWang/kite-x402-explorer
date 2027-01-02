@@ -249,7 +249,10 @@ export class AgentPortfolioRebalancer {
   }
 
   public getTargetAllocation(tokenSymbol: string): TokenAllocation | undefined {
-    const allocation = this.allocations.get(tokenSymbol.toUpperCase());
+    // Allocation keys are normalized with trim() and upper-casing; lookups must
+    // use the same normalization so padded user input still finds the target.
+    if (typeof tokenSymbol !== 'string') return undefined;
+    const allocation = this.allocations.get(tokenSymbol.trim().toUpperCase());
     return allocation ? { ...allocation } : undefined;
   }
 }
