@@ -148,6 +148,9 @@ export function generateCloseProof(
   finalUpdate: ChannelStateUpdate,
   verifyState?: (channel: StateChannelConfig, update: ChannelStateUpdate) => boolean,
 ): ChannelCloseProof {
+  if (channel.status !== 'open' && channel.status !== 'closing') {
+    throw new Error(`Cannot generate close proof for channel in status: ${channel.status}`);
+  }
   // 关闭证明按同一份状态生成；验证器接收独立副本，不能改写最终付款或退款。
   channel = { ...channel };
   finalUpdate = { ...finalUpdate };
