@@ -41,6 +41,82 @@ function isValidEscrowAddress(value: unknown): value is `0x${string}` {
     !/^0x0{40}$/i.test(value);
 }
 
+const ESCROW_VAULT_STATUSES: ReadonlySet<EscrowVaultStatus> = new Set([
+  'created',
+  'funded',
+  'in_progress',
+  'completed',
+  'refunded',
+]);
+
+function isValidDeliverableHash(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' &&
+    /^0x[0-9a-fA-F]+$/.test(value) &&
+    !/^0x0+$/i.test(value);
+}
+
+function assertVaultAccounting(vault: TaskEscrowVault): void {
+  if (
+    typeof vault.taskId !== 'string' ||
+    vault.taskId.trim().length === 0 ||
+    !isValidEscrowAddress(vault.client) ||
+    !isValidEscrowAddress(vault.agentWorker) ||
+    vault.client.toLowerCase() === vault.agentWorker.toLowerCase() ||
+    typeof vault.totalDepositWei !== 'bigint' ||
+    vault.totalDepositWei <= 0n ||
+    typeof vault.releasedWei !== 'bigint' ||
+    vault.releasedWei < 0n ||
+    typeof vault.remainingWei !== 'bigint' ||
+    vault.remainingWei < 0n ||
+    vault.releasedWei + vault.remainingWei !== vault.totalDepositWei ||
+    !Array.isArray(vault.milestones) ||
+    vault.milestones.length === 0
+  ) {
+    throw new Error('Escrow vault accounting state is inconsistent');
+  }
+
+  const seenIds = new Set<string>();
+  let allocatedTotal = 0n;
+  let completedTotal = 0n;
+  let completedCount = 0;
+
+  for (const item of vault.milestones) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      Array.isArray(item) ||
+      typeof item.milestoneId !== 'string' ||
+      item.milestoneId.trim().length === 0 ||
+      seenIds.has(item.milestoneId) ||
+      typeof item.payoutWei !== 'bigint' ||
+      item.payoutWei < 0n ||
+      typeof item.isCompleted !== 'boolean' ||
+      (item.requiredDeliverableHash !== undefined && !isValidDeliverableHash(item.requiredDeliverableHash))
+    ) {
+      throw new Error('Escrow vault accounting state is inconsistent');
+    }
+    seenIds.add(item.milestoneId);
+    allocatedTotal += item.payoutWei;
+    if (item.isCompleted) {
+      completedTotal += item.payoutWei;
+      completedCount += 1;
+    }
+  }
+
+  if (allocatedTotal !== vault.totalDepositWei || completedTotal !== vault.releasedWei) {
+    throw new Error('Escrow vault accounting state is inconsistent');
+  }
+  if (vault.status === 'funded' && completedCount !== 0) {
+    throw new Error('Escrow vault accounting state is inconsistent');
+  }
+  if (vault.status === 'in_progress' && (completedCount === 0 || completedCount >= vault.milestones.length)) {
+    throw new Error('Escrow vault accounting state is inconsistent');
+  }
+  if (vault.status === 'completed' && completedCount !== vault.milestones.length) {
+    throw new Error('Escrow vault accounting state is inconsistent');
+  }
+}
+
 export function createMilestoneTask(
   taskId: string,
   client: `0x${string}`,
@@ -51,6 +127,12 @@ export function createMilestoneTask(
 ): TaskEscrowVault {
   if (!isValidEscrowAddress(client)) throw new Error(`Invalid client address: ${String(client)}`);
   if (!isValidEscrowAddress(agentWorker)) throw new Error(`Invalid agent worker address: ${String(agentWorker)}`);
+  if (typeof taskId !== 'string' || taskId.trim().length === 0) {
+    throw new Error('Task ID must be a non-empty string');
+  }
+  if (client.toLowerCase() === agentWorker.toLowerCase()) {
+    throw new Error('Client and agent worker addresses must be distinct');
+  }
   if (typeof totalDepositWei !== 'bigint') throw new Error('Escrow deposit must be a bigint');
   if (totalDepositWei <= 0n) throw new Error('Escrow deposit must be positive');
   // 无效时限会使模型的到期比较失效；保持所有既有有限时限和严格到期边界。
@@ -67,6 +149,9 @@ export function createMilestoneTask(
   }
   if (milestonesConfig.some((m) => !Number.isInteger(m.percentageBps) || m.percentageBps <= 0 || m.percentageBps > 10000)) {
     throw new Error('Each milestone allocation must be an integer from 1 to 10000 basis points');
+  }
+  if (milestonesConfig.some((m) => m.deliverableHash !== undefined && !isValidDeliverableHash(m.deliverableHash))) {
+    throw new Error('Each milestone deliverableHash must be a non-zero 0x-prefixed hex string');
   }
   if (new Set(milestonesConfig.map((m) => m.milestoneId)).size !== milestonesConfig.length) {
     throw new Error('Duplicate milestone ID');
@@ -118,6 +203,9 @@ export function releaseMilestonePayout(
   milestoneId: string,
   providedDeliverableHash?: `0x${string}`
 ): { vault: TaskEscrowVault; releasedAmountWei: bigint } {
+  if (!vault || typeof vault !== 'object' || Array.isArray(vault)) {
+    throw new Error('Invalid escrow vault');
+  }
   if (vault.status !== 'funded' && vault.status !== 'in_progress') {
     throw new Error(`Cannot release milestone on vault with status: ${vault.status}`);
   }
@@ -127,7 +215,11 @@ export function releaseMilestonePayout(
   if (Math.floor(Date.now() / 1000) > vault.expiryTimestamp) {
     throw new Error(`Cannot release milestone on expired vault ${vault.taskId}`);
   }
+  assertVaultAccounting(vault);
 
+  if (typeof milestoneId !== 'string' || milestoneId.trim().length === 0) {
+    throw new Error(`Milestone ${String(milestoneId)} not found in task vault ${vault.taskId}`);
+  }
   const milestoneIndex = vault.milestones.findIndex((m) => m.milestoneId === milestoneId);
   if (milestoneIndex === -1) {
     throw new Error(`Milestone ${milestoneId} not found in task vault ${vault.taskId}`);
@@ -140,8 +232,9 @@ export function releaseMilestonePayout(
 
   // Validate deliverable hash if strictly configured
   if (
-    milestone.requiredDeliverableHash &&
-    milestone.requiredDeliverableHash.toLowerCase() !== providedDeliverableHash?.toLowerCase()
+    milestone.requiredDeliverableHash !== undefined &&
+    (!isValidDeliverableHash(providedDeliverableHash) ||
+      milestone.requiredDeliverableHash.toLowerCase() !== providedDeliverableHash.toLowerCase())
   ) {
     throw new Error(`Deliverable hash mismatch for milestone ${milestoneId}`);
   }
@@ -179,12 +272,19 @@ export function checkTimeoutRefundEligibility(
   if (!Number.isSafeInteger(currentTimestamp) || currentTimestamp < 0) {
     throw new Error('Refund check clock must be a non-negative safe integer timestamp');
   }
-  if (vault.status === 'completed' || vault.status === 'refunded') {
+  if (!vault || typeof vault !== 'object' || Array.isArray(vault)) {
+    throw new Error('Invalid escrow vault');
+  }
+  if (!ESCROW_VAULT_STATUSES.has(vault.status)) {
+    throw new Error(`Invalid escrow vault status: ${String(vault.status)}`);
+  }
+  if (vault.status === 'created' || vault.status === 'completed' || vault.status === 'refunded') {
     return { isEligible: false, refundableWei: 0n };
   }
   if (!Number.isFinite(vault.expiryTimestamp)) {
     throw new Error(`Invalid expiry timestamp on vault ${vault.taskId}`);
   }
+  assertVaultAccounting(vault);
 
   const isExpired = currentTimestamp > vault.expiryTimestamp;
   if (!isExpired) {
