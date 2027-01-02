@@ -32,4 +32,7 @@ test('changing the endpoint keeps the count and updates the estimate', async ({ 
   await calls.fill('100000000');
   await expect(total).toHaveText('Estimated total: $50000');
   await expect.poll(() => total.evaluate(el => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await calls.fill('-5');
+  await expect(calls).toHaveAttribute('aria-invalid', 'true');
+  await expect(total).toContainText('whole number');
 });
