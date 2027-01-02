@@ -59,6 +59,12 @@ export class AgentSubscriptionManager {
     interval: SubscriptionInterval,
     maxCallsPerInterval: number = 1000
   ): SubscriptionPlan {
+    if (typeof planId !== 'string' || planId.trim().length === 0) {
+      throw new Error('Subscription planId must be a non-empty string');
+    }
+    if (typeof name !== 'string' || name.trim().length === 0) {
+      throw new Error('Subscription plan name must be a non-empty string');
+    }
     // 周期必须是表内的字符串自有键；原型属性或对象转换不能生成有效到期时间。
     if (typeof priceAtomic !== 'bigint' || priceAtomic <= 0n || !Number.isSafeInteger(maxCallsPerInterval) || maxCallsPerInterval <= 0 || typeof interval !== 'string' || !Object.hasOwn(INTERVAL_MS, interval)) {
       throw new Error('Invalid subscription plan');
@@ -84,17 +90,23 @@ export class AgentSubscriptionManager {
     planId: string,
     initialPaymentTxHash: string
   ): AgentSubscription {
+    if (typeof subscriberAgent !== 'string' || subscriberAgent.trim().length === 0 ||
+        typeof providerAgent !== 'string' || providerAgent.trim().length === 0) {
+      throw new Error('Subscriber and provider agents must be non-empty strings');
+    }
     if (typeof initialPaymentTxHash !== 'string' || initialPaymentTxHash.trim().length === 0) {
       throw new Error('Payment transaction already used or missing');
     }
     // 同一笔交易哈希的大小写和首尾空白不应被当作不同的付款再次使用。
     initialPaymentTxHash = initialPaymentTxHash.trim();
+    const subscriber = subscriberAgent.trim().toLowerCase();
+    const provider = providerAgent.trim().toLowerCase();
     const plan = this.plans.get(planId);
     if (!plan) {
       throw new Error(`Plan ${planId} not found`);
     }
     const txKey = this.reserveVerifiedPayment(initialPaymentTxHash, {
-      subscriberAgent: subscriberAgent.toLowerCase(), providerAgent: providerAgent.toLowerCase(),
+      subscriberAgent: subscriber, providerAgent: provider,
       planId, amountAtomic: plan.priceAtomic,
     });
     try {
@@ -103,8 +115,8 @@ export class AgentSubscriptionManager {
 
       const sub: AgentSubscription = {
         subscriptionId,
-        subscriberAgent: subscriberAgent.toLowerCase(),
-        providerAgent: providerAgent.toLowerCase(),
+        subscriberAgent: subscriber,
+        providerAgent: provider,
         planId,
         priceAtomic: plan.priceAtomic,
         status: 'ACTIVE',
