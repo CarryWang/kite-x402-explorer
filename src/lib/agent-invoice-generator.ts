@@ -102,11 +102,11 @@ export class AgentInvoiceGenerator {
     const invoiceId = `inv_${now}_${Math.random().toString(36).substring(2, 9)}`;
     const invoice: MicroInvoice = {
       invoiceId,
-      issuerAgent: params.issuerAgent.toLowerCase(),
-      payerAgent: params.payerAgent.toLowerCase(),
-      recipientAddress: params.recipientAddress.toLowerCase(),
-      network: params.network,
-      currencySymbol: params.currencySymbol ?? 'USDC',
+      issuerAgent: params.issuerAgent.trim().toLowerCase(),
+      payerAgent: params.payerAgent.trim().toLowerCase(),
+      recipientAddress: params.recipientAddress.trim().toLowerCase(),
+      network: params.network.trim(),
+      currencySymbol: params.currencySymbol?.trim() ?? 'USDC',
       lineItems,
       subtotalAtomic,
       discountAtomic,
@@ -188,7 +188,10 @@ export class AgentInvoiceGenerator {
    * Lists invoices by payer or issuer.
    */
   public listByAgent(agentAddress: string): MicroInvoice[] {
-    const addr = agentAddress.toLowerCase();
+    if (typeof agentAddress !== 'string' || agentAddress.trim().length === 0) {
+      throw new Error('Agent address must be a non-empty string');
+    }
+    const addr = agentAddress.trim().toLowerCase();
     const now = Date.now();
     return Array.from(this.invoices.values()).filter(
       (inv) => inv.issuerAgent === addr || inv.payerAgent === addr
