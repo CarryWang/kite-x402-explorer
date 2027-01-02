@@ -45,11 +45,14 @@ export function computeFeeRecommendations(observation: FeeMarketObservation | nu
     const priority = percentile(fraction);
     const rawMaxFee = baseCap + priority;
     if (!Number.isFinite(rawMaxFee)) return [];
+    // A valid EIP-1559 cap must cover at least one base fee plus the tip, so
+    // sub-0.0001 Gwei markets cannot round the cap down to zero or below it.
+    const minimumMaxFee = observation.baseFeeGwei + priority;
     const rounded = Number(rawMaxFee.toFixed(4));
     recommendations.push({
       tier,
       maxPriorityFeePerGasGwei: priority,
-      maxFeePerGasGwei: rounded >= priority ? rounded : rawMaxFee,
+      maxFeePerGasGwei: rounded >= minimumMaxFee ? rounded : rawMaxFee,
     });
   }
   return recommendations;

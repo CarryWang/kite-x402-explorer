@@ -33,6 +33,25 @@ test('computeFeeRecommendations safely returns [] for non-array samples and over
   );
 });
 
+test('computeFeeRecommendations keeps maxFeePerGas at or above base fee plus priority after rounding', () => {
+  const cases = [
+    { baseFeeGwei: 0.00001, priorityFeeSamplesGwei: [0, 0, 0] },
+    { baseFeeGwei: 0.00003, priorityFeeSamplesGwei: [0.00008] },
+  ];
+  for (const observation of cases) {
+    const tiers = computeFeeRecommendations(observation);
+    assert.equal(tiers.length, 3);
+    for (const tier of tiers) {
+      const floor = observation.baseFeeGwei + tier.maxPriorityFeePerGasGwei;
+      assert.ok(
+        tier.maxFeePerGasGwei >= floor,
+        `expected maxFee (${tier.maxFeePerGasGwei}) >= base plus priority (${floor})`,
+      );
+      assert.ok(tier.maxFeePerGasGwei > 0);
+    }
+  }
+});
+
 test('computeFeeRecommendations preserves EIP-1559 invariant maxFeePerGas >= maxPriorityFeePerGas for sub-0.0001 Gwei fees', () => {
   const tiers = computeFeeRecommendations({
     baseFeeGwei: 0.00001,
