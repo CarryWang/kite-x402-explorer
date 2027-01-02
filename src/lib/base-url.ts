@@ -65,7 +65,9 @@ function isPublicHost(hostname: string): boolean {
       (first === 0x2002) || (first === 0x3fff && v6[1] < 0x1000);
     return (first & 0xe000) === 0x2000 && !reserved;
   }
-  return true;
+  // A single-label name (https://intranet) only resolves through the
+  // author's own search domains or intranet DNS, never from the internet.
+  return host.includes('.');
 }
 
 /** Returns why the text is not a valid base_url, or null when it is valid or empty. */
@@ -74,7 +76,12 @@ export function baseUrlProblem(text: string): string | null {
   if (!BASE_URL_PATTERN.test(text) || !URL.canParse(text)) {
     return 'Use the https origin only, such as https://api.example.com (no credentials, path, trailing slash, query or fragment)';
   }
-  if (!isPublicHost(new URL(text).hostname)) {
+  const url = new URL(text);
+  // Port 0 is reserved: URL parsing accepts it, but no server can listen there.
+  if (url.port === '0') {
+    return 'Use the https origin only, such as https://api.example.com (no credentials, path, trailing slash, query or fragment, and a port a server can listen on)';
+  }
+  if (!isPublicHost(url.hostname)) {
     return 'Use a public host: Kite Passport calls base_url from its own servers, so localhost, private network and reserved addresses cannot be reached';
   }
   return null;
