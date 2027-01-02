@@ -59,7 +59,7 @@ export const SERVICE_SCHEMA = {
     },
     base_url: {
       type: 'string',
-      pattern: '^https://[^/\\s]+$',
+      pattern: '^https://[^/\\\\\\s?#@]+$',
     },
     network: {
       type: 'string',
