@@ -5,7 +5,8 @@ export type CsvRow = Record<string, unknown>;
 const encodeCell = (value: unknown): string => {
   const raw = value == null ? '' : String(value);
   const isNumeric = typeof value === 'number' || typeof value === 'bigint';
-  const safe = !isNumeric && (/^\s*[=+\-@]/.test(raw) || /^[\t\r\n]/.test(raw)) ? `'${raw}` : raw;
+  // Spreadsheet apps may ignore leading control characters before evaluating a formula.
+  const safe = !isNumeric && (/^[\s\x00-\x1f]*[=+\-@]/.test(raw) || /^[\t\r\n]/.test(raw)) ? `'${raw}` : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 };
 
