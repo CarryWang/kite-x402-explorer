@@ -41,6 +41,12 @@ const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
 const SLASH_REASONS: readonly SlashReason[] = ['sla_breach', 'invalid_attestation', 'byzantine_disagreement'];
 const EVIDENCE_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 
+// viem's isAddress() tests its argument with a RegExp, which stringifies arrays
+// and objects with a toString method. Require an actual string address first.
+function isNonZeroAddress(value: unknown): value is `0x${string}` {
+  return typeof value === 'string' && isAddress(value, { strict: false }) && !ZERO_ADDRESS_PATTERN.test(value);
+}
+
 // 时锁只接受精确的毫秒时钟，非法值不能绕过冷却期或产生无限期记录。
 function assertBondTimestamp(value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -68,8 +74,8 @@ export function createAgentBond(params: {
   const now = params.timestamp ?? Date.now();
   assertBondTimestamp(now);
 
-  if (!isAddress(agentAddress, { strict: false }) || ZERO_ADDRESS_PATTERN.test(agentAddress)) {
-    throw new Error(`Invalid agent address: ${agentAddress}`);
+  if (!isNonZeroAddress(agentAddress)) {
+    throw new Error(`Invalid agent address: ${String(agentAddress)}`);
   }
   if (typeof depositWei !== 'bigint') {
     throw new Error('Deposit amount must be a bigint');
@@ -244,8 +250,8 @@ export function slashBond(
   if (bond.status !== 'active' && bond.status !== 'unbonding') {
     throw new Error(`Cannot slash bond with terminal status '${bond.status}'`);
   }
-  if (!isAddress(beneficiary, { strict: false }) || ZERO_ADDRESS_PATTERN.test(beneficiary)) {
-    throw new Error(`Invalid beneficiary address: ${beneficiary}`);
+  if (!isNonZeroAddress(beneficiary)) {
+    throw new Error(`Invalid beneficiary address: ${String(beneficiary)}`);
   }
   if (!Number.isInteger(slashBps) || slashBps <= 0 || slashBps > 10000) {
     throw new Error(`Slash basis points must be between 1 and 10000, received ${slashBps}`);
