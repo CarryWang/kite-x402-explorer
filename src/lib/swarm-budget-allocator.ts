@@ -6,6 +6,9 @@ export interface AgentBudgetAllocation {
 
 const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 const ZERO_ADDRESS_PATTERN = /^0x0{40}$/i;
+const AGENT_ROLES: ReadonlySet<string> = new Set([
+  'coordinator', 'researcher', 'auditor', 'synthesizer', 'sentinel',
+]);
 
 function isValidRecipientAddress(address: unknown): address is string {
   return typeof address === 'string' &&
@@ -55,6 +58,15 @@ export function calculateSwarmBountySplit(
       shares: [],
       isValid: false,
       error: 'Allocations must be an array of agent budget objects',
+    };
+  }
+  if (allocations.some((a) => typeof a.agentRole !== 'string' || !AGENT_ROLES.has(a.agentRole))) {
+    return {
+      totalAmountUnits: totalBountyUnits,
+      totalDustRefundUnits: 0n,
+      shares: [],
+      isValid: false,
+      error: 'Each agent role must be coordinator, researcher, auditor, synthesizer, or sentinel',
     };
   }
   // ERC-20 decimals 是 uint8；拒绝无效元数据，避免格式化抛异常或构造失真的单位。
