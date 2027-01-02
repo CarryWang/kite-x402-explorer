@@ -166,6 +166,13 @@ export function validateSponsorshipEligibility(
     return { eligible: false, reason: 'nonce missing or already consumed' };
   }
 
+  // Validate the whole policy before reading its address lists; restored pools may
+  // carry a missing or non-array list that would otherwise throw a TypeError.
+  const policyError = paymasterPolicyError(pool.policy);
+  if (policyError) {
+    return { eligible: false, reason: `sponsorship policy is invalid: ${policyError}` };
+  }
+
   // Policy lists may contain checksummed addresses (for example, restored pool state);
   // compare them case-insensitively like request addresses.
   const policyHasAgent = (agents: readonly string[] | undefined) =>
@@ -187,10 +194,6 @@ export function validateSponsorshipEligibility(
     return { eligible: false, reason: `token ${request.token} not supported by paymaster policy` };
   }
 
-  const policyError = paymasterPolicyError(pool.policy);
-  if (policyError) {
-    return { eligible: false, reason: `sponsorship policy is invalid: ${policyError}` };
-  }
   if (request.estimatedGas > pool.policy.maxGasLimitPerTx) {
     return { eligible: false, reason: `estimated gas ${request.estimatedGas} exceeds max limit ${pool.policy.maxGasLimitPerTx}` };
   }
