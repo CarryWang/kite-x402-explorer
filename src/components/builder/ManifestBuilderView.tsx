@@ -14,6 +14,7 @@ import { baseUrlRequired, withBaseUrl } from '../../lib/base-url.js';
 import { BaseUrlField } from './BaseUrlField.js';
 import { PRSubmissionModal } from './PRSubmissionModal.js';
 import { ExampleRequestField } from './ExampleRequestField.js';
+import { LoadManifestPanel } from './LoadManifestPanel.js';
 import { exampleRequestRequired, formatExampleRequest } from '../../lib/example-request.js';
 import { nextBuilderEndpointPath } from '../../lib/builder-endpoint-path.js';
 import {
@@ -239,24 +240,36 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
   // 实例前缀让可见标签始终关联本表单字段；增删端点后不能指向另一行。
   const formId = React.useId();
 
+  // Unfinished JSON and tag separators can differ from the serialized manifest.
+  const draftEdited = () => tagText !== (preset.tags?.join(', ') ?? '') ||
+    draftSnapshot(formData) !== draftSnapshot(preset) ||
+    formData.endpoints.some((endpoint, index) => {
+      const editor = exampleEditors.current[index];
+      return editor && editor.value !== formatExampleRequest(endpoint.example_request);
+    });
+
+  // Tag text and endpoint row keys live outside the manifest and must follow a replaced draft.
+  const replaceDraft = (next: ServiceManifest) => {
+    setTagText(next.tags?.join(', ') ?? '');
+    setEndpointKeys(next.endpoints.map(() => nextEndpointKey.current++));
+    applyPreset(next);
+  };
+
   const handleApplyTemplate = (key: string) => {
     const template = TEMPLATES[key];
     if (!template) return;
-
-    // Unfinished JSON and tag separators can differ from the serialized manifest.
-    const edited = tagText !== (preset.tags?.join(', ') ?? '') ||
-      draftSnapshot(formData) !== draftSnapshot(preset) ||
-      formData.endpoints.some((endpoint, index) => {
-        const editor = exampleEditors.current[index];
-        return editor && editor.value !== formatExampleRequest(endpoint.example_request);
-      });
-    if (edited && !window.confirm(`Replace your draft with the "${template.label}" preset? Your current edits will be lost.`)) {
+    if (draftEdited() && !window.confirm(`Replace your draft with the "${template.label}" preset? Your current edits will be lost.`)) {
       return;
     }
+    replaceDraft(template.data);
+  };
 
-    setTagText(template.data.tags?.join(', ') ?? '');
-    setEndpointKeys(template.data.endpoints.map(() => nextEndpointKey.current++));
-    applyPreset(template.data);
+  const handleLoadManifest = (manifest: ServiceManifest) => {
+    if (draftEdited() && !window.confirm(`Replace your draft with ${manifest.name} from service.yaml? Your current edits will be lost.`)) {
+      return false;
+    }
+    replaceDraft(manifest);
+    return true;
   };
 
   const handleDownloadYaml = () => {
@@ -404,6 +417,8 @@ export const ManifestBuilderView: React.FC<ManifestBuilderViewProps> = ({
           ))}
         </div>
       </div>
+
+      <LoadManifestPanel onLoad={handleLoadManifest} />
 
       {/* 布局规则仅作用于Builder；窄屏字段与工具按钮必须留在内容区内。 */}
       <div
