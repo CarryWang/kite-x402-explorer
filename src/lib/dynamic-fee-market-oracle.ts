@@ -153,9 +153,9 @@ export function createMarketOracle(
   let quoteCounter = 0;
 
   function normalizeAddress(addr: string): `0x${string}` {
-    const trimmed = addr.trim().toLowerCase();
-    if (!/^0x[0-9a-f]{40}$/.test(trimmed)) {
-      throw new Error(`Invalid EVM address format: ${addr}`);
+    const trimmed = typeof addr === 'string' ? addr.trim().toLowerCase() : '';
+    if (!/^0x[0-9a-f]{40}$/.test(trimmed) || /^0x0{40}$/.test(trimmed)) {
+      throw new Error(`Invalid EVM address format: ${String(addr)}`);
     }
     return trimmed as `0x${string}`;
   }
