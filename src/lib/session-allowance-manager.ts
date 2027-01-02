@@ -47,9 +47,14 @@ export interface SessionAuthorizationPolicy {
 
 /**
  * Validates standard 20-byte EVM address format.
+ * RegExp.test() coerces its argument, so an array wrapping a valid address (or any
+ * other object with a matching toString) must not pass: callers compare the value
+ * with toLowerCase() and would throw instead of rejecting the record.
  */
-export function isValidAddress(address: string): boolean {
-  return /^0x[0-9a-fA-F]{40}$/.test(address) && !/^0x0{40}$/i.test(address);
+export function isValidAddress(address: unknown): boolean {
+  return typeof address === 'string' &&
+    /^0x[0-9a-fA-F]{40}$/.test(address) &&
+    !/^0x0{40}$/i.test(address);
 }
 
 function isValidStoredAllowance(allowance: DelegatedAllowanceConfig): boolean {
