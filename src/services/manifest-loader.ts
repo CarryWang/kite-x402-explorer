@@ -9,6 +9,20 @@ export interface ParseManifestResult {
   error?: string;
 }
 
+// Registry CI and browser consumers serialize the manifest as JSON; a YAML
+// anchor referring to its own ancestor cannot round-trip through JSON.
+function hasCyclicReference(value: unknown, ancestors = new WeakSet<object>()): boolean {
+  if (!value || typeof value !== 'object') return false;
+  if (ancestors.has(value)) return true;
+  ancestors.add(value);
+  const children = Array.isArray(value) ? value : Object.values(value);
+  for (const child of children) {
+    if (hasCyclicReference(child, ancestors)) return true;
+  }
+  ancestors.delete(value);
+  return false;
+}
+
 /**
  * Parses raw YAML or JSON string and validates it against the official schema.
  *
@@ -26,6 +40,12 @@ export function parseAndValidateManifest(rawText: string): ParseManifestResult {
       return {
         success: false,
         error: 'YAML did not evaluate to a valid object',
+      };
+    }
+    if (hasCyclicReference(parsed)) {
+      return {
+        success: false,
+        error: 'YAML document must not contain cyclic aliases',
       };
     }
 
